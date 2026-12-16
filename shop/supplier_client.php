@@ -1,0 +1,189 @@
+<?php
+
+function supplierApiRequest(array $supplier, string $method, string $path, ?array $body = null): array
+{
+    $baseUrl = rtrim((string) ($supplier['base_url'] ?? ''), '/');
+    $apiKey = trim((string) ($supplier['api_key'] ?? ''));
+    if ($baseUrl === '' || $apiKey === '') {
+        return ['status' => 0, 'error' => 'Supplier base_url or api_key not configured'];
+    }
+
+    $ch = curl_init($baseUrl . $path);
+    $headers = [
+        'X-API-Key: ' . $apiKey,
+        'Accept: application/json',
+    ];
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+    ];
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE);
+    }
+    $opts[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $opts);
+
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($err !== '') {
+        return ['status' => 0, 'error' => $err];
+    }
+
+    $decoded = json_decode((string) $raw, true);
+    if (!is_array($decoded)) {
+        return ['status' => $httpCode, 'error' => 'Invalid JSON from supplier (HTTP ' . $httpCode . ')', 'raw' => $raw];
+    }
+    if ($httpCode >= 400) {
+        $msg = $decoded['detail'] ?? $decoded['error'] ?? $decoded['message'] ?? ('HTTP ' . $httpCode);
+        if (is_array($msg)) {
+            $msg = json_encode($msg, JSON_UNESCAPED_UNICODE);
+        }
+        return ['status' => $httpCode, 'error' => (string) $msg, 'data' => $decoded];
+    }
+
+    return ['status' => $httpCode, 'data' => $decoded];
+}
+
+function supplierComputeSellPrice(float $basePrice, float $currencyRate, string $markupType, float $markupValue): int
+{
+    $converted = $basePrice * max(0.0001, $currencyRate);
+    if ($markupType === 'fixed') {
+        $final = $converted + $markupValue;
+    } else {
+        $final = $converted * (1.0 + ($markupValue / 100.0));
+    }
+    return max(0, (int) round($final));
+}
+
+function supplierSyncProducts(PDO $pdo, int $supplierId): array
+{
+    $stmt = $pdo->prepare("SELECT * FROM shop_suppliers WHERE id = ? LIMIT 1");
+    $stmt->execute([$supplierId]);
+    $supplier = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$supplier) {
+        return ['ok' => false, 'error' => 'Supplier not found'];
+    }
+
+    $categoryId = (int) ($supplier['category_id'] ?? 0);
+    if ($categoryId <= 0) {
+        $cStmt = $pdo->prepare("INSERT INTO shop_categories (name, description, is_active) VALUES (?, ?, 1)");
+        $cStmt->execute([$supplier['name'], 'Auto-synced from ' . $supplier['name']]);
+        $categoryId = (int) $pdo->lastInsertId();
+        $pdo->prepare("UPDATE shop_suppliers SET category_id = ? WHERE id = ?")->execute([$categoryId, $supplierId]);
+    }
+
+    $res = supplierApiRequest($supplier, 'GET', '/api/v1/products');
+    if (!empty($res['error'])) {
+        return ['ok' => false, 'error' => $res['error']];
+    }
+
+    $payload = $res['data'] ?? [];
+    $items = $payload['products'] ?? $payload['items'] ?? $payload['data'] ?? (isset($payload[0]) ? $payload : []);
+    if (!is_array($items)) {
+        return ['ok' => false, 'error' => 'Unexpected products list format from supplier'];
+    }
+
+    $currencyRate = (float) ($supplier['currency_rate'] ?? 1);
+    $defaultMarkupType = (string) ($supplier['default_markup_type'] ?? 'percent');
+    $defaultMarkupValue = (float) ($supplier['default_markup_value'] ?? 20);
+
+    $synced = 0;
+    $seenIds = [];
+
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $remoteId = (string) ($item['id'] ?? $item['product_id'] ?? $item['code'] ?? '');
+        $name = trim((string) ($item['name'] ?? $item['title'] ?? ''));
+        if ($remoteId === '' || $name === '') {
+            continue;
+        }
+        $seenIds[] = $remoteId;
+        $desc = trim((string) ($item['description'] ?? $item['category'] ?? ''));
+        $basePrice = (float) ($item['price'] ?? $item['unit_price'] ?? 0);
+        $stock = (int) ($item['stock'] ?? $item['quantity'] ?? $item['available'] ?? 0);
+
+        $existingStmt = $pdo->prepare("SELECT * FROM shop_products WHERE supplier_id = ? AND supplier_product_id = ? LIMIT 1");
+        $existingStmt->execute([$supplierId, $remoteId]);
+        $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($existing) {
+            $mType = $existing['markup_type'] ?: $defaultMarkupType;
+            $mVal = $existing['markup_value'] !== null ? (float) $existing['markup_value'] : $defaultMarkupValue;
+            $sellPrice = supplierComputeSellPrice($basePrice, $currencyRate, $mType, $mVal);
+
+            $upd = $pdo->prepare("
+                UPDATE shop_products
+                SET name = ?, description = ?, price = ?, supplier_base_price = ?, supplier_stock = ?, is_active = 1
+                WHERE id = ?
+            ");
+            $upd->execute([$name, $desc, $sellPrice, $basePrice, $stock, $existing['id']]);
+        } else {
+            $sellPrice = supplierComputeSellPrice($basePrice, $currencyRate, $defaultMarkupType, $defaultMarkupValue);
+            $ins = $pdo->prepare("
+                INSERT INTO shop_products
+                (category_id, name, description, product_type, price, supplier_id, supplier_product_id, supplier_base_price, supplier_stock, is_active)
+                VALUES (?, ?, ?, 'supplier_api', ?, ?, ?, ?, ?, 1)
+            ");
+            $ins->execute([$categoryId, $name, $desc, $sellPrice, $supplierId, $remoteId, $basePrice, $stock]);
+        }
+        $synced++;
+    }
+
+    // Mark removed remote products inactive
+    if (!empty($seenIds)) {
+        $placeholders = implode(',', array_fill(0, count($seenIds), '?'));
+        $params = array_merge([$supplierId], $seenIds);
+        $pdo->prepare("UPDATE shop_products SET supplier_stock = 0 WHERE supplier_id = ? AND supplier_product_id NOT IN ($placeholders)")
+            ->execute($params);
+    }
+
+    $pdo->prepare("UPDATE shop_suppliers SET last_sync_at = NOW() WHERE id = ?")->execute([$supplierId]);
+
+    return ['ok' => true, 'synced' => $synced];
+}
+
+function supplierPlaceOrder(array $supplier, string $remoteProductId, int $quantity = 1): array
+{
+    $payload = [
+        'product_id' => is_numeric($remoteProductId) ? (int) $remoteProductId : $remoteProductId,
+        'quantity' => $quantity,
+    ];
+    $res = supplierApiRequest($supplier, 'POST', '/api/v1/order', $payload);
+    if (!empty($res['error'])) {
+        return ['ok' => false, 'error' => $res['error']];
+    }
+
+    $data = $res['data'] ?? [];
+    $orderId = (string) ($data['order_id'] ?? $data['id'] ?? $data['order']['id'] ?? '');
+    $delivered = $data['items'] ?? $data['data'] ?? $data['credentials'] ?? $data['account'] ?? $data['delivery'] ?? $data;
+    if (is_array($delivered)) {
+        $deliveryText = json_encode($delivered, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    } else {
+        $deliveryText = (string) $delivered;
+    }
+
+    return [
+        'ok' => true,
+        'supplier_order_id' => $orderId,
+        'delivery_data' => $deliveryText,
+        'raw' => $data,
+    ];
+}
+
+function supplierFetchOrderDetails(array $supplier, string $supplierOrderId): array
+{
+    return supplierApiRequest($supplier, 'GET', '/api/v1/order/' . rawurlencode($supplierOrderId));
+}
+
+function supplierFetchBalance(array $supplier): array
+{
+    return supplierApiRequest($supplier, 'GET', '/api/v1/me');
+}

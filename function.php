@@ -606,20 +606,6 @@ function config_get(string $scope, string $name, $default = null)
     return array_key_exists($name, $all) ? $all[$name] : $default;
 }
 
-function sendGatewayTutorial($chat_id, $settingName)
-{
-    $data = json_decode((string) config_get('pay', $settingName), true);
-    if (!is_array($data)) {
-        return;
-    }
-    if ($data['type'] == "text") {
-        sendmessage($chat_id, $data['text'], null, 'HTML');
-    } elseif ($data['type'] == "photo") {
-        sendphoto($chat_id, $data['photoid'], $data['text']);
-    } elseif ($data['type'] == "video") {
-        sendvideo($chat_id, $data['videoid'], $data['text']);
-    }
-}
 function pay_user_list(string $name): array
 {
     $list = config_get('pay', $name);
@@ -2469,7 +2455,7 @@ function extendMethodLabels()
     if ($labels !== null)
         return $labels;
     $labels = [];
-    foreach (['fa', 'en', 'ru', 'zh'] as $lang) {
+    foreach (['fa', 'en', 'ru', 'zh', 'ar'] as $lang) {
         $file = __DIR__ . '/lang/' . $lang . '.php';
         if (!file_exists($file))
             continue;
@@ -2528,7 +2514,7 @@ function usernameMethodLabels()
         'customUsername' => ['users.customusername'],
         'agentCustomTextSequential' => ['keyboard.usernameMethodAgentCustom'],
     ];
-    foreach (['fa', 'en', 'ru', 'zh'] as $lang) {
+    foreach (['fa', 'en', 'ru', 'zh', 'ar'] as $lang) {
         $file = __DIR__ . '/lang/' . $lang . '.php';
         if (!file_exists($file))
             continue;
@@ -2810,6 +2796,7 @@ function createPayZarinpal($price, $order_id)
     $response = curl_exec($curl);
     return json_decode($response, true);
 }
+require_once __DIR__ . '/payment/tetrapay_client.php';
 function createPayVariza($price, $order_id)
 {
     global $domainhosts;

@@ -1,4 +1,4 @@
-# Composer-managed dependencies — installed by install.sh at install/update time.
+# Composer-managed dependencies â€” installed by install.sh at install/update time.
 # Never commit these; run `composer install` to recreate them.
 /vendor/
 
@@ -15,6 +15,5 @@ cronbot/.run.lock
 /api/hash.txt
 *.xlsx
 graphify-out
-docs
 /lang/override/
 /deploy.sh

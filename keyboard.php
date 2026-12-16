@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once __DIR__ . '/shop/i18n.php';
 $setting = config_all('setting');
 $textbotlang = languagechange();
 //-----------------------------[  text panel  ]-------------------------------
@@ -119,6 +120,10 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
+    array_unshift($keyboardcustom, [
+        ['text' => shopT('btn_shop', $users), 'callback_data' => 'shop_home', 'style' => 'primary'],
+        ['text' => shopT('btn_orders', $users), 'callback_data' => 'shop_orders'],
+    ]);
     $keyboardcustom[] = $temp_addtional_key;
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
@@ -129,6 +134,7 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
+    array_unshift($keyboardcustom, [['text' => shopT('btn_shop', $users)]]);
     $keyboardcustom[] = $temp_addtional_key;
     $keyboard['keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
@@ -154,6 +160,7 @@ if ($adminrulecheck['rule'] == "administrator") {
             [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
             [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
             [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
+            [['text' => '🏪 مدیریت فروشگاه']],
             [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
             [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
@@ -227,6 +234,14 @@ $keyboardvariza = json_encode([
         [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
     ]
 ]);
+$keyboardtetrapay = json_encode([
+    'inline_keyboard' => [
+        [['text' => '🔑 TetraPay API Key', 'callback_data' => "tetrapay_opt_api"], ['text' => '🔐 Webhook Secret', 'callback_data' => "tetrapay_opt_secret"]],
+        [['text' => '🧪 Toggle Sandbox', 'callback_data' => "tetrapay_opt_sandbox"], ['text' => '🎁 Cashback %', 'callback_data' => "tetrapay_opt_cashback"]],
+        [['text' => '📉 Min Amount', 'callback_data' => "tetrapay_opt_min"], ['text' => '📈 Max Amount', 'callback_data' => "tetrapay_opt_max"]],
+        [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
+    ]
+]);
 $aqayepardakht = json_encode([
     'inline_keyboard' => [
         [['text' => $textbotlang['keyboard']['setAqayePardakhtMerchant'], 'callback_data' => "paygwopt-setAqayePardakhtMerchant"], ['text' => $textbotlang['keyboard']['cashbackAqayePardakht'], 'callback_data' => "paygwopt-cashbackAqayePardakht"]],
@@ -263,6 +278,7 @@ $zarinpal = getPaySettingValue("zarinpalstatus");
 $affilnecurrency = getPaySettingValue("digistatus");
 $arzireyali3 = getPaySettingValue("statusiranpay3");
 $abangateway4 = getPaySettingValue("statusiranpay4", "offiranpay4");
+$paymentstatussnotverify = getPaySettingValue("paymentstatussnotverify");
 $paymentsstartelegram = getPaySettingValue("statusstar");
 $payment_status_nowpayment = getPaySettingValue("statusnowpayment");
 $step_payment = [
@@ -339,6 +355,21 @@ if (
 ) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['variza'], 'callback_data' => "variza"]
+    ];
+}
+$tetrapay = getPaySettingValue("tetrapay_status", "offtetrapay");
+if (
+    $tetrapay == "ontetrapay"
+    && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== ""
+    && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== "0"
+) {
+    $step_payment['inline_keyboard'][] = [
+        ['text' => $textbotlang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'callback_data' => "tetrapay"]
+    ];
+}
+if ($paymentstatussnotverify == "onverifypay") {
+    $step_payment['inline_keyboard'][] = [
+        ['text' => $textbotlang['textbot']['paymentNotVerify'], 'callback_data' => "paymentnotverify"]
     ];
 }
 if (intval($paymentsstartelegram) == 1) {
@@ -1059,6 +1090,7 @@ $panelOptionRows = [
 $panelOptionRows['mikrotik'] = $panelOptionRows['ibsng'];
 $panelOptionRows['nexora'] = $panelOptionRows['rebecca'];
 $panelOptionRows['wg_mate'] = $panelOptionRows['rebecca'];
+$panelOptionRows['guard'] = $panelOptionRows['marzneshin'] ?? $panelOptionRows['rebecca'];
 $panelOptions = [];
 foreach ($panelOptionRows as $panelType => $panelRows) {
     $panelKeyboardRows = [[['text' => $textbotlang['keyboard']['panelFeatureStatus']]]];
@@ -1159,7 +1191,8 @@ $keyboardtypepanel = json_encode([
             ['text' => "Nexora", 'callback_data' => 'typepanel#nexora']
         ],
         [
-            ['text' => "WG-Mate", 'callback_data' => 'typepanel#wg_mate']
+            ['text' => "WG-Mate", 'callback_data' => 'typepanel#wg_mate'],
+            ['text' => "Guard (Erfjab)", 'callback_data' => 'typepanel#guard']
         ],
         [
             ['text' => $textbotlang['Admin']['backAdminBtn'], 'callback_data' => 'admin']
@@ -1511,6 +1544,7 @@ $paymentGateways = [
     'aqayepardakht' => ['label' => $textbotlang['keyboard']['aqayePardakhtGateway'], 'setting' => 'statusaqayepardakht', 'on' => 'onaqayepardakht', 'off' => 'offaqayepardakht', 'keyboard' => $aqayepardakht],
     'zarinpal' => ['label' => $textbotlang['keyboard']['zarinPalGateway'], 'setting' => 'zarinpalstatus', 'on' => 'onzarinpal', 'off' => 'offzarinpal', 'keyboard' => $keyboardzarinpal],
     'variza' => ['label' => $textbotlang['keyboard']['varizaGateway'], 'setting' => 'variza_status', 'on' => 'onvariza', 'off' => 'offvariza', 'keyboard' => $keyboardvariza],
+    'tetrapay' => ['label' => '💳 TetraPay', 'setting' => 'tetrapay_status', 'on' => 'ontetrapay', 'off' => 'offtetrapay', 'keyboard' => $keyboardtetrapay],
     'digi' => ['label' => $textbotlang['keyboard']['cryptoOfflinePayment'], 'setting' => 'digistatus', 'on' => 'ondigi', 'off' => 'offdigi', 'keyboard' => $tronnowpayments],
     'star' => ['label' => 'Star Telegram', 'setting' => 'statusstar', 'on' => '1', 'off' => '0', 'keyboard' => $Startelegram],
 ];
@@ -1528,64 +1562,6 @@ function paymentGatewaysKeyboard()
         ['text' => $textbotlang['keyboard']['minChargeBalance'], 'callback_data' => "mainbalanceaccount"],
     ];
     $rows[] = [['text' => $textbotlang['keyboard']['walletAddress'], 'callback_data' => "walletaddress"]];
-    return json_encode(['inline_keyboard' => $rows]);
-}
-function userListKeyboard($type, $page)
-{
-    global $pdo, $textbotlang;
-    $where = [
-        'all' => "1",
-        'balance' => "Balance != 0",
-        'negative' => "Balance < 0",
-        'refral' => "affiliatescount != '0'",
-        'card' => "cardpayment = '1'",
-        'agents' => "agent != 'f'",
-        'n' => "agent = 'n'",
-        'n2' => "agent = 'n2'"
-    ][$type];
-    $perPage = 10;
-    $lastPage = max(1, (int) ceil($pdo->query("SELECT COUNT(*) FROM user WHERE $where")->fetchColumn() / $perPage));
-    $page = max(1, min($page, $lastPage));
-    $offset = ($page - 1) * $perPage;
-    $rows = [
-        [
-            ['text' => $textbotlang['keyboard']['operation'], 'callback_data' => "action"],
-            ['text' => $textbotlang['keyboard']['username'], 'callback_data' => "username"],
-            ['text' => $textbotlang['keyboard']['userId'], 'callback_data' => "iduser"]
-        ]
-    ];
-    foreach ($pdo->query("SELECT id, username FROM user WHERE $where ORDER BY id LIMIT $offset, $perPage") as $row) {
-        $rows[] = [
-            [
-                'text' => $textbotlang['Admin']['manageUser']['manageUserBtn'],
-                'callback_data' => "manageuser_" . $row['id']
-            ],
-            [
-                'text' => $row['username'],
-                'callback_data' => "username"
-            ],
-            [
-                'text' => $row['id'],
-                'callback_data' => $row['id']
-            ]
-        ];
-    }
-    $rows[] = [
-        [
-            'text' => $textbotlang['users']['page']['next'],
-            'callback_data' => "userlist_{$type}_" . ($page < $lastPage ? $page + 1 : 1)
-        ],
-        [
-            'text' => $textbotlang['users']['page']['previous'],
-            'callback_data' => "userlist_{$type}_" . max(1, $page - 1)
-        ]
-    ];
-    $rows[] = [
-        [
-            'text' => $textbotlang['keyboard']['backToPrev'],
-            'callback_data' => 'backlistuser'
-        ]
-    ];
     return json_encode(['inline_keyboard' => $rows]);
 }
 $Exception_auto_cart_keyboard = json_encode([
@@ -1670,6 +1646,7 @@ function keyboard_list_text($lang)
         ['text' => ($lang == 'en' ? "✅" : "") . $textbotlang['bottext']['langs']['en'], 'callback_data' => "bt_lang:en"],
         ['text' => ($lang == 'ru' ? "✅" : "") . $textbotlang['bottext']['langs']['ru'], 'callback_data' => "bt_lang:ru"],
         ['text' => ($lang == 'zh' ? "✅" : "") . $textbotlang['bottext']['langs']['zh'], 'callback_data' => "bt_lang:zh"],
+        ['text' => ($lang == 'ar' ? "✅" : "") . ($textbotlang['bottext']['langs']['ar'] ?? '🇸🇦 العربية'), 'callback_data' => "bt_lang:ar"],
     ];
     foreach ($keyboard_list_text as $data) {
         $keyboard_text['inline_keyboard'][] = [['text' => $data['label'], 'callback_data' => "bt_edit|$lang|{$data['key']}"]];

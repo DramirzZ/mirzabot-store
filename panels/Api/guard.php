@@ -1,0 +1,244 @@
+<?php
+
+function token_guard(array $panel, bool $forceRefresh = false)
+{
+    static $tokenCache = [];
+    $cacheKey = $panel['name_panel'] ?? ($panel['url_panel'] ?? '');
+    if (!$forceRefresh && !empty($tokenCache[$cacheKey])) {
+        return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
+    }
+
+    $req = new CurlRequest(rtrim($panel['url_panel'], '/') . '/api/admins/token');
+    $req->setHeaders([
+        'Accept: application/json',
+        'Content-Type: application/json',
+    ]);
+    $response = $req->post(json_encode([
+        'username' => (string) ($panel['username_panel'] ?? ''),
+        'password' => (string) ($panel['password_panel'] ?? ''),
+    ]));
+
+    if (!empty($response['error'])) {
+        return ['status' => 0, 'error' => $response['error']];
+    }
+
+    $decoded = json_decode($response['body'] ?? '', true);
+    if (($response['status'] ?? 0) >= 400 || empty($decoded['token'])) {
+        return [
+            'status' => $response['status'] ?? 500,
+            'error' => $decoded['detail'] ?? $decoded['message'] ?? ('Guard auth failed (HTTP ' . ($response['status'] ?? '?') . ')'),
+        ];
+    }
+
+    $tokenCache[$cacheKey] = $decoded['token'];
+    return ['status' => 200, 'token' => $decoded['token']];
+}
+
+function request_guard(string $location, string $method, string $path, $body = null, bool $retry = true)
+{
+    $panel = select("marzban_panel", "*", "name_panel", $location, "select");
+    if (!$panel) {
+        return ['status' => 404, 'error' => 'Guard panel not found: ' . $location, 'body' => ''];
+    }
+
+    $auth = token_guard($panel, !$retry);
+    if (!empty($auth['error'])) {
+        return ['status' => $auth['status'] ?? 401, 'error' => $auth['error'], 'body' => ''];
+    }
+
+    $req = new CurlRequest(rtrim($panel['url_panel'], '/') . $path);
+    $req->setHeaders([
+        'Accept: application/json',
+        'Content-Type: application/json',
+    ]);
+    $req->setBearerToken($auth['token']);
+
+    $payload = $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE);
+    $upper = strtoupper($method);
+    if ($upper === 'GET') {
+        $response = $req->get();
+    } elseif ($upper === 'POST') {
+        $response = $req->post($payload);
+    } elseif ($upper === 'PUT') {
+        $response = $req->put($payload);
+    } else {
+        $response = $req->delete($payload);
+    }
+
+    if ($retry && ($response['status'] ?? 0) === 401) {
+        return request_guard($location, $method, $path, $body, false);
+    }
+
+    return $response;
+}
+
+function get_services_guard(string $location): array
+{
+    $response = request_guard($location, 'GET', '/api/services');
+    if (!empty($response['error']) || ($response['status'] ?? 500) >= 400) {
+        return [];
+    }
+    $decoded = json_decode($response['body'] ?? '', true);
+    $items = $decoded['items'] ?? (is_array($decoded) ? $decoded : []);
+    $ids = [];
+    foreach ($items as $item) {
+        if (is_array($item) && isset($item['id'])) {
+            $ids[] = (int) $item['id'];
+        }
+    }
+    return $ids;
+}
+
+function getuser_guard(string $username_account, string $location): array
+{
+    $response = request_guard($location, 'GET', '/api/subscriptions?limit=10&usernames=' . urlencode($username_account));
+    $response['user'] = null;
+    $decoded = json_decode($response['body'] ?? '', true);
+    $items = $decoded['items'] ?? (is_array($decoded) && isset($decoded[0]) ? $decoded : []);
+    foreach ($items as $item) {
+        if (is_array($item) && isset($item['username']) && strcasecmp($item['username'], $username_account) === 0) {
+            $response['user'] = $item;
+            break;
+        }
+    }
+    if ($response['user'] === null && empty($response['error']) && ($response['status'] ?? 200) < 400) {
+        $response['status'] = 404;
+        $response['body'] = json_encode(['detail' => 'Subscription not found']);
+    }
+    return $response;
+}
+
+function links_guard(string $location, string $username_account, string $sub_url = ''): array
+{
+    $response = request_guard($location, 'GET', '/api/subscriptions/' . rawurlencode($username_account) . '/links');
+    if (empty($response['error']) && ($response['status'] ?? 500) < 400) {
+        $decoded = json_decode($response['body'] ?? '', true);
+        if (!empty($decoded['links']) && is_array($decoded['links'])) {
+            $out = [];
+            foreach ($decoded['links'] as $item) {
+                if (is_string($item) && trim($item) !== '') {
+                    $out[] = trim($item);
+                } elseif (is_array($item) && !empty($item['link'])) {
+                    $out[] = trim((string) $item['link']);
+                }
+            }
+            if (!empty($out)) {
+                return $out;
+            }
+        }
+    }
+
+    if ($sub_url !== '') {
+        $links = (string) outputlink($sub_url);
+        if (isBase64($links)) {
+            $links = base64_decode($links);
+        }
+        return array_values(array_filter(array_map('trim', explode("\n", $links))));
+    }
+
+    return [];
+}
+
+function status_guard(array $sub): string
+{
+    if (isset($sub['enabled']) && !$sub['enabled']) {
+        return 'disabled';
+    }
+    if (isset($sub['activated']) && !$sub['activated'] && !empty($sub['on_hold_since'])) {
+        return 'on_hold';
+    }
+    if (!empty($sub['expired_at'])) {
+        $expTs = strtotime((string) $sub['expired_at']);
+        if ($expTs !== false && $expTs > 0 && $expTs < time()) {
+            return 'expired';
+        }
+    } elseif (!empty($sub['limit_expire']) && (int) $sub['limit_expire'] > 0 && (int) $sub['limit_expire'] < time()) {
+        return 'expired';
+    }
+    if (!empty($sub['limited_at'])) {
+        return 'limited';
+    }
+    $limitUsage = (int) ($sub['limit_usage'] ?? 0);
+    $totalUsage = (int) ($sub['total_usage'] ?? 0);
+    if ($limitUsage > 0 && $totalUsage >= $limitUsage) {
+        return 'limited';
+    }
+    return 'active';
+}
+
+function adduser_guard(string $location, $data_limit, string $username_ac, $timestamp, string $name_product, string $note = '')
+{
+    $stmt = $GLOBALS['pdo']->prepare("SELECT * FROM product WHERE name_product = ? AND (Location = ? OR Location = '/all') ORDER BY Location = '/all' LIMIT 1");
+    $stmt->execute([$name_product, $location]);
+    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    $panel = select("marzban_panel", "*", "name_panel", $location, "select");
+
+    $serviceIds = [];
+    $rawServices = json_decode($product['inbounds'] ?? $panel['proxies'] ?? '', true);
+    if (is_array($rawServices)) {
+        if (isset($rawServices['services']) && is_array($rawServices['services'])) {
+            $serviceIds = array_values(array_map('intval', $rawServices['services']));
+        } else {
+            foreach ($rawServices as $v) {
+                if (is_numeric($v)) {
+                    $serviceIds[] = (int) $v;
+                }
+            }
+        }
+    }
+    if (empty($serviceIds)) {
+        $serviceIds = get_services_guard($location);
+    }
+
+    $on_hold = $name_product === "usertest"
+        ? (($panel['on_hold_test'] ?? '0') != "0")
+        : (($panel['conecton'] ?? 'offconecton') != "offconecton");
+
+    $limitExpire = (int) $timestamp;
+    if ($on_hold && $limitExpire > 0) {
+        $limitExpire = -max(60, $limitExpire - time());
+    }
+
+    $payload = [
+        'username' => $username_ac,
+        'limit_usage' => (int) $data_limit,
+        'limit_expire' => $limitExpire,
+        'note' => $note,
+    ];
+    if (!empty($serviceIds)) {
+        $payload['services'] = $serviceIds;
+    }
+
+    return request_guard($location, 'POST', '/api/subscriptions', [$payload]);
+}
+
+function Modifyuser_guard(string $location, string $username_account, array $data)
+{
+    $payload = array_merge(['usernames' => [$username_account]], $data);
+    return request_guard($location, 'PUT', '/api/subscriptions', $payload);
+}
+
+function removeuser_guard(string $location, string $username_account)
+{
+    return request_guard($location, 'DELETE', '/api/subscriptions', ['usernames' => [$username_account]]);
+}
+
+function ResetUserDataUsage_guard(string $username_account, string $location)
+{
+    return request_guard($location, 'POST', '/api/subscriptions/reset', ['usernames' => [$username_account]]);
+}
+
+function revoke_sub_guard(string $username_account, string $location)
+{
+    return request_guard($location, 'POST', '/api/subscriptions/revoke', ['usernames' => [$username_account]]);
+}
+
+function enableuser_guard(string $location, string $username_account)
+{
+    return request_guard($location, 'POST', '/api/subscriptions/enable', ['usernames' => [$username_account]]);
+}
+
+function disableduser_guard(string $location, string $username_account)
+{
+    return request_guard($location, 'POST', '/api/subscriptions/disable', ['usernames' => [$username_account]]);
+}
