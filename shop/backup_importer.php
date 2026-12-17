@@ -430,9 +430,30 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
         }
     };
 
-    $stats = ['users' => 0, 'panels' => 0, 'products' => 0, 'shop_products' => 0, 'shop_stock' => 0];
+    $stats = ['users' => 0, 'categories' => 0, 'panels' => 0, 'products' => 0, 'discounts' => 0, 'payments' => 0, 'shop_products' => 0, 'shop_stock' => 0];
     $panelIdToName = [];
     $serviceIdToConfig = [];
+    $catIdToName = [];
+
+    // 0. Product Categories -> category
+    if ($tableExists('product_category')) {
+        $cRows = $pdo->query("SELECT id, name, sort_order FROM " . $tbl('product_category') . " ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        $checkCat = $pdo->prepare("SELECT id FROM category WHERE remark = ? LIMIT 1");
+        $insCat = $pdo->prepare("INSERT INTO category (remark, display_order) VALUES (?, ?)");
+        foreach ($cRows as $cr) {
+            $cleanName = trim(strip_tags((string) ($cr['name'] ?? '')));
+            if ($cleanName === '') {
+                continue;
+            }
+            $catIdToName[(int) $cr['id']] = $cleanName;
+            $checkCat->execute([$cleanName]);
+            if ($checkCat->fetchColumn()) {
+                continue;
+            }
+            $insCat->execute([$cleanName, (int) ($cr['sort_order'] ?? 0)]);
+            $stats['categories']++;
+        }
+    }
 
     // 1. Users
     if ($tableExists('user')) {
@@ -513,8 +534,8 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
         $checkProd = $pdo->prepare("SELECT id FROM product WHERE name_product = ? AND Location = ? LIMIT 1");
         $insProd = $pdo->prepare("
             INSERT INTO product
-            (code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, data_limit_reset, inbounds, status_product, display_order, limit_ip)
-            VALUES (?, ?, ?, ?, ?, ?, 'f', ?, ?, ?, ?, ?)
+            (code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, data_limit_reset, inbounds, category, status_product, display_order, limit_ip)
+            VALUES (?, ?, ?, ?, ?, ?, 'f', ?, ?, ?, ?, ?, ?)
         ");
         foreach ($prRows as $p) {
             $name = trim((string) ($p['product_name'] ?? ''));
@@ -522,8 +543,12 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
                 continue;
             }
             $loc = $panelIdToName[(int) ($p['server_id'] ?? 0)] ?? '/all';
+            $catLabel = $catIdToName[(int) ($p['product_category_id'] ?? 0)] ?? null;
             $checkProd->execute([$name, $loc]);
-            if ($checkProd->fetchColumn()) {
+            if ($existingProdId = $checkProd->fetchColumn()) {
+                if ($catLabel !== null) {
+                    $pdo->prepare("UPDATE product SET category = ? WHERE id = ? AND (category IS NULL OR category = '')")->execute([$catLabel, $existingProdId]);
+                }
                 continue;
             }
             $code = 'ddp_' . (int) $p['id'] . '_' . bin2hex(random_bytes(2));
@@ -542,9 +567,68 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
             $order = (int) ($p['sort_order'] ?? 0);
             $limitIp = (int) ($p['limit_ip'] ?? 0);
 
-            $insProd->execute([$code, $name, $price, $vol, $loc, $days, $reset, $inboundsJson, $status, $order, $limitIp]);
+            $insProd->execute([$code, $name, $price, $vol, $loc, $days, $reset, $inboundsJson, $catLabel, $status, $order, $limitIp]);
             $stats['products']++;
         }
+    }
+
+    // 4b. Gift / Discount Codes -> discount
+    if ($tableExists('gift_code')) {
+        $gRows = $pdo->query("SELECT gift_code, amount, `limit`, use_count FROM " . $tbl('gift_code'))->fetchAll(PDO::FETCH_ASSOC);
+        $checkDisc = $pdo->prepare("SELECT id FROM discount WHERE code = ? LIMIT 1");
+        $insDisc = $pdo->prepare("INSERT INTO discount (code, price, limituse, limitused) VALUES (?, ?, ?, ?)");
+        foreach ($gRows as $gr) {
+            $code = trim((string) ($gr['gift_code'] ?? ''));
+            if ($code === '') {
+                continue;
+            }
+            $checkDisc->execute([$code]);
+            if ($checkDisc->fetchColumn()) {
+                continue;
+            }
+            $insDisc->execute([
+                $code,
+                max(0, (int) round((float) ($gr['amount'] ?? 0))),
+                max(1, (int) ($gr['limit'] ?: 100)),
+                max(0, (int) ($gr['use_count'] ?? 0)),
+            ]);
+            $stats['discounts']++;
+        }
+    }
+
+    // 4c. Payment / Transaction History -> payment_report
+    foreach (['payment_report', 'payment', 'payments', 'transaction', 'transactions'] as $payTbl) {
+        if (!$tableExists($payTbl)) {
+            continue;
+        }
+        $pCols = $pdo->query("SHOW COLUMNS FROM " . $tbl($payTbl))->fetchAll(PDO::FETCH_COLUMN);
+        $colSet = array_flip($pCols);
+        $pRows = $pdo->query("SELECT * FROM " . $tbl($payTbl) . " ORDER BY id DESC LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
+        $checkPay = $pdo->prepare("SELECT id FROM payment_report WHERE id_order = ? LIMIT 1");
+        $insPay = $pdo->prepare("
+            INSERT INTO payment_report (id_user, id_order, time, price, Payment_Method, payment_Status, dec_not_confirmed)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ");
+        foreach ($pRows as $pr) {
+            $uid = (string) ($pr['id_user'] ?? $pr['user_id'] ?? $pr['telegram_id'] ?? '');
+            $price = (int) round((float) ($pr['price'] ?? $pr['amount'] ?? 0));
+            if ($uid === '' || $price <= 0) {
+                continue;
+            }
+            $ordId = (string) ($pr['id_order'] ?? $pr['order_id'] ?? $pr['track_id'] ?? ('DDP-' . ($pr['id'] ?? bin2hex(random_bytes(4)))));
+            $checkPay->execute([$ordId]);
+            if ($checkPay->fetchColumn()) {
+                continue;
+            }
+            $rawTime = (string) ($pr['time'] ?? $pr['created_at'] ?? date('Y/m/d H:i:s'));
+            $method = (string) ($pr['Payment_Method'] ?? $pr['gateway'] ?? $pr['method'] ?? 'imported');
+            $rawStatus = strtolower((string) ($pr['payment_Status'] ?? $pr['status'] ?? 'paid'));
+            $status = in_array($rawStatus, ['paid', 'completed', 'success', 'confirmed', '1', 'true'], true) ? 'paid' : 'Unpaid';
+            $ref = (string) ($pr['dec_not_confirmed'] ?? $pr['ref_id'] ?? $pr['authority'] ?? '');
+            $insPay->execute([$uid, $ordId, $rawTime, $price, $method, $status, $ref]);
+            $stats['payments']++;
+        }
+        break;
     }
 
     // 5. Custom Digital Products & Stock -> shop_categories, shop_products, shop_stock_items
@@ -607,7 +691,7 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
 function backupImportDdBotSql(PDO $pdo, string $sql): array
 {
     $prefix = '_dd_tmp_';
-    $wanted = ['user', 'panel', 'product', 'service', 'custom_product', 'custom_product_stock'];
+    $wanted = ['user', 'product_category', 'panel', 'product', 'service', 'gift_code', 'payment_report', 'payment', 'payments', 'transaction', 'transactions', 'custom_product', 'custom_product_stock'];
     $statements = backupSplitSqlStatements(preg_replace('/^\xEF\xBB\xBF/', '', $sql));
     $errors = [];
 
@@ -666,10 +750,13 @@ function backupImportDdBotSql(PDO $pdo, string $sql): array
         'skipped' => 0,
         'errors' => $errors,
         'summary' => sprintf(
-            'DD Bot Auto-Converted: %d users, %d panels, %d VPN products, %d shop products, %d stock items',
+            'DD Bot Auto-Converted: %d users, %d categories, %d panels, %d VPN products, %d discounts, %d payments, %d shop products, %d stock items',
             $stats['users'],
+            $stats['categories'],
             $stats['panels'],
             $stats['products'],
+            $stats['discounts'],
+            $stats['payments'],
             $stats['shop_products'],
             $stats['shop_stock']
         ),
