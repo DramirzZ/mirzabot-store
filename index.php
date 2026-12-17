@@ -3159,9 +3159,11 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if (isset($DataUserOut['username']) || rowExists("invoice", "username", $username_ac)) {
         $username_ac = $random_number . "_" . $username_ac;
     }
+    $testHours = max(1, (int) ($marzban_list_get['time_usertest'] ?: ($setting['time_usertest'] ?? 24)));
+    $testMb = max(50, (int) ($marzban_list_get['val_usertest'] ?: ($setting['val_usertest'] ?? 200)));
     $datac = array(
-        'expire' => strtotime(date("Y-m-d H:i:s", strtotime("+" . $marzban_list_get['time_usertest'] . "hours"))),
-        'data_limit' => $marzban_list_get['val_usertest'] * 1048576,
+        'expire' => time() + ($testHours * 3600),
+        'data_limit' => $testMb * 1048576,
         'from_id' => $from_id,
         'username' => $username,
         'type' => 'usertest'
@@ -3176,7 +3178,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $info_product['name_product'] = $textbotlang['common']['labels']['testService5'];
     $info_product['price_product'] = "0";
     $Status = "active";
-    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, $notifctions]);
+    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $testMb, $testHours, $Status, $notifctions]);
     $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], "usertest", $username_ac, $datac);
     if (!is_array($dataoutput) || empty($dataoutput['username'])) {
         $dataoutput['msg'] = json_encode($dataoutput['msg'] ?? $dataoutput ?? 'unknown error');

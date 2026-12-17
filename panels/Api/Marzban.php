@@ -209,6 +209,41 @@ function revoke_sub($username_account, $location)
     return $response;
 }
 #-----------------------------#
+function isPasarguardPanel(array $panel): bool
+{
+    return ((string) ($panel['version_panel'] ?? '') === '1')
+        || (strtolower((string) ($panel['type'] ?? '')) === 'pasarguard');
+}
+
+function pasarguardFetchDefaultGroupIds(array $panel, string $token): array
+{
+    if ($token === '' || empty($panel['url_panel'])) {
+        return [];
+    }
+    $url = rtrim((string) $panel['url_panel'], '/') . '/api/groups';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT_MS => ($GLOBALS['request_exec_timeout'] ?? null) ?: 10000,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'Authorization: Bearer ' . $token,
+        ],
+    ]);
+    $out = curl_exec($ch);
+    curl_close($ch);
+    $decoded = json_decode((string) $out, true);
+    $groups = is_array($decoded['groups'] ?? null) ? $decoded['groups'] : [];
+    if (empty($groups) || empty($groups[0]['id'])) {
+        return [];
+    }
+    $ids = [(int) $groups[0]['id']];
+    if (!empty($panel['name_panel'])) {
+        update('marzban_panel', 'inbounds', json_encode($ids), 'name_panel', $panel['name_panel']);
+    }
+    return $ids;
+}
+
 function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $data_limit_reset = 'no_reset', $name_product = false)
 {
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $location, "select");
@@ -216,7 +251,10 @@ function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $
     if (!empty($Check_token['error'])) {
         return $Check_token;
     }
-    $url = $marzban_list_get['url_panel'] . "/api/user";
+    $isPasarguard = isPasarguardPanel($marzban_list_get);
+    $data_limit_reset = $data_limit_reset ?: 'no_reset';
+    $url = rtrim((string) $marzban_list_get['url_panel'], '/') . "/api/user";
+    $inbounds = null;
     if ($marzban_list_get['inbounds'] != null and $marzban_list_get['inbounds'] != "null") {
         if ($name_product != false and $name_product != "usertest") {
             $stmt = $GLOBALS['pdo']->prepare("SELECT * FROM product WHERE name_product = ? AND (Location = ? OR Location = '/all') ORDER BY Location = '/all' LIMIT 1");
@@ -232,10 +270,13 @@ function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $
             $inbounds = json_decode($marzban_list_get['inbounds'], true);
         }
     }
-    if ($marzban_list_get['version_panel'] == "1" ? empty($inbounds) : !panelProtocolsConfigured($marzban_list_get['proxies'])) {
+    if ($isPasarguard && empty($inbounds) && !empty($Check_token['access_token'])) {
+        $inbounds = pasarguardFetchDefaultGroupIds($marzban_list_get, $Check_token['access_token']);
+    }
+    if ($isPasarguard ? empty($inbounds) : !panelProtocolsConfigured($marzban_list_get['proxies'])) {
         return panelProtocolsMissingError($marzban_list_get['name_panel']);
     }
-    if ($marzban_list_get['version_panel'] == "1") {
+    if ($isPasarguard) {
         $data = array(
             "proxy_settings" => new stdClass(),
             "data_limit" => $data_limit,
@@ -243,41 +284,19 @@ function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $
             "note" => $note,
             "data_limit_reset_strategy" => $data_limit_reset
         );
-        if (isset($inbounds)) {
-            $data['group_ids'] = $inbounds;
+        if (!empty($inbounds)) {
+            $data['group_ids'] = array_values(array_map('intval', (array) $inbounds));
         }
-        if ($name_product == "usertest") {
-            if ($marzban_list_get['on_hold_test'] == "0") {
-                if ($timestamp == 0) {
-                    $data["expire"] = 0;
-                } else {
-                    $data["expire"] = date('c', $timestamp);
-                }
-            } else {
-                if ($timestamp == 0) {
-                    $data["expire"] = 0;
-                } else {
-                    $data["expire"] = 0;
-                    $data["status"] = "on_hold";
-                    $data["on_hold_expire_duration"] = $timestamp - time();
-                }
-            }
+        $useOnHold = $name_product == "usertest"
+            ? (($marzban_list_get['on_hold_test'] ?? '0') === '1')
+            : ($marzban_list_get['conecton'] !== "offconecton");
+        if ($timestamp == 0) {
+            $data["expire"] = null;
+        } elseif ($useOnHold) {
+            $data["status"] = "on_hold";
+            $data["on_hold_expire_duration"] = max(3600, (int) ($timestamp - time()));
         } else {
-            if ($marzban_list_get['conecton'] == "offconecton") {
-                if ($timestamp == 0) {
-                    $data["expire"] = 0;
-                } else {
-                    $data["expire"] = date('c', $timestamp);
-                }
-            } else {
-                if ($timestamp == 0) {
-                    $data["expire"] = 0;
-                } else {
-                    $data["expire"] = 0;
-                    $data["status"] = "on_hold";
-                    $data["on_hold_expire_duration"] = $timestamp - time();
-                }
-            }
+            $data["expire"] = date('c', $timestamp);
         }
     } else {
         $data = array(

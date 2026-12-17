@@ -7099,7 +7099,7 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
             return;
         }
         $DataUserOut = json_decode($DataUserOut['body'], true);
-        $isPasarguard = $marzban_list_get['version_panel'] == "1";
+        $isPasarguard = ((string) ($marzban_list_get['version_panel'] ?? '') === '1' || strtolower((string) ($marzban_list_get['type'] ?? '')) === 'pasarguard');
         if ((isset($DataUserOut['msg']) && $DataUserOut['msg'] == "User not found") or !isset($DataUserOut[$isPasarguard ? 'group_ids' : 'proxies'])) {
             sendmessage($from_id, $textbotlang['users']['status']['userNotFound'], null, 'html');
             return;

@@ -23,7 +23,7 @@ function shopBuildMainInlineMenu(PDO $pdo, array $user): string
         $outRow = [];
         foreach ($row as $item) {
             $k = (string) ($item['text'] ?? '');
-            if (!isset($callbackMap[$k])) {
+            if (!isset($callbackMap[$k]) || menuBtnIsHidden('shop', $k)) {
                 continue;
             }
             $m = $callbackMap[$k];

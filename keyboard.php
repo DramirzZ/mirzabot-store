@@ -63,7 +63,11 @@ if (!empty($keyboardRows)) {
                 unset($keyboardRows[$kb_r][$kb_c]['style']);
             }
             $kb_text = isset($kb_btn['text']) ? $kb_btn['text'] : '';
-            if (($kb_text === "text_agentpanel" && !$agentPanelAllowed) || ($kb_text === "text_requestagent" && !$agentRequestAllowed)) {
+            if (
+                ($kb_text === "text_agentpanel" && !$agentPanelAllowed)
+                || ($kb_text === "text_requestagent" && !$agentRequestAllowed)
+                || ($kb_text !== '' && menuBtnIsHidden('main', $kb_text))
+            ) {
                 unset($keyboardRows[$kb_r][$kb_c]);
             }
         }
@@ -159,7 +163,7 @@ foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
     $outRow = [];
     foreach ($wRow as $wItem) {
         $wk = (string) ($wItem['text'] ?? '');
-        if (!isset($walletCbMap[$wk])) {
+        if (!isset($walletCbMap[$wk]) || menuBtnIsHidden('wallet', $wk)) {
             continue;
         }
         $wm = $walletCbMap[$wk];
@@ -367,26 +371,28 @@ if ($PaySettingaqayepardakht == "onaqayepardakht") {
         ['text' => $textbotlang['textbot']['aqayePardakht'], 'callback_data' => "aqayepardakht"]
     ];
 }
-if ($zarinpal == "onzarinpal") {
+if ($zarinpal == "onzarinpal" && !menuBtnIsHidden('payment', 'zarinPal')) {
     $step_payment['inline_keyboard'][] = [
-        ['text' => $textbotlang['textbot']['zarinPal'], 'callback_data' => "zarinpal"]
+        menuInlineBtn('payment', 'zarinPal', $textbotlang['textbot']['zarinPal'], 'zarinpal')
     ];
 }
 $variza = getPaySettingValue("variza_status", "offvariza");
 if (
     $variza == "onvariza"
+    && !menuBtnIsHidden('payment', 'variza')
     && trim((string) getPaySettingValue("variza_api_token", "")) !== ""
     && trim((string) getPaySettingValue("variza_api_token", "")) !== "0"
     && trim((string) getPaySettingValue("variza_webhook_secret", "")) !== ""
     && trim((string) getPaySettingValue("variza_webhook_secret", "")) !== "0"
 ) {
     $step_payment['inline_keyboard'][] = [
-        ['text' => $textbotlang['textbot']['variza'], 'callback_data' => "variza"]
+        menuInlineBtn('payment', 'variza', $textbotlang['textbot']['variza'], 'variza')
     ];
 }
 $tetrapay = getPaySettingValue("tetrapay_status", "offtetrapay");
 if (
     $tetrapay == "ontetrapay"
+    && !menuBtnIsHidden('payment', 'tetrapay')
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== ""
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== "0"
 ) {
@@ -399,9 +405,9 @@ if ($paymentstatussnotverify == "onverifypay") {
         ['text' => $textbotlang['textbot']['paymentNotVerify'], 'callback_data' => "paymentnotverify"]
     ];
 }
-if (intval($paymentsstartelegram) == 1) {
+if (intval($paymentsstartelegram) == 1 && !menuBtnIsHidden('payment', 'starTelegram')) {
     $step_payment['inline_keyboard'][] = [
-        ['text' => $textbotlang['textbot']['starTelegram'], 'callback_data' => "startelegrams"]
+        menuInlineBtn('payment', 'starTelegram', $textbotlang['textbot']['starTelegram'], 'startelegrams', 'success')
     ];
 }
 $step_payment['inline_keyboard'][] = [
@@ -1394,6 +1400,9 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
             $result['name_product'] = $namekeyboard;
         }
         $allStyles = menuStylesLoad();
+        if (!empty($allStyles['vpn_prod'][(string) $result['id']]['hidden'])) {
+            continue;
+        }
         $prodStyle = menuStyleNormalize((string) ($allStyles['vpn_prod'][(string) $result['id']]['style'] ?? ''));
         if ($result['status_product'] == "disable" && str_starts_with($datakeyboard, "prodcutservice")) {
             $soldBtn = ['text' => $result['name_product'] . " | " . $textbotlang['keyboard']['productSoldOut'], 'callback_data' => "productsoldout"];
@@ -1459,7 +1468,7 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
     $list_category = ['inline_keyboard' => []];
     $catStyles = menuStylesLoad()['vpn_cat'] ?? [];
     foreach ($childrenMap[$parentId] ?? [] as $row) {
-        if (!$hasProductsTree($row)) {
+        if (!empty($catStyles[(string) $row['id']]['hidden']) || !$hasProductsTree($row)) {
             continue;
         }
         $hasChildren = !empty($childrenMap[(int) $row['id']]);

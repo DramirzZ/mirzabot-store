@@ -1,8 +1,11 @@
 <?php
 
-function menuStylesLoad(): array
+function menuStylesLoad(bool $fresh = false): array
 {
     static $cache = null;
+    if ($fresh) {
+        $cache = null;
+    }
     if ($cache !== null) {
         return $cache;
     }
@@ -17,6 +20,13 @@ function menuStylesSave(array $styles): void
     if (function_exists('config_set')) {
         config_set('setting', 'menu_button_styles', json_encode($styles, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
+    menuStylesLoad(true);
+}
+
+function menuBtnIsHidden(string $section, string $key): bool
+{
+    $all = menuStylesLoad();
+    return !empty($all[$section][$key]['hidden']);
 }
 
 function menuStyleNormalize(?string $style): string

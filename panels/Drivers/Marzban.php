@@ -40,9 +40,9 @@ class MarzbanPanelDriver extends BasePanelDriver
                 $Output['msg'] = '';
             }
         } else {
-            $data_Output['subscription_url'] = absoluteSubscriptionUrl($data_Output['subscription_url'], $Get_Data_Panel['url_panel']);
-            if ($Get_Data_Panel['version_panel'] == "1") {
-                $out_put_link = outputlink($data_Output['subscription_url']."/links");
+            $data_Output['subscription_url'] = absoluteSubscriptionUrl($data_Output['subscription_url'] ?? '', $Get_Data_Panel['url_panel']);
+            if (isPasarguardPanel($Get_Data_Panel)) {
+                $out_put_link = $data_Output['subscription_url'] !== '' ? outputlink($data_Output['subscription_url'] . "/links") : '';
 
                 $links = isBase64($out_put_link)
                     ? base64_decode($out_put_link)
@@ -58,7 +58,7 @@ class MarzbanPanelDriver extends BasePanelDriver
             $Output['status'] = 'successful';
             $Output['username'] = $data_Output['username'];
             $Output['subscription_url'] = $data_Output['subscription_url'];
-            $Output['configs'] = $data_Output['links'];
+            $Output['configs'] = $data_Output['links'] ?? [];
         }
         return $Output;
     }
@@ -91,7 +91,7 @@ class MarzbanPanelDriver extends BasePanelDriver
                 );
             }
             $UsernameData['subscription_url'] = absoluteSubscriptionUrl($UsernameData['subscription_url'] ?? '', $Get_Data_Panel['url_panel']);
-            if ($Get_Data_Panel['version_panel'] == "1") {
+            if (isPasarguardPanel($Get_Data_Panel)) {
                 $UsernameData['expire'] = strtotime($UsernameData['expire'] ?? '');
                 $links = $UsernameData['links'] ?? outputlink($UsernameData['subscription_url']."/links");
                 if(isBase64($links)) {
@@ -125,7 +125,7 @@ class MarzbanPanelDriver extends BasePanelDriver
             if ($invoice != false) {
                 $UsernameData['subscription_url'] = "https://$domainhosts/sub/" . $invoice['id_invoice'];
             }
-            if ($Get_Data_Panel['version_panel'] == "1") {
+            if (isPasarguardPanel($Get_Data_Panel)) {
                 $UsernameData['proxies'] = isset($UsernameData['proxy_settings']) ? $UsernameData['proxy_settings'] : null;
             }
             $Output = array(
@@ -208,10 +208,10 @@ class MarzbanPanelDriver extends BasePanelDriver
         $username = $vars['username'];
         $name_panel = $vars['name_panel'];
         $config = $vars['config'];
-        if ($Get_Data_Panel['version_panel'] == "1") {
+        if (isPasarguardPanel($Get_Data_Panel)) {
             $result = getuser($username, $name_panel);
-            $result = json_decode($result['body'], true);
-            $config['proxy_settings'] = $result['proxy_settings'];
+            $result = json_decode($result['body'] ?? '', true);
+            $config['proxy_settings'] = $result['proxy_settings'] ?? [];
         }
         $modify = Modifyuser($name_panel, $username, $config);
         if (!empty($modify['error'])) {

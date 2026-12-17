@@ -37,6 +37,36 @@ $parseDecimalVol = static function ($raw): string {
     return $clean === '' ? '0' : $clean;
 };
 
+$syncLayoutStyle = static function (string $sec, string $key, string $style): void {
+    if (!in_array($sec, ['main', 'shop', 'wallet'], true)) {
+        return;
+    }
+    $def = $sec === 'main'
+        ? menuDefaultMainKeyboard()
+        : ($sec === 'shop' ? menuDefaultShopKeyboard() : menuDefaultWalletKeyboard());
+    $rows = menuLayoutLoad($sec, $def);
+    $changed = false;
+    foreach ($rows as &$row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        foreach ($row as &$btn) {
+            if (($btn['text'] ?? '') === $key) {
+                if ($style === '') {
+                    unset($btn['style']);
+                } else {
+                    $btn['style'] = $style;
+                }
+                $changed = true;
+            }
+        }
+    }
+    unset($row, $btn);
+    if ($changed) {
+        menuLayoutSave($sec, $rows);
+    }
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $payload = json_decode((string) file_get_contents('php://input'), true);
@@ -48,6 +78,111 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $action = (string) ($payload['action'] ?? '');
+
+    if ($action === 'quick_style') {
+        $sec = (string) ($payload['section'] ?? '');
+        $key = trim((string) ($payload['key'] ?? ''));
+        $style = menuStyleNormalize((string) ($payload['style'] ?? ''));
+        $allowedSecs = ['main', 'shop', 'wallet', 'payment', 'vpn_cat', 'vpn_prod', 'shop_cat', 'shop_prod'];
+        if (!in_array($sec, $allowedSecs, true) || $key === '') {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'Invalid style section or key']);
+            exit;
+        }
+        $styles = menuStylesLoad();
+        if (!isset($styles[$sec]) || !is_array($styles[$sec])) {
+            $styles[$sec] = [];
+        }
+        $prev = is_array($styles[$sec][$key] ?? null) ? $styles[$sec][$key] : [];
+        $prev['style'] = $style;
+        $styles[$sec][$key] = $prev;
+        menuStylesSave($styles);
+        $syncLayoutStyle($sec, $key, $style);
+        echo json_encode(['ok' => true, 'style' => $style]);
+        exit;
+    }
+
+    if ($action === 'toggle_visibility') {
+        $nodeType = (string) ($payload['nodeType'] ?? '');
+        $sec = (string) ($payload['section'] ?? '');
+        $key = trim((string) ($payload['key'] ?? ''));
+        $id = (int) ($payload['id'] ?? 0);
+        $visible = !empty($payload['visible']);
+
+        if ($nodeType === 'button') {
+            if (!in_array($sec, ['main', 'shop', 'wallet', 'payment'], true) || $key === '') {
+                http_response_code(422);
+                echo json_encode(['ok' => false, 'error' => 'Invalid button target']);
+                exit;
+            }
+            $styles = menuStylesLoad();
+            if (!isset($styles[$sec]) || !is_array($styles[$sec])) {
+                $styles[$sec] = [];
+            }
+            $prev = is_array($styles[$sec][$key] ?? null) ? $styles[$sec][$key] : [];
+            if ($visible) {
+                unset($prev['hidden']);
+            } else {
+                $prev['hidden'] = true;
+            }
+            $styles[$sec][$key] = $prev;
+            menuStylesSave($styles);
+            echo json_encode(['ok' => true, 'visible' => $visible]);
+            exit;
+        }
+
+        if ($nodeType === 'vpn_cat' && $id > 0) {
+            $styles = menuStylesLoad();
+            if (!isset($styles['vpn_cat']) || !is_array($styles['vpn_cat'])) {
+                $styles['vpn_cat'] = [];
+            }
+            $prev = is_array($styles['vpn_cat'][(string) $id] ?? null) ? $styles['vpn_cat'][(string) $id] : [];
+            if ($visible) {
+                unset($prev['hidden']);
+            } else {
+                $prev['hidden'] = true;
+            }
+            $styles['vpn_cat'][(string) $id] = $prev;
+            menuStylesSave($styles);
+            echo json_encode(['ok' => true, 'visible' => $visible]);
+            exit;
+        }
+
+        if ($nodeType === 'shop_cat' && $id > 0) {
+            $pdo->prepare("UPDATE shop_categories SET is_active = ? WHERE id = ?")->execute([$visible ? 1 : 0, $id]);
+            echo json_encode(['ok' => true, 'visible' => $visible]);
+            exit;
+        }
+
+        if ($nodeType === 'vpn_product' && $id > 0) {
+            $status = $visible ? 'active' : 'disable';
+            $pdo->prepare("UPDATE product SET status_product = ? WHERE id = ?")->execute([$status, $id]);
+            $styles = menuStylesLoad();
+            if (!isset($styles['vpn_prod']) || !is_array($styles['vpn_prod'])) {
+                $styles['vpn_prod'] = [];
+            }
+            $prev = is_array($styles['vpn_prod'][(string) $id] ?? null) ? $styles['vpn_prod'][(string) $id] : [];
+            if ($visible) {
+                unset($prev['hidden']);
+            } else {
+                $prev['hidden'] = true;
+            }
+            $styles['vpn_prod'][(string) $id] = $prev;
+            menuStylesSave($styles);
+            echo json_encode(['ok' => true, 'visible' => $visible]);
+            exit;
+        }
+
+        if ($nodeType === 'shop_product' && $id > 0) {
+            $pdo->prepare("UPDATE shop_products SET is_active = ? WHERE id = ?")->execute([$visible ? 1 : 0, $id]);
+            echo json_encode(['ok' => true, 'visible' => $visible]);
+            exit;
+        }
+
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => 'Invalid visibility target']);
+        exit;
+    }
 
     if ($action === 'save_button') {
         $sec = (string) ($payload['section'] ?? '');
@@ -64,7 +199,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!isset($styles[$sec]) || !is_array($styles[$sec])) {
             $styles[$sec] = [];
         }
-        $styles[$sec][$key] = ['label' => $label, 'style' => $style];
+        $prev = is_array($styles[$sec][$key] ?? null) ? $styles[$sec][$key] : [];
+        $prev['label'] = $label;
+        $prev['style'] = $style;
+        $styles[$sec][$key] = $prev;
         menuStylesSave($styles);
 
         if (in_array($sec, ['main', 'shop', 'wallet'], true)) {
@@ -73,11 +211,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $foundR = -1;
             $foundC = -1;
             foreach ($rows as $ri => &$row) {
-                if (!is_array($row)) continue;
+                if (!is_array($row)) {
+                    continue;
+                }
                 foreach ($row as $ci => &$btn) {
                     if (($btn['text'] ?? '') === $key) {
                         $btn['style'] = $style;
-                        if ($style === '') unset($btn['style']);
+                        if ($style === '') {
+                            unset($btn['style']);
+                        }
                         $foundR = (int) $ri;
                         $foundC = (int) $ci;
                     }
@@ -123,21 +265,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $overrideFile = dirname(__DIR__) . '/lang/override/' . $langCode . '.php';
         $overrideTexts = is_file($overrideFile) ? include $overrideFile : [];
-        if (!is_array($overrideTexts)) $overrideTexts = [];
+        if (!is_array($overrideTexts)) {
+            $overrideTexts = [];
+        }
         $segments = explode('.', $textKey);
         if (trim($textVal) === '') {
             $node = &$overrideTexts;
             $last = array_pop($segments);
             foreach ($segments as $seg) {
-                if (!isset($node[$seg]) || !is_array($node[$seg])) { $node = null; break; }
+                if (!isset($node[$seg]) || !is_array($node[$seg])) {
+                    $node = null;
+                    break;
+                }
                 $node = &$node[$seg];
             }
-            if (is_array($node)) unset($node[$last]);
+            if (is_array($node)) {
+                unset($node[$last]);
+            }
             unset($node);
         } else {
             $node = &$overrideTexts;
             foreach ($segments as $seg) {
-                if (!isset($node[$seg]) || !is_array($node[$seg])) $node[$seg] = [];
+                if (!isset($node[$seg]) || !is_array($node[$seg])) {
+                    $node[$seg] = [];
+                }
                 $node = &$node[$seg];
             }
             $node = $textVal;
@@ -146,7 +297,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $overrideDir = dirname($overrideFile);
         $saved = (is_dir($overrideDir) || @mkdir($overrideDir, 0755, true))
             && @file_put_contents($overrideFile, "<?php\n\nreturn " . var_export($overrideTexts, true) . ";\n", LOCK_EX) !== false;
-        if ($saved && function_exists('opcache_invalidate')) opcache_invalidate($overrideFile, true);
+        if ($saved && function_exists('opcache_invalidate')) {
+            opcache_invalidate($overrideFile, true);
+        }
         echo json_encode(['ok' => $saved, 'error' => $saved ? null : 'خطا در نوشتن فایل override']);
         exit;
     }
@@ -163,7 +316,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo json_encode(['ok' => false, 'error' => 'پارامترهای دسته‌بندی نامعتبر است']);
             exit;
         }
-        if ($parentId === $id) $parentId = 0;
+        if ($parentId === $id) {
+            $parentId = 0;
+        }
 
         if ($table === 'category') {
             $oldStmt = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
@@ -183,8 +338,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $styles = menuStylesLoad();
-        if (!isset($styles[$styleSec]) || !is_array($styles[$styleSec])) $styles[$styleSec] = [];
-        $styles[$styleSec][(string) $id] = ['style' => $style];
+        if (!isset($styles[$styleSec]) || !is_array($styles[$styleSec])) {
+            $styles[$styleSec] = [];
+        }
+        $prev = is_array($styles[$styleSec][(string) $id] ?? null) ? $styles[$styleSec][(string) $id] : [];
+        $prev['style'] = $style;
+        $styles[$styleSec][(string) $id] = $prev;
         menuStylesSave($styles);
 
         echo json_encode(['ok' => true]);
@@ -248,11 +407,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ->execute([$name, $price, $volStr, $isCustom, $minVol, $maxVol, $time, $loc, $cat, $agent, $limitIp, $status, $note, $id]);
 
         $styles = menuStylesLoad();
-        if (!isset($styles['vpn_prod']) || !is_array($styles['vpn_prod'])) $styles['vpn_prod'] = [];
-        $styles['vpn_prod'][(string) $id] = ['style' => $style];
+        if (!isset($styles['vpn_prod']) || !is_array($styles['vpn_prod'])) {
+            $styles['vpn_prod'] = [];
+        }
+        $prev = is_array($styles['vpn_prod'][(string) $id] ?? null) ? $styles['vpn_prod'][(string) $id] : [];
+        $prev['style'] = $style;
+        if ($status === 'active') {
+            unset($prev['hidden']);
+        }
+        $styles['vpn_prod'][(string) $id] = $prev;
         menuStylesSave($styles);
 
-        echo json_encode(['ok' => true]);
+        echo json_encode(['ok' => true, 'volStr' => $volStr, 'minVol' => $minVol, 'maxVol' => $maxVol]);
         exit;
     }
 
@@ -273,8 +439,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ->execute([$name, $catId, $price, $desc, $isActive, $id]);
 
         $styles = menuStylesLoad();
-        if (!isset($styles['shop_prod']) || !is_array($styles['shop_prod'])) $styles['shop_prod'] = [];
-        $styles['shop_prod'][(string) $id] = ['style' => $style];
+        if (!isset($styles['shop_prod']) || !is_array($styles['shop_prod'])) {
+            $styles['shop_prod'] = [];
+        }
+        $prev = is_array($styles['shop_prod'][(string) $id] ?? null) ? $styles['shop_prod'][(string) $id] : [];
+        $prev['style'] = $style;
+        $styles['shop_prod'][(string) $id] = $prev;
         menuStylesSave($styles);
 
         echo json_encode(['ok' => true]);
@@ -294,7 +464,9 @@ $allStyles = menuStylesLoad();
 $resolveText = static function (string $dotKey) use ($botLang): string {
     $cur = $botLang;
     foreach (explode('.', $dotKey) as $seg) {
-        if (!is_array($cur) || !array_key_exists($seg, $cur)) return '';
+        if (!is_array($cur) || !array_key_exists($seg, $cur)) {
+            return '';
+        }
         $cur = $cur[$seg];
     }
     return is_string($cur) ? $cur : '';
@@ -346,22 +518,33 @@ $walletCatalog = [
 $hydrateRows = static function (string $sec, array $rows, array $catalog) use ($allStyles): array {
     $out = [];
     foreach ($rows as $ri => $row) {
-        if (!is_array($row)) continue;
+        if (!is_array($row)) {
+            continue;
+        }
         $rOut = [];
         foreach ($row as $ci => $btn) {
             $k = (string) ($btn['text'] ?? '');
-            if (!isset($catalog[$k])) continue;
+            if (!isset($catalog[$k])) {
+                continue;
+            }
             $savedLabel = $allStyles[$sec][$k]['label'] ?? '';
             $style = array_key_exists('style', $btn)
                 ? menuStyleNormalize((string) $btn['style'])
                 : menuStyleNormalize((string) ($allStyles[$sec][$k]['style'] ?? ''));
             $rOut[] = [
-                'section' => $sec, 'key' => $k,
+                'section' => $sec,
+                'key' => $k,
                 'label' => $savedLabel !== '' ? $savedLabel : $catalog[$k],
-                'style' => $style, 'row' => $ri, 'col' => $ci, 'rowLen' => count($row),
+                'style' => $style,
+                'hidden' => menuBtnIsHidden($sec, $k),
+                'row' => $ri,
+                'col' => $ci,
+                'rowLen' => count($row),
             ];
         }
-        if ($rOut) $out[] = $rOut;
+        if ($rOut) {
+            $out[] = $rOut;
+        }
     }
     return $out;
 };
@@ -378,19 +561,27 @@ foreach ([
     'starTelegram' => [customEmojiLabelText($botLang['textbot']['starTelegram'] ?? '⭐ Telegram Stars'), 'success'],
 ] as $pk => [$pDef, $pSt]) {
     $cfg = menuBtnConfig('payment', $pk, $pDef, $pSt);
-    $payItems[] = ['section' => 'payment', 'key' => $pk, 'label' => $cfg['text'], 'style' => $cfg['style']];
+    $payItems[] = [
+        'section' => 'payment',
+        'key' => $pk,
+        'label' => $cfg['text'],
+        'style' => $cfg['style'],
+        'hidden' => menuBtnIsHidden('payment', $pk),
+    ];
 }
 
 $vpnPanels = db_fetchAll($pdo, "SELECT name_panel, type, status FROM marzban_panel ORDER BY display_order, id");
 $vpnCats = db_fetchAll($pdo, "SELECT id, remark, parent_id, display_order FROM category ORDER BY display_order, id");
 foreach ($vpnCats as &$vc) {
     $vc['style'] = menuStyleNormalize((string) ($allStyles['vpn_cat'][(string) $vc['id']]['style'] ?? ''));
+    $vc['hidden'] = menuBtnIsHidden('vpn_cat', (string) $vc['id']);
 }
 unset($vc);
 
 $vpnProds = db_fetchAll($pdo, "SELECT id, name_product, price_product, Volume_constraint, Service_time, Location, agent, note, category, limit_ip, status_product, is_custom_volume, min_volume, max_volume FROM product ORDER BY display_order, id");
 foreach ($vpnProds as &$vp) {
     $vp['style'] = menuStyleNormalize((string) ($allStyles['vpn_prod'][(string) $vp['id']]['style'] ?? ''));
+    $vp['hidden'] = ($vp['status_product'] === 'disable') || menuBtnIsHidden('vpn_prod', (string) $vp['id']);
 }
 unset($vp);
 
@@ -420,112 +611,259 @@ $treeData = [
     'shopProds' => $shopProds,
 ];
 
-$pageTitle = $panelLang === 'fa' ? 'فلوچارت درختی و ویرایش زنده فروشگاه' : 'Top-Down Bot Flowchart & Property Studio';
+$pageTitle = $panelLang === 'fa' ? 'استودیو معماری و ویرایش زنده فروشگاه' : 'Visual Store Architect & Flow Studio';
 $pageLede = $panelLang === 'fa'
-    ? 'نمای درختی کامل از /start تا تمام منوها، دسته‌ها، زیردسته‌ها و بسته‌ها — با کلیک روی هر گره، رنگ و تمام مشخصاتش را در همین صفحه ویرایش کنید.'
-    : 'Top-down visual mind-map from /start to every menu, category, subcategory, and package with live full-property and color editing.';
+    ? 'طراحی، شخصی‌سازی رنگ و کنترل نمایش/عدم‌نمایش تمام منوها، دسته‌ها و بسته‌ها به صورت آنی و بدون رفرش صفحه'
+    : 'Design, recolor in real-time, and toggle visibility across every menu, category, subcategory, and package.';
 $activeNav = 'flow';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
 <style>
-.fc-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;background:rgba(12,13,18,.92);border:1px solid var(--bd);border-radius:16px;padding:10px 14px;backdrop-filter:blur(12px)}
-.fc-filters,.fc-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.fc-pill{padding:7px 13px;border-radius:9px;border:1px solid var(--bd);background:var(--sf2);color:var(--mute);font-size:.78rem;font-weight:600;transition:all .16s}
-.fc-pill:hover{border-color:var(--bds);color:var(--text)}
-.fc-pill.active{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 4px 16px var(--acg)}
+/* Studio Toolbar */
+.fc-bar{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  margin-bottom:16px;padding:10px 14px;border-radius:16px;
+  background:linear-gradient(180deg,rgba(19,22,31,.92),rgba(13,15,22,.92));
+  border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(14px);
+  box-shadow:0 8px 30px rgba(0,0,0,.38);
+}
+.fc-filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fc-pill{
+  padding:7px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.03);color:#94A3B8;font-size:.77rem;font-weight:600;
+  transition:all .18s cubic-bezier(.22,1,.36,1);display:inline-flex;align-items:center;gap:6px;
+}
+.fc-pill:hover{border-color:rgba(255,255,255,.2);color:#F1F5F9;background:rgba(255,255,255,.06)}
+.fc-pill.active{
+  background:linear-gradient(135deg,#E11D48,#9F1239);color:#fff;border-color:rgba(255,255,255,.18);
+  box-shadow:0 4px 18px rgba(225,29,72,.35);
+}
+.fc-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fc-search-wrap{position:relative;min-width:210px}
+.fc-search-wrap svg{position:absolute;right:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#64748B;pointer-events:none}
+.fc-search{
+  width:100%;padding:7px 34px 7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.09);
+  background:#090B11;color:#E2E8F0;font-size:.78rem;transition:border-color .16s,box-shadow .16s;
+}
+.fc-search:focus{outline:none;border-color:#E11D48;box-shadow:0 0 0 3px rgba(225,29,72,.18)}
 
-.fc-shell{display:grid;grid-template-columns:1fr 390px;gap:16px;align-items:start}
+/* Main Workspace Grid */
+.fc-shell{display:grid;grid-template-columns:1fr 405px;gap:16px;align-items:start}
 @media(max-width:1240px){.fc-shell{grid-template-columns:1fr}}
 
-/* Interactive Org-Chart Viewport */
+/* Obsidian Dot-Grid Viewport */
+.fc-canvas-wrap{position:relative;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 50px rgba(0,0,0,.55)}
 .fc-viewport{
-  position:relative;overflow:auto;height:76vh;min-height:580px;border-radius:20px;
-  border:1px solid rgba(255,255,255,.09);
-  background-color:#06070B;
+  position:relative;overflow:auto;height:77vh;min-height:600px;
+  background-color:#07090F;
   background-image:
-    radial-gradient(ellipse 60% 35% at 50% 0%, rgba(225,29,72,.14), transparent 70%),
-    radial-gradient(rgba(255,255,255,.055) 1px, transparent 0);
-  background-size:100% 100%, 22px 22px;
-  padding:28px 34px;cursor:grab;user-select:none;
-  box-shadow:inset 0 0 80px rgba(0,0,0,.65);
+    radial-gradient(ellipse 68% 36% at 50% 0%, rgba(225,29,72,.13), transparent 72%),
+    radial-gradient(ellipse 40% 25% at 85% 90%, rgba(99,102,241,.09), transparent 70%),
+    radial-gradient(rgba(148,163,184,.085) 1px, transparent 0);
+  background-size:100% 100%, 100% 100%, 24px 24px;
+  padding:32px 44px 78px;cursor:grab;user-select:none;
 }
 .fc-viewport.grabbing{cursor:grabbing}
-.fc-stage{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:100%;transform-origin:top center;transition:transform .14s ease}
+.fc-stage{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:100%;transform-origin:top center;transition:transform .16s cubic-bezier(.22,1,.36,1)}
 .fc-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
 
-/* Top-down Tree Flex Layout */
+/* Floating Canvas HUD */
+.fc-hud{
+  position:absolute;bottom:14px;left:14px;z-index:15;
+  display:flex;align-items:center;gap:4px;padding:5px 7px;border-radius:12px;
+  background:rgba(12,15,24,.88);border:1px solid rgba(255,255,255,.11);
+  backdrop-filter:blur(12px);box-shadow:0 8px 26px rgba(0,0,0,.55);
+}
+.fc-hud-btn{
+  height:30px;padding:0 9px;border-radius:8px;border:1px solid transparent;
+  background:transparent;color:#CBD5E1;font-size:.75rem;font-weight:600;
+  display:inline-flex;align-items:center;gap:4px;transition:all .15s;
+}
+.fc-hud-btn:hover{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.12)}
+.fc-hud-sep{width:1px;height:18px;background:rgba(255,255,255,.1);margin:0 2px}
+.fc-legend{
+  position:absolute;top:12px;left:14px;z-index:14;display:flex;gap:10px;align-items:center;
+  padding:5px 11px;border-radius:99px;background:rgba(10,12,19,.82);
+  border:1px solid rgba(255,255,255,.07);backdrop-filter:blur(10px);font-size:.69rem;color:#94A3B8;
+}
+.fc-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:4px;vertical-align:middle}
+
+/* Top-down Tree Layout */
 .org-branch{position:relative;display:flex;flex-direction:column;align-items:center;z-index:2}
-.org-kids{display:flex;flex-direction:row;align-items:flex-start;justify-content:center;gap:22px;margin-top:46px}
-.org-kids.vertical{flex-direction:column;align-items:center;gap:26px;margin-top:32px}
+.org-kids{display:flex;flex-direction:row;align-items:flex-start;justify-content:center;gap:24px;margin-top:48px}
+.org-kids.vertical{flex-direction:column;align-items:center;gap:28px;margin-top:34px}
 .org-branch.collapsed > .org-kids,
 .org-branch.collapsed > .org-stack{display:none}
 
-/* Nodes */
+/* Color Psychology Nodes */
 .fc-node{
-  position:relative;min-width:170px;max-width:255px;padding:11px 14px;border-radius:14px;
-  border:1.5px solid rgba(255,255,255,.11);background:rgba(15,17,24,.94);
-  backdrop-filter:blur(10px);color:var(--text);cursor:pointer;text-align:center;
-  box-shadow:0 10px 26px rgba(0,0,0,.5);transition:transform .16s,border-color .16s,box-shadow .18s;
+  --node-accent:#6366F1;
+  --node-bg:linear-gradient(180deg, rgba(21,25,38,.95) 0%, rgba(12,15,23,.97) 100%);
+  position:relative;min-width:184px;max-width:262px;padding:12px 14px 13px;border-radius:14px;
+  border:1px solid rgba(255,255,255,.11);background:var(--node-bg);
+  backdrop-filter:blur(12px);color:#F1F5F9;cursor:pointer;text-align:center;
+  box-shadow:0 12px 28px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.06);
+  transition:transform .16s cubic-bezier(.22,1,.36,1), border-color .16s, box-shadow .18s, opacity .18s, filter .18s;
+  overflow:visible;
 }
-.fc-node:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.28);box-shadow:0 14px 30px rgba(0,0,0,.65)}
-.fc-node.selected{border-color:#FB375F !important;box-shadow:0 0 0 2px rgba(225,29,72,.38),0 0 26px rgba(225,29,72,.35) !important}
-.fc-node::before,.fc-node::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:8px;height:8px;border-radius:50%;pointer-events:none;opacity:.65}
-.fc-node:not(.nd-root)::before{top:-5px;background:#475569;border:1.5px solid #06070B}
-.org-branch.has-kids > .fc-node::after{bottom:-5px;background:#E11D48;border:1.5px solid #06070B}
+.fc-node::before{
+  content:"";position:absolute;top:0;left:16px;right:16px;height:3px;border-radius:0 0 4px 4px;
+  background:var(--node-accent);box-shadow:0 0 12px var(--node-accent);opacity:.9;
+}
+.fc-node:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.26);box-shadow:0 16px 34px rgba(0,0,0,.68)}
+.fc-node.selected{
+  border-color:#FB375F !important;
+  box-shadow:0 0 0 2px rgba(244,63,94,.42), 0 0 32px rgba(244,63,94,.32) !important;
+}
+.fc-node.search-hit,.stack-item.search-hit{
+  box-shadow:0 0 0 2px #F59E0B, 0 0 24px rgba(245,158,11,.45) !important;
+}
 
+/* Semantic Type Psychology */
 .nd-root{
-  background:linear-gradient(135deg,#FF2A5B 0%,#BE123C 100%);border-color:rgba(255,255,255,.25);
-  color:#fff;padding:14px 30px;min-width:230px;border-radius:18px;
-  box-shadow:0 0 38px rgba(225,29,72,.45),0 14px 32px rgba(0,0,0,.6);
+  --node-accent:#FB7185;
+  background:linear-gradient(135deg,#F43F5E 0%,#9F1239 100%) !important;
+  border-color:rgba(255,255,255,.28) !important;color:#fff;padding:15px 30px;min-width:240px;border-radius:18px;
+  box-shadow:0 0 42px rgba(244,63,94,.42), 0 14px 32px rgba(0,0,0,.62);
 }
-.nd-root .fc-title{font-size:1rem;font-weight:800;letter-spacing:.02em}
-.nd-msg{background:linear-gradient(180deg,rgba(245,158,11,.13),rgba(20,17,12,.94));border-color:rgba(245,158,11,.38)}
-.nd-cat{background:linear-gradient(180deg,rgba(139,92,246,.15),rgba(17,15,26,.95));border-color:rgba(139,92,246,.42)}
-.nd-subcat{background:linear-gradient(180deg,rgba(56,189,248,.13),rgba(13,20,28,.95));border-color:rgba(56,189,248,.38)}
-.nd-panel{background:linear-gradient(180deg,rgba(34,197,94,.12),rgba(12,20,16,.95));border-color:rgba(34,197,94,.34)}
+.nd-root::before{display:none}
+.nd-root .fc-title{font-size:1.02rem;font-weight:800;letter-spacing:.01em}
+.nd-msg{--node-accent:#F59E0B;--node-bg:linear-gradient(180deg, rgba(245,158,11,.13), rgba(19,16,12,.96));border-color:rgba(245,158,11,.32)}
+.nd-cat{--node-accent:#8B5CF6;--node-bg:linear-gradient(180deg, rgba(139,92,246,.15), rgba(16,15,27,.96));border-color:rgba(139,92,246,.35)}
+.nd-subcat{--node-accent:#0EA5E9;--node-bg:linear-gradient(180deg, rgba(14,165,233,.14), rgba(12,19,29,.96));border-color:rgba(14,165,233,.34)}
 
-/* Telegram Button Color Accents on ANY Node */
-.fc-node.st-primary,.stack-item.st-primary{background:linear-gradient(180deg,rgba(31,111,235,.32),rgba(14,24,44,.95)) !important;border-color:#388BFD !important;color:#eff6ff}
-.fc-node.st-success,.stack-item.st-success{background:linear-gradient(180deg,rgba(31,136,61,.32),rgba(12,28,19,.95)) !important;border-color:#2DA44E !important;color:#ecfdf5}
-.fc-node.st-danger,.stack-item.st-danger{background:linear-gradient(180deg,rgba(207,34,46,.32),rgba(34,13,18,.95)) !important;border-color:#F85149 !important;color:#fef2f2}
+/* Telegram Button Color Overrides (Instant Visual Feedback) */
+.fc-node.st-primary,.stack-item.st-primary{
+  --node-accent:#3B82F6;
+  background:linear-gradient(180deg, rgba(37,99,235,.32), rgba(13,22,43,.97)) !important;
+  border-color:#3B82F6 !important;color:#EFF6FF;
+}
+.fc-node.st-success,.stack-item.st-success{
+  --node-accent:#22C55E;
+  background:linear-gradient(180deg, rgba(22,163,74,.31), rgba(11,26,18,.97)) !important;
+  border-color:#22C55E !important;color:#ECFDF5;
+}
+.fc-node.st-danger,.stack-item.st-danger{
+  --node-accent:#EF4444;
+  background:linear-gradient(180deg, rgba(220,38,38,.31), rgba(33,12,16,.97)) !important;
+  border-color:#EF4444 !important;color:#FEF2F2;
+}
 
-.fc-kicker{font-size:.66rem;color:var(--mute);margin-bottom:4px;display:flex;justify-content:center;align-items:center;gap:5px}
-.fc-title{font-size:.84rem;font-weight:700;line-height:1.4;word-break:break-word}
-.fc-sub{font-size:.71rem;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fc-node.st-primary .fc-sub,.fc-node.st-success .fc-sub,.fc-node.st-danger .fc-sub{color:rgba(255,255,255,.72)}
+/* Hidden State */
+.fc-node.is-hidden,.stack-item.is-hidden{
+  opacity:.46 !important;border-style:dashed !important;border-color:rgba(148,163,184,.32) !important;
+  filter:saturate(.38);
+}
+
+/* Top bar of node: kicker + quick visibility eye button */
+.fc-node-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;min-height:18px}
+.fc-kicker{font-size:.66rem;color:#94A3B8;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-color-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.dot-default{background:#475569}.dot-primary{background:#3B82F6;box-shadow:0 0 8px #3B82F6}.dot-success{background:#22C55E;box-shadow:0 0 8px #22C55E}.dot-danger{background:#EF4444;box-shadow:0 0 8px #EF4444}
+
+.fc-eye-btn{
+  width:24px;height:22px;border-radius:7px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.04);color:#94A3B8;display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;flex-shrink:0;transition:all .14s;padding:0;
+}
+.fc-eye-btn:hover{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.24)}
+.fc-eye-btn.is-off{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.4);color:#FCA5A5}
+.fc-eye-btn svg{width:13px;height:13px;pointer-events:none}
+
+.fc-title{font-size:.86rem;font-weight:700;line-height:1.45;word-break:break-word}
+.fc-sub{font-size:.71rem;color:#94A3B8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-node.st-primary .fc-sub,.fc-node.st-success .fc-sub,.fc-node.st-danger .fc-sub{color:rgba(255,255,255,.76)}
+.fc-hidden-tag{
+  display:inline-flex;align-items:center;gap:3px;margin-top:5px;padding:1px 7px;border-radius:99px;
+  font-size:.63rem;font-weight:700;background:rgba(239,68,68,.18);color:#FCA5A5;border:1px solid rgba(239,68,68,.35);
+}
 
 .fc-tog{
-  position:absolute;bottom:-13px;left:50%;transform:translateX(-50%);z-index:4;
-  padding:1px 8px;border-radius:99px;border:1px solid var(--bds);background:#12131A;color:var(--text2);font-size:.67rem;font-weight:700;
+  position:absolute;bottom:-12px;left:50%;transform:translateX(-50%);z-index:4;
+  padding:1px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.16);
+  background:#121520;color:#CBD5E1;font-size:.66rem;font-weight:700;
+  box-shadow:0 4px 10px rgba(0,0,0,.45);transition:all .15s;
 }
-.fc-tog:hover{border-color:var(--ac);color:#fff;background:var(--ac)}
+.fc-tog:hover{border-color:#E11D48;color:#fff;background:#E11D48}
 
-/* Stacked Product Cards (matching sketch) */
+/* Stacked Product Cards */
 .org-stack{
-  margin-top:34px;position:relative;display:flex;flex-direction:column;gap:5px;min-width:215px;max-width:255px;
-  padding:8px;border-radius:14px;border:1px solid rgba(255,255,255,.1);
-  background:rgba(12,13,18,.94);box-shadow:0 12px 28px rgba(0,0,0,.55);
+  margin-top:36px;position:relative;display:flex;flex-direction:column;gap:7px;min-width:236px;max-width:274px;
+  padding:9px;border-radius:16px;border:1px solid rgba(255,255,255,.1);
+  background:linear-gradient(180deg, rgba(16,19,28,.96), rgba(10,12,18,.98));
+  box-shadow:0 16px 34px rgba(0,0,0,.6);
 }
 .stack-item{
-  padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);
-  background:rgba(255,255,255,.035);cursor:pointer;text-align:right;transition:all .14s;
+  padding:9px 10px;border-radius:11px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.032);cursor:pointer;text-align:right;transition:all .15s;
 }
-.stack-item:hover{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.07)}
-.stack-item.selected{border-color:#FB375F !important;box-shadow:0 0 0 2px rgba(225,29,72,.35)}
-.stack-item.off{opacity:.52}
-.stack-name{font-size:.78rem;font-weight:700;display:flex;justify-content:space-between;gap:6px;align-items:center}
-.stack-meta{font-size:.68rem;color:var(--mute);margin-top:2px;display:flex;justify-content:space-between}
+.stack-item:hover{border-color:rgba(255,255,255,.26);background:rgba(255,255,255,.065);transform:translateX(-2px)}
+.stack-item.selected{border-color:#FB375F !important;box-shadow:0 0 0 2px rgba(244,63,94,.38)}
+.stack-name{font-size:.79rem;font-weight:700;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.stack-title-txt{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stack-meta{font-size:.69rem;color:#94A3B8;margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.stack-price{color:#34D399;font-weight:700}
 
-/* Inspector */
-.fc-ins{position:sticky;top:82px;max-height:76vh;display:flex;flex-direction:column}
-.fc-ins .card-body{overflow-y:auto}
-.cpills{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-.cpill{padding:8px 4px;border-radius:9px;border:1.5px solid var(--bd);background:var(--sf2);color:var(--text2);font-size:.74rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer}
-.cpill .sw{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.18)}
-.cpill.active{border-color:var(--ac);background:var(--acs);color:#fff}
-.mv-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+/* Sticky Studio Inspector */
+.fc-ins{
+  position:sticky;top:80px;max-height:77vh;display:flex;flex-direction:column;
+  border-radius:20px;border:1px solid rgba(255,255,255,.09);
+  background:linear-gradient(180deg, rgba(16,18,27,.97), rgba(11,13,19,.98));
+  box-shadow:0 18px 46px rgba(0,0,0,.58);overflow:hidden;
+}
+.fc-ins-head{
+  padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.07);
+  display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+  background:rgba(255,255,255,.02);
+}
+.fc-ins .card-body{overflow-y:auto;padding:15px 16px;flex:1}
+.fc-ins-foot{
+  padding:12px 16px;border-top:1px solid rgba(255,255,255,.08);
+  background:rgba(10,12,18,.95);display:none;gap:8px;flex-direction:column;
+}
+
+/* Remove ugly numeric spinners inside inspector */
+.fc-ins input[type=number]::-webkit-outer-spin-button,
+.fc-ins input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.fc-ins input[type=number]{-moz-appearance:textfield}
+
+/* Inspector Swatches */
+.cpills{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cpill{
+  position:relative;padding:9px 4px;border-radius:11px;border:1.5px solid rgba(255,255,255,.09);
+  background:#11141E;color:#CBD5E1;font-size:.73rem;font-weight:600;
+  display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;transition:all .16s;
+}
+.cpill:hover{border-color:rgba(255,255,255,.25);transform:translateY(-1px)}
+.cpill .sw{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.22);transition:transform .15s}
+.cpill.active{border-color:#F43F5E;background:rgba(244,63,94,.14);color:#fff;box-shadow:0 0 16px rgba(244,63,94,.22)}
+.cpill.active .sw{transform:scale(1.1);box-shadow:0 0 0 2px #fff}
+
+/* Visibility Switch Pill */
+.vis-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:99px;
+  font-size:.73rem;font-weight:700;cursor:pointer;border:1px solid rgba(34,197,94,.38);
+  background:rgba(34,197,94,.14);color:#86EFAC;transition:all .15s;white-space:nowrap;
+}
+.vis-pill.is-off{
+  border-color:rgba(239,68,68,.42);background:rgba(239,68,68,.14);color:#FCA5A5;
+}
+.vis-pill svg{width:14px;height:14px}
+
+.mv-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .ins-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ins-sec{
+  padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.06);
+  background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:9px;
+}
+.ins-sec-title{font-size:.72rem;font-weight:700;color:#94A3B8;letter-spacing:.01em}
+
+.switch-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 11px;border-radius:11px;border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.025);cursor:pointer;font-size:.8rem;font-weight:600;
+}
 </style>
 
 <div class="fc-bar fade-up">
@@ -537,40 +875,61 @@ include __DIR__ . '/inc/layout_head.php';
         <button class="fc-pill" onclick="setBranch('other', this)">⚡ سایر منوها</button>
     </div>
     <div class="fc-tools">
-        <button class="btn btn-ghost btn-sm" onclick="expandAll(true)">📂 باز کردن همه</button>
-        <button class="btn btn-ghost btn-sm" onclick="expandAll(false)">📁 جمع‌کردن شاخه‌ها</button>
-        <button class="btn btn-ghost btn-sm" onclick="setZoom(-0.1)">➖</button>
-        <span id="zoomLbl" style="font-size:.76rem;color:var(--mute);min-width:40px;text-align:center">90%</span>
-        <button class="btn btn-ghost btn-sm" onclick="setZoom(0.1)">➕</button>
-        <button class="btn btn-ghost btn-sm" onclick="centerView()">🎯 وسط‌چین</button>
+        <div class="fc-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" id="fcSearch" class="fc-search" placeholder="جستجو در منو، دسته یا بسته...">
+        </div>
         <a href="keyboard.php" class="btn btn-primary btn-sm">🎨 چیدمان جدولی</a>
     </div>
 </div>
 
 <div class="fc-shell fade-up">
-    <div class="fc-viewport" id="fcViewport">
-        <div class="fc-stage" id="fcStage">
-            <svg class="fc-svg" id="fcSvg"></svg>
-            <div id="fcRootHost"></div>
+    <div class="fc-canvas-wrap">
+        <div class="fc-legend">
+            <span><i style="background:#F43F5E"></i>شروع</span>
+            <span><i style="background:#6366F1"></i>دکمه منو</span>
+            <span><i style="background:#8B5CF6"></i>دسته</span>
+            <span><i style="background:#0EA5E9"></i>زیردسته</span>
+            <span><i style="background:#F59E0B"></i>پیام</span>
+            <span><i style="background:#10B981"></i>بسته/محصول</span>
+        </div>
+
+        <div class="fc-viewport" id="fcViewport">
+            <div class="fc-stage" id="fcStage">
+                <svg class="fc-svg" id="fcSvg"></svg>
+                <div id="fcRootHost"></div>
+            </div>
+        </div>
+
+        <div class="fc-hud">
+            <button type="button" class="fc-hud-btn" onclick="setZoom(-0.1)" title="کوچک‌نمایی">➖</button>
+            <span id="zoomLbl" style="font-size:.74rem;color:#94A3B8;min-width:38px;text-align:center;font-weight:700">90%</span>
+            <button type="button" class="fc-hud-btn" onclick="setZoom(0.1)" title="بزرگ‌نمایی">➕</button>
+            <span class="fc-hud-sep"></span>
+            <button type="button" class="fc-hud-btn" onclick="centerView()">🎯 وسط‌چین</button>
+            <button type="button" class="fc-hud-btn" onclick="expandAll(true)">📂 باز همه</button>
+            <button type="button" class="fc-hud-btn" onclick="expandAll(false)">📁 بستن همه</button>
         </div>
     </div>
 
-    <div class="card fc-ins">
-        <div class="card-head">
-            <div>
-                <div class="card-title" id="insTitle">🎛 بازرس و ویرایشگر زنده</div>
-                <div class="card-subtitle" id="insSub">روی هر کارت یا بسته (مثل بسته ۱۰ گیگی) کلیک کنید</div>
+    <div class="fc-ins">
+        <div class="fc-ins-head">
+            <div style="min-width:0">
+                <div class="card-title" id="insTitle">🎛 بازرس و استودیو زنده</div>
+                <div class="card-subtitle" id="insSub">روی هر گره یا آیکون چشم کلیک کنید</div>
             </div>
+            <div id="insHeadAction"></div>
         </div>
         <div class="card-body" id="insBody">
-            <div style="padding:26px 8px;text-align:center;color:var(--mute);font-size:.84rem;line-height:2">
+            <div style="padding:26px 8px;text-align:center;color:#94A3B8;font-size:.83rem;line-height:2.05">
                 🖱 <b>با کشیدن موس</b> روی بوم حرکت کنید.<br><br>
-                روی هر بخش از نمودار کلیک کنید تا همینجا:<br>
-                • <b>رنگ دکمه تلگرامی</b> هر دکمه، دسته یا بسته را عوض کنید<br>
-                • <b>تمام مشخصات بسته VPN</b> (نام، قیمت، حجم، حجم دلخواه، مدت، پنل، دسته، محدودیت IP، یادداشت) را ویرایش کنید<br>
-                • <b>زیردسته‌بندی</b> بسازید و متن پیام‌ها را تغییر دهید
+                روی هر بخش از نمودار کلیک کنید تا <b>بدون رفرش صفحه</b>:<br>
+                • <b>رنگ تلگرامی</b> هر دکمه، دسته یا بسته را درجا عوض کنید<br>
+                • با دکمه <b>👁 نمایش / عدم‌نمایش</b>، هر بخش را سریع در ربات روشن یا خاموش کنید<br>
+                • <b>تمام مشخصات بسته‌های VPN و فروشگاه</b> را ویرایش کنید
             </div>
         </div>
+        <div class="fc-ins-foot" id="insFoot"></div>
     </div>
 </div>
 
@@ -581,8 +940,12 @@ include __DIR__ . '/inc/layout_head.php';
     var activeBranch = 'all';
     var zoom = 0.9;
     var selectedUid = '';
+    var searchTerm = '';
     var collapsedMap = {};
     var NODE_MAP = {};
+
+    var SVG_EYE_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var SVG_EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -597,7 +960,7 @@ include __DIR__ . '/inc/layout_head.php';
         .then(function(r){ return r.json(); })
         .then(function(j){
             if (!j.ok) { showToast(j.error || 'خطا در ذخیره', 'error'); return; }
-            showToast('تغییرات ذخیره شد ✅', 'success');
+            showToast('تغییرات اعمال شد ✅', 'success');
             if (cb) cb(j);
         })
         .catch(function(){ showToast('خطای ارتباط با سرور', 'error'); });
@@ -605,8 +968,8 @@ include __DIR__ . '/inc/layout_head.php';
 
     function colorSwatchesHtml(curStyle) {
         return '<div class="cpills">'
-            + [['', 'پیش‌فرض', '#2A2D39'], ['primary', 'آبی', '#1F6FEB'], ['success', 'سبز', '#1F883D'], ['danger', 'قرمز', '#CF222E']].map(function(c){
-                return '<div class="cpill' + (curStyle === c[0] ? ' active' : '') + '" data-st="' + c[0] + '"><span class="sw" style="background:' + c[2] + '"></span><span>' + c[1] + '</span></div>';
+            + [['', 'پیش‌فرض', '#334155'], ['primary', 'آبی', '#2563EB'], ['success', 'سبز', '#16A34A'], ['danger', 'قرمز', '#DC2626']].map(function(c){
+                return '<div class="cpill' + ((curStyle || '') === c[0] ? ' active' : '') + '" data-st="' + c[0] + '"><span class="sw" style="background:' + c[2] + '"></span><span>' + c[1] + '</span></div>';
             }).join('')
             + '</div>';
     }
@@ -615,7 +978,7 @@ include __DIR__ . '/inc/layout_head.php';
         var cur = initial || '';
         container.querySelectorAll('.cpill').forEach(function(el){
             el.onclick = function(){
-                cur = el.getAttribute('data-st');
+                cur = el.getAttribute('data-st') || '';
                 container.querySelectorAll('.cpill').forEach(function(x){ x.classList.toggle('active', x === el); });
                 if (onChange) onChange(cur);
             };
@@ -623,22 +986,120 @@ include __DIR__ . '/inc/layout_head.php';
         return function(){ return cur; };
     }
 
+    function styleMetaForNode(node) {
+        if (node.type === 'button') return { section: node.raw.section, key: node.raw.key };
+        if (node.type === 'cat' || node.type === 'subcat') return { section: node.table === 'category' ? 'vpn_cat' : 'shop_cat', key: String(node.raw.id) };
+        if (node.type === 'vpn_product') return { section: 'vpn_prod', key: String(node.raw.id) };
+        if (node.type === 'shop_product') return { section: 'shop_prod', key: String(node.raw.id) };
+        return null;
+    }
+
+    function visPayloadForNode(node, nextVisible) {
+        if (node.type === 'button') return { action: 'toggle_visibility', nodeType: 'button', section: node.raw.section, key: node.raw.key, visible: nextVisible ? 1 : 0 };
+        if (node.type === 'cat' || node.type === 'subcat') return { action: 'toggle_visibility', nodeType: node.table === 'category' ? 'vpn_cat' : 'shop_cat', id: node.raw.id, visible: nextVisible ? 1 : 0 };
+        if (node.type === 'vpn_product') return { action: 'toggle_visibility', nodeType: 'vpn_product', id: node.raw.id, visible: nextVisible ? 1 : 0 };
+        if (node.type === 'shop_product') return { action: 'toggle_visibility', nodeType: 'shop_product', id: node.raw.id, visible: nextVisible ? 1 : 0 };
+        return null;
+    }
+
+    function applyInstantColor(node, newStyle) {
+        node.style = newStyle;
+        if (node.raw) node.raw.style = newStyle;
+        var card = document.getElementById('card-' + node.uid);
+        if (card) {
+            card.classList.remove('st-primary', 'st-success', 'st-danger');
+            if (newStyle) card.classList.add('st-' + newStyle);
+            var dot = card.querySelector('.fc-color-dot');
+            if (dot) {
+                dot.className = 'fc-color-dot dot-' + (newStyle || 'default');
+            }
+        }
+        var target = styleMetaForNode(node);
+        if (target) {
+            api({ action: 'quick_style', section: target.section, key: target.key, style: newStyle });
+        }
+    }
+
+    function updateVisibilityDom(node, isVisible) {
+        node.hidden = !isVisible;
+        node.active = isVisible;
+        if (node.type === 'button') node.raw.hidden = !isVisible;
+        else if (node.type === 'cat' || node.type === 'subcat') {
+            if (node.table === 'category') node.raw.hidden = !isVisible;
+            else node.raw.is_active = isVisible ? 1 : 0;
+        } else if (node.type === 'vpn_product') {
+            node.raw.status_product = isVisible ? 'active' : 'disable';
+            node.raw.hidden = !isVisible;
+        } else if (node.type === 'shop_product') {
+            node.raw.is_active = isVisible ? 1 : 0;
+        }
+
+        var card = document.getElementById('card-' + node.uid);
+        if (card) {
+            card.classList.toggle('is-hidden', !isVisible);
+            var eyeBtn = card.querySelector('.fc-eye-btn');
+            if (eyeBtn) {
+                eyeBtn.classList.toggle('is-off', !isVisible);
+                eyeBtn.innerHTML = isVisible ? SVG_EYE_ON : SVG_EYE_OFF;
+                eyeBtn.title = isVisible ? 'مخفی کردن در ربات' : 'نمایش دادن در ربات';
+            }
+            var hTag = card.querySelector('.fc-hidden-tag');
+            if (!isVisible && !hTag && node.type !== 'vpn_product' && node.type !== 'shop_product') {
+                var tag = document.createElement('div');
+                tag.className = 'fc-hidden-tag';
+                tag.textContent = 'مخفی در ربات';
+                card.appendChild(tag);
+            } else if (isVisible && hTag) {
+                hTag.remove();
+            }
+        }
+        if (selectedUid === node.uid) {
+            renderHeaderVisPill(node);
+            var vpStat = document.getElementById('vp_status');
+            if (vpStat) vpStat.value = isVisible ? 'active' : 'disable';
+            var spAct = document.getElementById('sp_active');
+            if (spAct) spAct.checked = isVisible;
+            var scAct = document.getElementById('insCatActive');
+            if (scAct) scAct.checked = isVisible;
+        }
+    }
+
+    function toggleNodeVisibility(node) {
+        var nextVisible = !!node.hidden;
+        var payload = visPayloadForNode(node, nextVisible);
+        if (!payload) return;
+        updateVisibilityDom(node, nextVisible);
+        api(payload);
+    }
+
+    function formatVpnVolumeLabel(p) {
+        if (Number(p.is_custom_volume) === 1) {
+            return 'دلخواه ' + parseFloat(p.min_volume) + '-' + parseFloat(p.max_volume) + ' GB';
+        }
+        var v = Number(p.Volume_constraint || 0);
+        if (v <= 0) return 'نامحدود';
+        return v < 1 ? Math.round(v * 1024) + ' MB' : parseFloat(v) + ' GB';
+    }
+
     function buildShopCatTree(parentId) {
         var nodes = [];
         DATA.shopCats.filter(function(c){ return Number(c.parent_id || 0) === Number(parentId); }).forEach(function(c){
             var subCats = buildShopCatTree(c.id);
             var prods = DATA.shopProds.filter(function(p){ return Number(p.category_id) === Number(c.id); }).map(function(p){
+                var act = Number(p.is_active) === 1;
                 return {
                     uid: 'sprod-' + p.id,
                     type: 'shop_product',
                     label: p.name,
                     style: p.style || '',
+                    hidden: !act,
+                    active: act,
                     meta: Number(p.price).toLocaleString('en-US') + ' ت',
                     right: 'موجودی: ' + p.stock_display,
-                    active: Number(p.is_active) === 1,
                     raw: p
                 };
             });
+            var catVis = Number(c.is_active) === 1;
             nodes.push({
                 uid: 'scat-' + c.id,
                 type: Number(parentId) > 0 ? 'subcat' : 'cat',
@@ -647,6 +1108,8 @@ include __DIR__ . '/inc/layout_head.php';
                 label: c.name,
                 sub: prods.length + ' محصول' + (subCats.length ? ' • ' + subCats.length + ' زیردسته' : ''),
                 style: c.style || '',
+                hidden: !catVis,
+                active: catVis,
                 raw: c,
                 vertical: true,
                 children: subCats,
@@ -661,17 +1124,16 @@ include __DIR__ . '/inc/layout_head.php';
         DATA.vpnCats.filter(function(c){ return Number(c.parent_id || 0) === Number(parentId); }).forEach(function(c){
             var subCats = buildVpnCatTree(c.id);
             var prods = DATA.vpnProds.filter(function(p){ return String(p.category || '').trim() === String(c.remark || '').trim(); }).map(function(p){
-                var volTxt = Number(p.is_custom_volume) === 1
-                    ? ('دلخواه ' + parseFloat(p.min_volume) + '-' + parseFloat(p.max_volume) + ' GB')
-                    : (Number(p.Volume_constraint) <= 0 ? 'نامحدود' : (Number(p.Volume_constraint) < 1 ? Math.round(Number(p.Volume_constraint) * 1024) + ' MB' : parseFloat(p.Volume_constraint) + ' GB'));
+                var act = p.status_product !== 'disable' && !p.hidden;
                 return {
                     uid: 'vprod-' + p.id,
                     type: 'vpn_product',
                     label: p.name_product,
                     style: p.style || '',
+                    hidden: !act,
+                    active: act,
                     meta: Number(p.price_product).toLocaleString('en-US') + ' ت' + (Number(p.is_custom_volume) === 1 ? ' /GB' : ''),
-                    right: volTxt + ' • ' + (Number(p.Service_time) === 0 ? 'نامحدود' : p.Service_time + ' روز'),
-                    active: p.status_product !== 'disable',
+                    right: formatVpnVolumeLabel(p) + ' • ' + (Number(p.Service_time) === 0 ? 'نامحدود' : p.Service_time + ' روز'),
                     raw: p
                 };
             });
@@ -683,6 +1145,8 @@ include __DIR__ . '/inc/layout_head.php';
                 label: c.remark,
                 sub: prods.length + ' بسته' + (subCats.length ? ' • ' + subCats.length + ' زیردسته' : ''),
                 style: c.style || '',
+                hidden: !!c.hidden,
+                active: !c.hidden,
                 raw: c,
                 vertical: false,
                 children: subCats,
@@ -697,7 +1161,7 @@ include __DIR__ . '/inc/layout_head.php';
         return {
             uid: 'msg-' + key, type: 'message', kicker: '💬 متن پیام',
             label: m.title, sub: String(m.text || '').replace(/\s+/g, ' ').trim() || '—',
-            raw: m, vertical: true, children: [], products: []
+            raw: m, hidden: false, active: true, vertical: true, children: [], products: []
         };
     }
 
@@ -711,7 +1175,7 @@ include __DIR__ . '/inc/layout_head.php';
                     var kids = sb.key === 'btn_shop' ? buildShopCatTree(0) : [];
                     children.push({
                         uid: 'btn-shop-' + sb.key, type: 'button', kicker: '🔘 دکمه فروشگاه',
-                        label: sb.label, sub: 'سطر ' + (sb.row + 1), style: sb.style || '',
+                        label: sb.label, sub: 'سطر ' + (sb.row + 1), style: sb.style || '', hidden: !!sb.hidden, active: !sb.hidden,
                         raw: sb, vertical: false, children: kids, products: []
                     });
                 });
@@ -721,10 +1185,10 @@ include __DIR__ . '/inc/layout_head.php';
             var msgCat = msgNode('users.sell.selectCategory');
             msgCat.vertical = false;
             msgCat.children = buildVpnCatTree(0);
-            var uncat = DATA.vpnProds.filter(function(p){ return !p.category; }).map(function(p){
-                return { uid: 'vprod-' + p.id, type: 'vpn_product', label: p.name_product, style: p.style || '', meta: Number(p.price_product).toLocaleString('en-US') + ' ت', right: p.Volume_constraint + ' GB', active: p.status_product !== 'disable', raw: p };
+            msgCat.products = DATA.vpnProds.filter(function(p){ return !p.category; }).map(function(p){
+                var act = p.status_product !== 'disable' && !p.hidden;
+                return { uid: 'vprod-' + p.id, type: 'vpn_product', label: p.name_product, style: p.style || '', hidden: !act, active: act, meta: Number(p.price_product).toLocaleString('en-US') + ' ت', right: formatVpnVolumeLabel(p), raw: p };
             });
-            msgCat.products = uncat;
 
             var msgLoc = msgNode('textbot.selectLocation');
             msgLoc.sub = DATA.vpnPanels.map(function(pl){ return pl.name_panel; }).join(' • ') || 'پنل تعریف نشده';
@@ -738,10 +1202,10 @@ include __DIR__ . '/inc/layout_head.php';
                     var kids = [];
                     if (wb.key === 'addBalance') {
                         kids = DATA.payItems.map(function(pb){
-                            return { uid: 'btn-pay-' + pb.key, type: 'button', kicker: '💳 درگاه پرداخت', label: pb.label, sub: pb.key, style: pb.style || '', raw: pb, vertical: true, children: [], products: [] };
+                            return { uid: 'btn-pay-' + pb.key, type: 'button', kicker: '💳 درگاه پرداخت', label: pb.label, sub: pb.key, style: pb.style || '', hidden: !!pb.hidden, active: !pb.hidden, raw: pb, vertical: true, children: [], products: [] };
                         });
                     }
-                    children.push({ uid: 'btn-wallet-' + wb.key, type: 'button', kicker: '🏦 دکمه کیف پول', label: wb.label, sub: 'سطر ' + (wb.row + 1), style: wb.style || '', raw: wb, vertical: true, children: kids, products: [] });
+                    children.push({ uid: 'btn-wallet-' + wb.key, type: 'button', kicker: '🏦 دکمه کیف پول', label: wb.label, sub: 'سطر ' + (wb.row + 1), style: wb.style || '', hidden: !!wb.hidden, active: !wb.hidden, raw: wb, vertical: true, children: kids, products: [] });
                 });
             });
         } else if (b.key === 'text_usertest') {
@@ -753,7 +1217,7 @@ include __DIR__ . '/inc/layout_head.php';
         return {
             uid: 'btn-main-' + b.key, type: 'button',
             kicker: 'سطر ' + (b.row + 1) + (b.rowLen > 1 ? ' (کنار هم)' : ''),
-            label: b.label, sub: b.key, style: b.style || '',
+            label: b.label, sub: b.key, style: b.style || '', hidden: !!b.hidden, active: !b.hidden,
             raw: b, vertical: vertical, children: children, products: []
         };
     }
@@ -776,8 +1240,16 @@ include __DIR__ . '/inc/layout_head.php';
         return {
             uid: 'root', type: 'root', kicker: 'نقطه شروع ربات',
             label: 'start (/start)', sub: DATA.messages['textbot.start'].text.replace(/\s+/g, ' ').trim(),
-            raw: DATA.messages['textbot.start'], vertical: false, children: topBranches, products: []
+            raw: DATA.messages['textbot.start'], hidden: false, active: true, vertical: false, children: topBranches, products: []
         };
+    }
+
+    function matchesSearch(text) {
+        return searchTerm !== '' && String(text || '').toLowerCase().indexOf(searchTerm) >= 0;
+    }
+
+    function isToggleableType(t) {
+        return ['button', 'cat', 'subcat', 'vpn_product', 'shop_product'].indexOf(t) >= 0;
     }
 
     function renderOrgNode(node) {
@@ -793,11 +1265,35 @@ include __DIR__ . '/inc/layout_head.php';
             node.type === 'message' ? 'nd-msg' :
             node.type === 'cat' ? 'nd-cat' :
             node.type === 'subcat' ? 'nd-subcat' : ''
-        ) + (node.style ? ' st-' + node.style : '') + (selectedUid === node.uid ? ' selected' : '');
+        ) + (node.style ? ' st-' + node.style : '')
+          + (node.hidden ? ' is-hidden' : '')
+          + (selectedUid === node.uid ? ' selected' : '')
+          + (matchesSearch(node.label + ' ' + (node.sub || '')) ? ' search-hit' : '');
 
-        card.innerHTML = (node.kicker ? '<div class="fc-kicker">' + esc(node.kicker) + '</div>' : '')
+        var dotHtml = isToggleableType(node.type)
+            ? '<span class="fc-color-dot dot-' + (node.style || 'default') + '"></span>'
+            : '';
+
+        var topHtml = '<div class="fc-node-top"><div class="fc-kicker">' + dotHtml + esc(node.kicker || '') + '</div>';
+        if (isToggleableType(node.type)) {
+            topHtml += '<button type="button" class="fc-eye-btn' + (node.hidden ? ' is-off' : '') + '" title="' + (node.hidden ? 'نمایش دادن در ربات' : 'مخفی کردن در ربات') + '">'
+                + (node.hidden ? SVG_EYE_OFF : SVG_EYE_ON)
+                + '</button>';
+        }
+        topHtml += '</div>';
+
+        card.innerHTML = topHtml
             + '<div class="fc-title">' + esc(node.label) + '</div>'
-            + (node.sub ? '<div class="fc-sub">' + esc(node.sub) + '</div>' : '');
+            + (node.sub ? '<div class="fc-sub">' + esc(node.sub) + '</div>' : '')
+            + (node.hidden ? '<div class="fc-hidden-tag">مخفی در ربات</div>' : '');
+
+        var eyeBtn = card.querySelector('.fc-eye-btn');
+        if (eyeBtn) {
+            eyeBtn.onclick = function(e){
+                e.stopPropagation();
+                toggleNodeVisibility(node);
+            };
+        }
 
         card.onclick = function(e){
             e.stopPropagation();
@@ -839,9 +1335,17 @@ include __DIR__ . '/inc/layout_head.php';
                 NODE_MAP[p.uid] = p;
                 var row = document.createElement('div');
                 row.id = 'card-' + p.uid;
-                row.className = 'stack-item' + (p.style ? ' st-' + p.style : '') + (!p.active ? ' off' : '') + (selectedUid === p.uid ? ' selected' : '');
-                row.innerHTML = '<div class="stack-name"><span>📦 ' + esc(p.label) + '</span><span>' + (p.active ? '' : '⛔') + '</span></div>'
-                    + '<div class="stack-meta"><span>' + esc(p.meta) + '</span><span>' + esc(p.right) + '</span></div>';
+                row.className = 'stack-item' + (p.style ? ' st-' + p.style : '') + (p.hidden ? ' is-hidden' : '') + (selectedUid === p.uid ? ' selected' : '') + (matchesSearch(p.label) ? ' search-hit' : '');
+                row.innerHTML = '<div class="stack-name">'
+                    + '<span class="stack-title-txt"><span class="fc-color-dot dot-' + (p.style || 'default') + '"></span><span>📦 ' + esc(p.label) + '</span></span>'
+                    + '<button type="button" class="fc-eye-btn' + (p.hidden ? ' is-off' : '') + '" title="' + (p.hidden ? 'نمایش دادن در ربات' : 'مخفی کردن در ربات') + '">' + (p.hidden ? SVG_EYE_OFF : SVG_EYE_ON) + '</button>'
+                    + '</div>'
+                    + '<div class="stack-meta"><span class="stack-price">' + esc(p.meta) + '</span><span>' + esc(p.right) + '</span></div>';
+
+                row.querySelector('.fc-eye-btn').onclick = function(e){
+                    e.stopPropagation();
+                    toggleNodeVisibility(p);
+                };
                 row.onclick = function(e){
                     e.stopPropagation();
                     selectNode(p.uid);
@@ -873,12 +1377,12 @@ include __DIR__ . '/inc/layout_head.php';
         }
 
         function addCurve(p1, p2, accent) {
-            var dy = Math.max(24, (p2.top - p1.bottom) * 0.55);
+            var dy = Math.max(24, (p2.top - p1.bottom) * 0.54);
             var d = 'M ' + p1.cx + ' ' + p1.bottom + ' C ' + p1.cx + ' ' + (p1.bottom + dy) + ', ' + p2.cx + ' ' + (p2.top - dy) + ', ' + p2.cx + ' ' + p2.top;
             var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             path.setAttribute('d', d);
             path.setAttribute('fill', 'none');
-            path.setAttribute('stroke', accent ? 'rgba(225,29,72,.55)' : 'rgba(148,163,184,.28)');
+            path.setAttribute('stroke', accent ? 'rgba(244,63,94,.52)' : 'rgba(148,163,184,.24)');
             path.setAttribute('stroke-width', accent ? '2.2' : '1.6');
             svg.appendChild(path);
         }
@@ -893,10 +1397,20 @@ include __DIR__ . '/inc/layout_head.php';
                 addCurve(p1, relPos(childCard), isRoot);
             });
             var stack = br.querySelector(':scope > .org-stack');
-            if (stack) {
-                addCurve(p1, relPos(stack), false);
-            }
+            if (stack) addCurve(p1, relPos(stack), false);
         });
+    }
+
+    function renderHeaderVisPill(node) {
+        var host = document.getElementById('insHeadAction');
+        host.innerHTML = '';
+        if (!node || !isToggleableType(node.type)) return;
+        var pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'vis-pill' + (node.hidden ? ' is-off' : '');
+        pill.innerHTML = (node.hidden ? SVG_EYE_OFF + '<span>مخفی در ربات</span>' : SVG_EYE_ON + '<span>نمایش فعال</span>');
+        pill.onclick = function(){ toggleNodeVisibility(node); };
+        host.appendChild(pill);
     }
 
     function selectNode(uid) {
@@ -910,11 +1424,12 @@ include __DIR__ . '/inc/layout_head.php';
     function openAddSubcategory(table, parentId, parentLabel) {
         document.getElementById('insTitle').textContent = '➕ زیردسته جدید';
         document.getElementById('insSub').textContent = 'زیرمجموعه: ' + parentLabel;
+        document.getElementById('insHeadAction').innerHTML = '';
         var body = document.getElementById('insBody');
-        body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
-            + '<div class="field"><label>نام زیردسته</label><input type="text" id="newSubName" class="input" placeholder="مثلاً بسته ویژه گیمینگ"></div>'
-            + '<button type="button" class="btn btn-primary" id="saveNewSubBtn">💾 ساخت زیردسته</button>'
-            + '</div>';
+        var foot = document.getElementById('insFoot');
+        body.innerHTML = '<div class="ins-sec"><div class="field"><label>نام زیردسته</label><input type="text" id="newSubName" class="input" placeholder="مثلاً بسته ویژه گیمینگ"></div></div>';
+        foot.style.display = 'flex';
+        foot.innerHTML = '<button type="button" class="btn btn-primary" id="saveNewSubBtn" style="width:100%">💾 ساخت زیردسته</button>';
         document.getElementById('saveNewSubBtn').onclick = function(){
             var name = document.getElementById('newSubName').value.trim();
             if (!name) { showToast('نام زیردسته الزامی است', 'error'); return; }
@@ -926,19 +1441,20 @@ include __DIR__ . '/inc/layout_head.php';
         var titleEl = document.getElementById('insTitle');
         var subEl = document.getElementById('insSub');
         var body = document.getElementById('insBody');
+        var foot = document.getElementById('insFoot');
+        renderHeaderVisPill(node);
 
         if (node.type === 'root' || node.type === 'message') {
             var m = node.raw;
-            titleEl.textContent = node.type === 'root' ? '🤖 ویرایش پیام خوش‌آمد (/start)' : '💬 ویرایش متن پیام';
+            titleEl.textContent = node.type === 'root' ? '🤖 پیام خوش‌آمد (/start)' : '💬 ویرایش متن پیام';
             subEl.textContent = m.key;
-            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
-                + '<div class="field"><label>متن پیام در ربات</label><textarea id="insMsgVal" class="textarea" rows="10">' + esc(m.text) + '</textarea></div>'
-                + '<button type="button" class="btn btn-primary" id="insSaveMsg">💾 ذخیره متن پیام</button>'
-                + '</div>';
+            body.innerHTML = '<div class="ins-sec"><div class="field"><label>متن پیام در ربات</label><textarea id="insMsgVal" class="textarea" rows="11">' + esc(m.text) + '</textarea></div></div>';
+            foot.style.display = 'flex';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="insSaveMsg" style="width:100%">💾 ذخیره متن پیام</button>';
             document.getElementById('insSaveMsg').onclick = function(){
                 var val = document.getElementById('insMsgVal').value;
                 api({ action: 'save_bottext', key: m.key, value: val }, function(){
-                    m.text = val; node.sub = val.replace(/\s+/g,' ').trim(); renderAll();
+                    m.text = val; node.sub = val.replace(/\s+/g,' ').trim() || '—'; renderAll();
                 });
             };
             return;
@@ -946,10 +1462,10 @@ include __DIR__ . '/inc/layout_head.php';
 
         if (node.type === 'button') {
             var b = node.raw;
-            titleEl.textContent = '🔘 ویرایش دکمه';
+            titleEl.textContent = '🔘 ویرایش دکمه منو';
             subEl.textContent = b.section + ' • ' + b.key;
             var moveHtml = b.section !== 'payment'
-                ? '<div class="field"><label>چیدمان و جایگاه</label><div class="mv-grid">'
+                ? '<div class="ins-sec"><div class="ins-sec-title">چیدمان و جایگاه</div><div class="mv-grid">'
                     + '<button type="button" class="btn btn-ghost btn-sm mv-op" data-mv="up">⬆️ سطر بالاتر</button>'
                     + '<button type="button" class="btn btn-ghost btn-sm mv-op" data-mv="down">⬇️ سطر پایین‌تر</button>'
                     + '<button type="button" class="btn btn-ghost btn-sm mv-op" data-mv="merge_prev">◀️ کنار دکمه قبل</button>'
@@ -957,14 +1473,15 @@ include __DIR__ . '/inc/layout_head.php';
                     + '</div></div>'
                 : '';
 
-            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:13px">'
-                + '<div class="field"><label>متن دکمه</label><input type="text" id="insBtnLabel" class="input" value="' + esc(b.label) + '"></div>'
-                + '<div class="field"><label>رنگ دکمه</label>' + colorSwatchesHtml(b.style || '') + '</div>'
+            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
+                + '<div class="ins-sec"><div class="field"><label>متن دکمه</label><input type="text" id="insBtnLabel" class="input" value="' + esc(b.label) + '"></div></div>'
+                + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه (تغییر آنی روی درخت)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
                 + moveHtml
-                + '<button type="button" class="btn btn-primary" id="insSaveBtn">💾 ذخیره تغییرات</button>'
                 + '</div>';
+            foot.style.display = 'flex';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="insSaveBtn" style="width:100%">💾 ذخیره متن و تنظیمات دکمه</button>';
 
-            var getStyle = bindSwatches(body, b.style || '');
+            var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             body.querySelectorAll('.mv-op').forEach(function(mb){
                 mb.onclick = function(){
                     api({ action: 'save_button', section: b.section, key: b.key, label: document.getElementById('insBtnLabel').value.trim(), style: getStyle(), move: mb.getAttribute('data-mv') }, function(){ window.location.reload(); });
@@ -974,7 +1491,7 @@ include __DIR__ . '/inc/layout_head.php';
                 var lbl = document.getElementById('insBtnLabel').value.trim();
                 var st = getStyle();
                 api({ action: 'save_button', section: b.section, key: b.key, label: lbl, style: st }, function(){
-                    b.label = lbl; b.style = st; node.label = lbl; node.style = st; renderAll();
+                    b.label = lbl; b.style = st; renderAll();
                 });
             };
             return;
@@ -984,32 +1501,49 @@ include __DIR__ . '/inc/layout_head.php';
             var c = node.raw;
             var isVpn = node.table === 'category';
             var list = isVpn ? DATA.vpnCats : DATA.shopCats;
-            titleEl.textContent = isVpn ? '📁 ویرایش دسته / زیردسته VPN' : '🛒 ویرایش دسته فروشگاه';
+            titleEl.textContent = isVpn ? '📁 ویرایش دسته VPN' : '🛒 ویرایش دسته فروشگاه';
             subEl.textContent = 'شناسه #' + c.id;
             var parentOpts = '<option value="0">— دسته اصلی —</option>' + list.filter(function(x){ return Number(x.id) !== Number(c.id); }).map(function(x){
                 return '<option value="' + x.id + '"' + (Number(c.parent_id || 0) === Number(x.id) ? ' selected' : '') + '>' + esc(isVpn ? x.remark : x.name) + '</option>';
             }).join('');
 
             body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
-                + '<div class="field"><label>نام دسته</label><input type="text" id="insCatName" class="input" value="' + esc(isVpn ? c.remark : c.name) + '"></div>'
-                + '<div class="field"><label>دسته والد</label><select id="insCatParent" class="select">' + parentOpts + '</select></div>'
-                + '<div class="field"><label>ترتیب نمایش</label><input type="number" id="insCatSort" class="input" value="' + esc(isVpn ? (c.display_order || 0) : (c.sort_order || 0)) + '"></div>'
-                + '<div class="field"><label>رنگ دکمه در تلگرام</label>' + colorSwatchesHtml(c.style || '') + '</div>'
-                + (isVpn ? '' : '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="insCatActive"' + (Number(c.is_active) === 1 ? ' checked' : '') + '><span>دسته فعال باشد</span></label>')
-                + '<button type="button" class="btn btn-primary" id="insSaveCat">💾 ذخیره دسته</button>'
-                + '<button type="button" class="btn btn-ghost" id="insAddSub">➕ ساخت زیردسته جدید داخل همین دسته</button>'
+                + '<div class="ins-sec">'
+                + '  <div class="field"><label>نام دسته</label><input type="text" id="insCatName" class="input" value="' + esc(isVpn ? c.remark : c.name) + '"></div>'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>دسته والد</label><select id="insCatParent" class="select">' + parentOpts + '</select></div>'
+                + '    <div class="field"><label>ترتیب نمایش</label><input type="number" id="insCatSort" class="input" value="' + esc(isVpn ? (c.display_order || 0) : (c.sort_order || 0)) + '"></div>'
+                + '  </div>'
+                + (isVpn ? '' : '<label class="switch-row"><span>دسته فعال و قابل مشاهده باشد</span><input type="checkbox" id="insCatActive"' + (Number(c.is_active) === 1 ? ' checked' : '') + '></label>')
+                + '</div>'
+                + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
+                + '<button type="button" class="btn btn-ghost" id="insAddSub" style="width:100%">➕ ساخت زیردسته جدید داخل همین دسته</button>'
                 + '</div>';
+            foot.style.display = 'flex';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="insSaveCat" style="width:100%">💾 ذخیره تغییرات دسته</button>';
 
-            var getStyle = bindSwatches(body, c.style || '');
+            var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             document.getElementById('insSaveCat').onclick = function(){
+                var newName = document.getElementById('insCatName').value.trim();
+                var newParent = Number(document.getElementById('insCatParent').value || 0);
+                var newSort = Number(document.getElementById('insCatSort').value || 0);
+                var isAct = isVpn ? 1 : (document.getElementById('insCatActive').checked ? 1 : 0);
+                var st = getStyle();
                 api({
                     action: 'save_category', table: node.table, id: c.id,
-                    name: document.getElementById('insCatName').value.trim(),
-                    parent_id: Number(document.getElementById('insCatParent').value || 0),
-                    sort_order: Number(document.getElementById('insCatSort').value || 0),
-                    is_active: isVpn ? 1 : (document.getElementById('insCatActive').checked ? 1 : 0),
-                    style: getStyle()
-                }, function(){ window.location.reload(); });
+                    name: newName, parent_id: newParent, sort_order: newSort, is_active: isAct, style: st
+                }, function(){
+                    if (isVpn) {
+                        var oldName = c.remark;
+                        c.remark = newName; c.parent_id = newParent; c.display_order = newSort; c.style = st;
+                        if (oldName !== newName) {
+                            DATA.vpnProds.forEach(function(pr){ if (pr.category === oldName) pr.category = newName; });
+                        }
+                    } else {
+                        c.name = newName; c.parent_id = newParent; c.sort_order = newSort; c.is_active = isAct; c.style = st;
+                    }
+                    renderAll();
+                });
             };
             document.getElementById('insAddSub').onclick = function(){ openAddSubcategory(node.table, c.id, isVpn ? c.remark : c.name); };
             return;
@@ -1017,7 +1551,7 @@ include __DIR__ . '/inc/layout_head.php';
 
         if (node.type === 'vpn_product') {
             var p = node.raw;
-            titleEl.textContent = '📦 ویرایش کامل بسته VPN';
+            titleEl.textContent = '📦 ویرایش بسته VPN';
             subEl.textContent = 'شناسه #' + p.id + ' • ' + p.name_product;
             var isCustom = Number(p.is_custom_volume || 0) === 1;
             var locOpts = '<option value="/all"' + (p.Location === '/all' ? ' selected' : '') + '>همه پنل‌ها (/all)</option>'
@@ -1026,42 +1560,49 @@ include __DIR__ . '/inc/layout_head.php';
                 return '<option value="' + esc(vc.remark) + '"' + (String(p.category || '') === String(vc.remark) ? ' selected' : '') + '>' + esc(vc.remark) + '</option>';
             }).join('');
 
-            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:11px">'
-                + '<div class="field"><label>نام بسته / محصول</label><input type="text" id="vp_name" class="input" value="' + esc(p.name_product) + '"></div>'
-                + '<div class="ins-grid2">'
-                + '  <div class="field"><label>قیمت (تومان' + (isCustom ? ' / GB' : '') + ')</label><input type="number" id="vp_price" class="input" value="' + esc(p.price_product) + '"></div>'
-                + '  <div class="field"><label>مدت اعتبار (روز)</label><input type="number" id="vp_time" class="input" value="' + esc(p.Service_time) + '"></div>'
+            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
+                + '<div class="ins-sec">'
+                + '  <div class="field"><label>نام بسته / محصول</label><input type="text" id="vp_name" class="input" value="' + esc(p.name_product) + '"></div>'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>قیمت (تومان' + (isCustom ? ' / GB' : '') + ')</label><input type="number" id="vp_price" class="input" value="' + esc(p.price_product) + '"></div>'
+                + '    <div class="field"><label>مدت اعتبار (روز)</label><input type="number" id="vp_time" class="input" value="' + esc(p.Service_time) + '"></div>'
+                + '  </div>'
                 + '</div>'
-                + '<label style="display:flex;gap:8px;align-items:center;font-size:.82rem"><input type="checkbox" id="vp_custom"' + (isCustom ? ' checked' : '') + '><span>حجم دلخواه (قیمت به ازای هر گیگ)</span></label>'
-                + '<div id="vp_fixed_wrap" style="' + (isCustom ? 'display:none' : '') + '"><div class="field"><label>حجم ثابت (GB — مثلاً 0.125)</label><input type="number" step="any" id="vp_vol" class="input" value="' + esc(p.Volume_constraint) + '"></div></div>'
-                + '<div id="vp_range_wrap" class="ins-grid2" style="' + (isCustom ? '' : 'display:none') + '">'
-                + '  <div class="field"><label>حداقل (GB)</label><input type="number" step="any" id="vp_min" class="input" value="' + esc(p.min_volume || 0) + '"></div>'
-                + '  <div class="field"><label>حداکثر (GB)</label><input type="number" step="any" id="vp_max" class="input" value="' + esc(p.max_volume || 0) + '"></div>'
+                + '<div class="ins-sec">'
+                + '  <label class="switch-row"><span>حجم دلخواه (قیمت به ازای هر گیگ)</span><input type="checkbox" id="vp_custom"' + (isCustom ? ' checked' : '') + '></label>'
+                + '  <div id="vp_fixed_wrap" style="' + (isCustom ? 'display:none' : '') + '"><div class="field"><label>حجم ثابت (GB — مثلاً 0.125)</label><input type="number" step="any" id="vp_vol" class="input" value="' + esc(p.Volume_constraint) + '"></div></div>'
+                + '  <div id="vp_range_wrap" class="ins-grid2" style="' + (isCustom ? '' : 'display:none') + '">'
+                + '    <div class="field"><label>حداقل (GB)</label><input type="number" step="any" id="vp_min" class="input" value="' + esc(p.min_volume || 0) + '"></div>'
+                + '    <div class="field"><label>حداکثر (GB)</label><input type="number" step="any" id="vp_max" class="input" value="' + esc(p.max_volume || 0) + '"></div>'
+                + '  </div>'
                 + '</div>'
-                + '<div class="ins-grid2">'
-                + '  <div class="field"><label>پنل / لوکیشن</label><select id="vp_loc" class="select">' + locOpts + '</select></div>'
-                + '  <div class="field"><label>دسته‌بندی</label><select id="vp_cat" class="select">' + catOpts + '</select></div>'
+                + '<div class="ins-sec">'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>پنل / لوکیشن</label><select id="vp_loc" class="select">' + locOpts + '</select></div>'
+                + '    <div class="field"><label>دسته‌بندی</label><select id="vp_cat" class="select">' + catOpts + '</select></div>'
+                + '  </div>'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>نوع کاربر</label><select id="vp_agent" class="select"><option value="f"' + (p.agent==='f'?' selected':'') + '>عادی (f)</option><option value="n"' + (p.agent==='n'?' selected':'') + '>نماینده (n)</option><option value="n2"' + (p.agent==='n2'?' selected':'') + '>نماینده پیشرفته (n2)</option></select></div>'
+                + '    <div class="field"><label>وضعیت نمایش</label><select id="vp_status" class="select"><option value="active"' + (p.status_product!=='disable'?' selected':'') + '>فعال</option><option value="disable"' + (p.status_product==='disable'?' selected':'') + '>ناموجود / مخفی</option></select></div>'
+                + '  </div>'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>محدودیت کاربر/IP</label><input type="number" id="vp_ip" class="input" value="' + esc(p.limit_ip || 0) + '"></div>'
+                + '    <div class="field"><label>یادداشت کوتاه</label><input type="text" id="vp_note" class="input" value="' + esc(p.note || '') + '"></div>'
+                + '  </div>'
                 + '</div>'
-                + '<div class="ins-grid2">'
-                + '  <div class="field"><label>نوع کاربر</label><select id="vp_agent" class="select"><option value="f"' + (p.agent==='f'?' selected':'') + '>عادی (f)</option><option value="n"' + (p.agent==='n'?' selected':'') + '>نماینده (n)</option><option value="n2"' + (p.agent==='n2'?' selected':'') + '>نماینده پیشرفته (n2)</option></select></div>'
-                + '  <div class="field"><label>وضعیت</label><select id="vp_status" class="select"><option value="active"' + (p.status_product!=='disable'?' selected':'') + '>فعال</option><option value="disable"' + (p.status_product==='disable'?' selected':'') + '>ناموجود / غیرفعال</option></select></div>'
-                + '</div>'
-                + '<div class="ins-grid2">'
-                + '  <div class="field"><label>محدودیت کاربر/IP</label><input type="number" id="vp_ip" class="input" value="' + esc(p.limit_ip || 0) + '"></div>'
-                + '  <div class="field"><label>یادداشت کوتاه</label><input type="text" id="vp_note" class="input" value="' + esc(p.note || '') + '"></div>'
-                + '</div>'
-                + '<div class="field"><label>رنگ دکمه محصول در تلگرام</label>' + colorSwatchesHtml(p.style || '') + '</div>'
-                + '<button type="button" class="btn btn-primary" id="vp_save">💾 ذخیره تمام تغییرات محصول</button>'
+                + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه محصول در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
                 + '</div>';
+            foot.style.display = 'flex';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="vp_save" style="width:100%">💾 ذخیره تمام مشخصات بسته</button>';
 
             var cbCustom = document.getElementById('vp_custom');
             cbCustom.onchange = function(){
                 document.getElementById('vp_fixed_wrap').style.display = cbCustom.checked ? 'none' : '';
                 document.getElementById('vp_range_wrap').style.display = cbCustom.checked ? '' : 'none';
             };
-            var getStyle = bindSwatches(body, p.style || '');
+            var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             document.getElementById('vp_save').onclick = function(){
-                api({
+                var payload = {
                     action: 'save_vpn_product', id: p.id,
                     name_product: document.getElementById('vp_name').value.trim(),
                     price_product: Number(document.getElementById('vp_price').value || 0),
@@ -1077,7 +1618,25 @@ include __DIR__ . '/inc/layout_head.php';
                     limit_ip: Number(document.getElementById('vp_ip').value || 0),
                     note: document.getElementById('vp_note').value,
                     style: getStyle()
-                }, function(){ window.location.reload(); });
+                };
+                api(payload, function(res){
+                    p.name_product = payload.name_product;
+                    p.price_product = payload.price_product;
+                    p.Service_time = payload.Service_time;
+                    p.is_custom_volume = payload.is_custom_volume;
+                    p.Volume_constraint = res.volStr || payload.Volume_constraint;
+                    p.min_volume = res.minVol || payload.min_volume;
+                    p.max_volume = res.maxVol || payload.max_volume;
+                    p.Location = payload.Location;
+                    p.category = payload.category;
+                    p.agent = payload.agent;
+                    p.status_product = payload.status_product;
+                    p.hidden = payload.status_product === 'disable';
+                    p.limit_ip = payload.limit_ip;
+                    p.note = payload.note;
+                    p.style = payload.style;
+                    renderAll();
+                });
             };
             return;
         }
@@ -1089,20 +1648,23 @@ include __DIR__ . '/inc/layout_head.php';
             var sCatOpts = DATA.shopCats.map(function(sc){
                 return '<option value="' + sc.id + '"' + (Number(sp.category_id) === Number(sc.id) ? ' selected' : '') + '>' + esc(sc.name) + '</option>';
             }).join('');
-            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:11px">'
-                + '<div class="field"><label>نام محصول</label><input type="text" id="sp_name" class="input" value="' + esc(sp.name) + '"></div>'
-                + '<div class="ins-grid2">'
-                + '  <div class="field"><label>قیمت (تومان)</label><input type="number" id="sp_price" class="input" value="' + esc(sp.price) + '"></div>'
-                + '  <div class="field"><label>دسته‌بندی</label><select id="sp_cat" class="select">' + sCatOpts + '</select></div>'
+            body.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">'
+                + '<div class="ins-sec">'
+                + '  <div class="field"><label>نام محصول</label><input type="text" id="sp_name" class="input" value="' + esc(sp.name) + '"></div>'
+                + '  <div class="ins-grid2">'
+                + '    <div class="field"><label>قیمت (تومان)</label><input type="number" id="sp_price" class="input" value="' + esc(sp.price) + '"></div>'
+                + '    <div class="field"><label>دسته‌بندی</label><select id="sp_cat" class="select">' + sCatOpts + '</select></div>'
+                + '  </div>'
+                + '  <div class="field"><label>توضیحات</label><textarea id="sp_desc" class="textarea" rows="3">' + esc(sp.description || '') + '</textarea></div>'
+                + '  <label class="switch-row"><span>محصول فعال و قابل خرید باشد</span><input type="checkbox" id="sp_active"' + (Number(sp.is_active) === 1 ? ' checked' : '') + '></label>'
                 + '</div>'
-                + '<div class="field"><label>توضیحات</label><textarea id="sp_desc" class="textarea" rows="3">' + esc(sp.description || '') + '</textarea></div>'
-                + '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sp_active"' + (Number(sp.is_active) === 1 ? ' checked' : '') + '><span>محصول فعال باشد</span></label>'
-                + '<div class="field"><label>رنگ دکمه در تلگرام</label>' + colorSwatchesHtml(sp.style || '') + '</div>'
-                + '<button type="button" class="btn btn-primary" id="sp_save">💾 ذخیره تغییرات محصول</button>'
+                + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
                 + '</div>';
-            var getStyle = bindSwatches(body, sp.style || '');
+            foot.style.display = 'flex';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="sp_save" style="width:100%">💾 ذخیره تغییرات محصول</button>';
+            var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             document.getElementById('sp_save').onclick = function(){
-                api({
+                var payload = {
                     action: 'save_shop_product', id: sp.id,
                     name: document.getElementById('sp_name').value.trim(),
                     price: Number(document.getElementById('sp_price').value || 0),
@@ -1110,19 +1672,34 @@ include __DIR__ . '/inc/layout_head.php';
                     description: document.getElementById('sp_desc').value,
                     is_active: document.getElementById('sp_active').checked ? 1 : 0,
                     style: getStyle()
-                }, function(){ window.location.reload(); });
+                };
+                api(payload, function(){
+                    sp.name = payload.name;
+                    sp.price = payload.price;
+                    sp.category_id = payload.category_id;
+                    sp.description = payload.description;
+                    sp.is_active = payload.is_active;
+                    sp.style = payload.style;
+                    renderAll();
+                });
             };
         }
     }
 
     function renderAll() {
+        var vp = document.getElementById('fcViewport');
+        var prevL = vp.scrollLeft, prevT = vp.scrollTop;
         NODE_MAP = {};
         var host = document.getElementById('fcRootHost');
         host.innerHTML = '';
         host.appendChild(renderOrgNode(buildTreeModel()));
         document.getElementById('fcStage').style.transform = 'scale(' + zoom + ')';
         document.getElementById('zoomLbl').textContent = Math.round(zoom * 100) + '%';
-        requestAnimationFrame(drawConnections);
+        requestAnimationFrame(function(){
+            drawConnections();
+            vp.scrollLeft = prevL;
+            vp.scrollTop = prevT;
+        });
         if (selectedUid && NODE_MAP[selectedUid]) openInspector(NODE_MAP[selectedUid]);
     }
 
@@ -1147,11 +1724,23 @@ include __DIR__ . '/inc/layout_head.php';
         if (rootEl) rootEl.scrollIntoView({ inline: 'center', block: 'nearest' });
     };
 
+    var searchInput = document.getElementById('fcSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', function(){
+            searchTerm = searchInput.value.trim().toLowerCase();
+            renderAll();
+            if (searchTerm !== '') {
+                var hit = document.querySelector('.search-hit');
+                if (hit) hit.scrollIntoView({ inline: 'center', block: 'center', behavior: 'smooth' });
+            }
+        });
+    }
+
     // Mouse drag-to-pan
     var vp = document.getElementById('fcViewport');
     var dragging = false, sx = 0, sy = 0, sl = 0, stTop = 0;
     vp.addEventListener('mousedown', function(e){
-        if (e.target.closest('.fc-node,.stack-item,.fc-tog')) return;
+        if (e.target.closest('.fc-node,.stack-item,.fc-tog,.fc-eye-btn')) return;
         dragging = true; vp.classList.add('grabbing');
         sx = e.pageX; sy = e.pageY; sl = vp.scrollLeft; stTop = vp.scrollTop;
     });
