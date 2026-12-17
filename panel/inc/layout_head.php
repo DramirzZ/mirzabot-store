@@ -116,6 +116,11 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <span class="nav-icon"><?= icon('server') ?></span><span
               class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionFinancial'] ?></span>
           </a>
+          <a href="panels.php" class="nav-item <?= $activeNav === 'panels' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'پنل‌ها و وضعیت اتصال' : 'Panels & Status' ?>">
+            <span class="nav-icon"><?= icon('server') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'پنل‌ها و اتصال' : 'Panels & Status' ?></span>
+          </a>
           <a href="product.php" class="nav-item <?= $activeNav === 'product' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['layoutPageTitleProduct'] ?>">
             <span class="nav-icon"><?= icon('package') ?></span><span
