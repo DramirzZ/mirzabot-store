@@ -176,7 +176,7 @@ class MarzbanPanelDriver extends BasePanelDriver
         $username = $vars['username'];
         $Output = $vars['Output'];
         $UsernameData = removeuser($Get_Data_Panel['name_panel'], $username);
-        if (!empty($UsernameData['status']) && $UsernameData['status'] != 200) {
+        if (!empty($UsernameData['status']) && !in_array((int) $UsernameData['status'], [200, 204], true)) {
             return array(
                 'status' => 'Unsuccessful',
                 'msg' => $UsernameData['status']
@@ -187,8 +187,14 @@ class MarzbanPanelDriver extends BasePanelDriver
                 'msg' => $UsernameData['error']
             );
         }
-        $UsernameData = json_decode($UsernameData['body'], true);
-        if ($UsernameData['detail'] != "User successfully deleted") {
+        if ((int) ($UsernameData['status'] ?? 0) === 204) {
+            return array(
+                'status' => 'successful',
+                'username' => $username,
+            );
+        }
+        $UsernameData = json_decode($UsernameData['body'] ?? '', true);
+        if (is_array($UsernameData) && isset($UsernameData['detail']) && $UsernameData['detail'] != "User successfully deleted") {
             $Output = array(
                 'status' => 'Unsuccessful',
                 'msg' => $UsernameData['detail']
