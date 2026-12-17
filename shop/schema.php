@@ -27,6 +27,7 @@ function shopEnsureSchema(PDO $pdo): void
             api_key VARCHAR(255) NOT NULL,
             category_id INT NULL,
             currency_rate DECIMAL(18,4) NOT NULL DEFAULT 1.0000,
+            rate_mode ENUM('manual','auto_usdt') NOT NULL DEFAULT 'manual',
             default_markup_type ENUM('percent','fixed') NOT NULL DEFAULT 'percent',
             default_markup_value DECIMAL(18,4) NOT NULL DEFAULT 20.0000,
             is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -104,4 +105,14 @@ function shopEnsureSchema(PDO $pdo): void
             last_used_at DATETIME NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+
+    // Lightweight forward migration for existing installs
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM shop_suppliers LIKE 'rate_mode'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE shop_suppliers ADD COLUMN rate_mode ENUM('manual','auto_usdt') NOT NULL DEFAULT 'manual' AFTER currency_rate");
+        }
+    } catch (Throwable $e) {
+        // Ignore if table lacks privileges; schema above handles fresh installs
+    }
 }

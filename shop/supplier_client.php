@@ -53,6 +53,54 @@ function supplierApiRequest(array $supplier, string $method, string $path, ?arra
     return ['status' => $httpCode, 'data' => $decoded];
 }
 
+function supplierFetchLiveUsdtToman(): array
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $fetchJson = static function (string $url): ?array {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_USERAGENT => 'Mozilla/5.0',
+            CURLOPT_HTTPHEADER => ['Accept: application/json'],
+        ]);
+        $raw = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($code !== 200 || !is_string($raw) || $raw === '') {
+            return null;
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : null;
+    };
+
+    // Primary: Nobitex v3 orderbook (USDT/IRT in Rials -> /10 for Toman)
+    $nobitex = $fetchJson('https://apiv2.nobitex.ir/v3/orderbook/USDTIRT');
+    if (is_array($nobitex) && !empty($nobitex['lastTradePrice']) && is_numeric($nobitex['lastTradePrice'])) {
+        $toman = (int) round(((float) $nobitex['lastTradePrice']) / 10.0);
+        if ($toman > 10000) {
+            return $cached = ['ok' => true, 'rate' => $toman, 'source' => 'nobitex'];
+        }
+    }
+
+    // Fallback: Wallex markets (USDTTMN directly in Toman)
+    $wallex = $fetchJson('https://api.wallex.ir/v1/markets');
+    $wPrice = $wallex['result']['symbols']['USDTTMN']['stats']['lastPrice'] ?? null;
+    if (is_numeric($wPrice)) {
+        $toman = (int) round((float) $wPrice);
+        if ($toman > 10000) {
+            return $cached = ['ok' => true, 'rate' => $toman, 'source' => 'wallex'];
+        }
+    }
+
+    return $cached = ['ok' => false, 'error' => 'Unable to fetch live USDT/Toman rate'];
+}
+
 function supplierComputeSellPrice(float $basePrice, float $currencyRate, string $markupType, float $markupValue): int
 {
     $converted = $basePrice * max(0.0001, $currencyRate);
@@ -98,6 +146,17 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
     }
 
     $currencyRate = (float) ($supplier['currency_rate'] ?? 1);
+    $rateSource = 'manual';
+    if (($supplier['rate_mode'] ?? 'manual') === 'auto_usdt') {
+        $live = supplierFetchLiveUsdtToman();
+        if (!empty($live['ok']) && (int) $live['rate'] > 10000) {
+            $currencyRate = (float) $live['rate'];
+            $rateSource = (string) $live['source'];
+            $pdo->prepare("UPDATE shop_suppliers SET currency_rate = ? WHERE id = ?")->execute([$currencyRate, $supplierId]);
+        } else {
+            $rateSource = 'cached';
+        }
+    }
     $defaultMarkupType = (string) ($supplier['default_markup_type'] ?? 'percent');
     $defaultMarkupValue = (float) ($supplier['default_markup_value'] ?? 20);
 
@@ -161,7 +220,7 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
 
     $pdo->prepare("UPDATE shop_suppliers SET last_sync_at = NOW() WHERE id = ?")->execute([$supplierId]);
 
-    return ['ok' => true, 'synced' => $synced];
+    return ['ok' => true, 'synced' => $synced, 'rate' => $currencyRate, 'rate_source' => $rateSource];
 }
 
 function supplierPlaceOrder(array $supplier, string $remoteProductId, int $quantity = 1): array

@@ -73,16 +73,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string) ($_POST['name'] ?? ''));
         $baseUrl = rtrim(trim((string) ($_POST['base_url'] ?? '')), '/');
         $apiKey = trim((string) ($_POST['api_key'] ?? ''));
+        $rateMode = ($_POST['rate_mode'] ?? 'manual') === 'auto_usdt' ? 'auto_usdt' : 'manual';
         $rate = max(0.0001, (float) ($_POST['currency_rate'] ?? 1));
+        if ($rateMode === 'auto_usdt') {
+            $live = supplierFetchLiveUsdtToman();
+            if (!empty($live['ok'])) {
+                $rate = (float) $live['rate'];
+            }
+        }
         $mType = ($_POST['markup_type'] ?? 'percent') === 'fixed' ? 'fixed' : 'percent';
         $mVal = (float) ($_POST['markup_value'] ?? 20);
         if ($name !== '' && $baseUrl !== '' && $apiKey !== '') {
-            $pdo->prepare("INSERT INTO shop_suppliers (name, base_url, api_key, currency_rate, default_markup_type, default_markup_value, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)")
-                ->execute([$name, $baseUrl, $apiKey, $rate, $mType, $mVal]);
+            $pdo->prepare("INSERT INTO shop_suppliers (name, base_url, api_key, currency_rate, rate_mode, default_markup_type, default_markup_value, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, 1)")
+                ->execute([$name, $baseUrl, $apiKey, $rate, $rateMode, $mType, $mVal]);
             $supId = (int) $pdo->lastInsertId();
             $sync = supplierSyncProducts($pdo, $supId);
             if (!empty($sync['ok'])) {
-                flash('success', "تأمین‌کننده ثبت و همگام‌سازی شد ({$sync['synced']} محصول دریافت شد).");
+                $rateInfo = !empty($sync['rate']) ? ' | نرخ: ' . number_format((float) $sync['rate']) . ' تومان' : '';
+                flash('success', "تأمین‌کننده ثبت و همگام‌سازی شد ({$sync['synced']} محصول{$rateInfo}).");
             } else {
                 flash('warning', 'تأمین‌کننده ذخیره شد اما خطا در همگام‌سازی اولیه: ' . ($sync['error'] ?? ''));
             }
@@ -95,7 +103,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $supId = (int) ($_POST['supplier_id'] ?? 0);
         $res = supplierSyncProducts($pdo, $supId);
         if (!empty($res['ok'])) {
-            flash('success', "همگام‌سازی موفق: {$res['synced']} محصول به‌روزرسانی شد.");
+            $src = ($res['rate_source'] ?? 'manual') !== 'manual' ? " | نرخ تتر: " . number_format((float) $res['rate']) . " تومان ({$res['rate_source']})" : '';
+            flash('success', "همگام‌سازی موفق: {$res['synced']} محصول به‌روزرسانی شد{$src}.");
         } else {
             flash('error', 'خطا در همگام‌سازی: ' . ($res['error'] ?? ''));
         }
@@ -103,19 +112,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'toggle_rate_mode') {
+        $supId = (int) ($_POST['supplier_id'] ?? 0);
+        if ($supId > 0) {
+            $pdo->prepare("UPDATE shop_suppliers SET rate_mode = IF(rate_mode='auto_usdt', 'manual', 'auto_usdt') WHERE id = ?")->execute([$supId]);
+            $res = supplierSyncProducts($pdo, $supId);
+            $extra = !empty($res['ok']) ? " (نرخ فعلی: " . number_format((float) $res['rate']) . " تومان)" : '';
+            flash('success', "حالت نرخ ارز تغییر کرد و قیمت‌ها به‌روزرسانی شد{$extra}.");
+        }
+        header('Location: shop.php?tab=suppliers');
+        exit;
+    }
+
     if ($action === 'update_supplier') {
         $supId = (int) ($_POST['supplier_id'] ?? 0);
+        $rateMode = ($_POST['rate_mode'] ?? 'manual') === 'auto_usdt' ? 'auto_usdt' : 'manual';
         $rate = max(0.0001, (float) ($_POST['currency_rate'] ?? 1));
         $mType = ($_POST['markup_type'] ?? 'percent') === 'fixed' ? 'fixed' : 'percent';
         $mVal = (float) ($_POST['markup_value'] ?? 0);
         $apiKey = trim((string) ($_POST['api_key'] ?? ''));
         if ($supId > 0) {
             if ($apiKey !== '') {
-                $pdo->prepare("UPDATE shop_suppliers SET currency_rate=?, default_markup_type=?, default_markup_value=?, api_key=? WHERE id=?")
-                    ->execute([$rate, $mType, $mVal, $apiKey, $supId]);
+                $pdo->prepare("UPDATE shop_suppliers SET currency_rate=?, rate_mode=?, default_markup_type=?, default_markup_value=?, api_key=? WHERE id=?")
+                    ->execute([$rate, $rateMode, $mType, $mVal, $apiKey, $supId]);
             } else {
-                $pdo->prepare("UPDATE shop_suppliers SET currency_rate=?, default_markup_type=?, default_markup_value=? WHERE id=?")
-                    ->execute([$rate, $mType, $mVal, $supId]);
+                $pdo->prepare("UPDATE shop_suppliers SET currency_rate=?, rate_mode=?, default_markup_type=?, default_markup_value=? WHERE id=?")
+                    ->execute([$rate, $rateMode, $mType, $mVal, $supId]);
             }
             $res = supplierSyncProducts($pdo, $supId);
             flash('success', 'تنظیمات تأمین‌کننده ذخیره و قیمت‌ها همگام‌سازی شد' . (!empty($res['ok']) ? " ({$res['synced']} محصول)" : '') . '.');
@@ -306,13 +328,18 @@ include __DIR__ . '/inc/layout_head.php';
     </div>
 </div>
 
-<?php elseif ($tab === 'suppliers'): ?>
+<?php elseif ($tab === 'suppliers'):
+    $liveUsdt = supplierFetchLiveUsdtToman();
+?>
 <div class="card fade-up" style="margin-bottom:18px">
     <div class="card-head">
         <div>
             <div class="card-title">🔗 افزودن تأمین‌کننده API خارجی</div>
-            <div class="card-subtitle">دریافت خودکار لیست محصولات و موجودی از API خارجی، تبدیل ارز و اعمال سود درصدی یا مقداری</div>
+            <div class="card-subtitle">دریافت خودکار لیست محصولات و موجودی از API خارجی، تبدیل ارز آنلاین (تتر) یا دستی و اعمال سود درصدی یا مقداری</div>
         </div>
+        <?php if (!empty($liveUsdt['ok'])): ?>
+            <span class="tag tag-ok">⚡ نرخ لحظه‌ای تتر: <?= number_format((int) $liveUsdt['rate']) ?> تومان (<?= htmlspecialchars($liveUsdt['source']) ?>)</span>
+        <?php endif; ?>
     </div>
     <div class="card-body">
         <form method="POST" class="form-grid">
@@ -321,7 +348,14 @@ include __DIR__ . '/inc/layout_head.php';
             <div class="field"><label>نام تأمین‌کننده</label><input type="text" name="name" class="input" placeholder="مثلاً API Supplier 1" required></div>
             <div class="field"><label>Base URL</label><input type="url" name="base_url" class="input" dir="ltr" placeholder="https://api.example.com" required></div>
             <div class="field full"><label>X-API-Key</label><input type="password" name="api_key" class="input" dir="ltr" placeholder="API Key..." required></div>
-            <div class="field"><label>نرخ تبدیل ارز (مثلاً قیمت دلار به تومان)</label><input type="number" step="0.01" name="currency_rate" class="input" value="65000" required></div>
+            <div class="field">
+                <label>منبع نرخ ارز</label>
+                <select name="rate_mode" id="rate_mode_select" class="select" onchange="document.getElementById('manual_rate_input').disabled = (this.value === 'auto_usdt')">
+                    <option value="auto_usdt" selected>⚡ خودکار آنلاین (نرخ لحظه‌ای تتر به تومان)</option>
+                    <option value="manual">✏️ دستی (عدد ثابت)</option>
+                </select>
+            </div>
+            <div class="field"><label>نرخ تبدیل ارز دستی (در حالت آنلاین خودکار پر می‌شود)</label><input type="number" step="0.01" id="manual_rate_input" name="currency_rate" class="input" value="<?= !empty($liveUsdt['ok']) ? (int) $liveUsdt['rate'] : 65000 ?>" disabled></div>
             <div class="field">
                 <label>نوع سود روی قیمت</label>
                 <select name="markup_type" class="select">
@@ -343,16 +377,29 @@ include __DIR__ . '/inc/layout_head.php';
             <tbody>
                 <?php if (empty($suppliers)): ?>
                     <tr><td colspan="7" class="empty"><p>هنوز تأمین‌کننده API ثبت نشده است.</p></td></tr>
-                <?php else: foreach ($suppliers as $s): ?>
+                <?php else: foreach ($suppliers as $s):
+                    $isAutoRate = ($s['rate_mode'] ?? 'manual') === 'auto_usdt';
+                ?>
                     <tr>
                         <td class="cs"><?= htmlspecialchars($s['name']) ?></td>
                         <td class="cm"><?= htmlspecialchars($s['base_url']) ?></td>
-                        <td class="cn"><?= number_format((float) $s['currency_rate']) ?></td>
+                        <td class="cn">
+                            <?= number_format((float) $s['currency_rate']) ?>
+                            <div style="margin-top:4px">
+                                <span class="tag <?= $isAutoRate ? 'tag-ok' : 'tag-plain' ?>"><?= $isAutoRate ? '⚡ تتر آنلاین' : 'دستی' ?></span>
+                            </div>
+                        </td>
                         <td><span class="tag tag-info"><?= $s['default_markup_type'] === 'fixed' ? (number_format((float) $s['default_markup_value']) . ' تومان') : ((float) $s['default_markup_value'] . '%') ?></span></td>
                         <td class="cn"><?= (int) $s['prod_count'] ?></td>
                         <td class="cf"><?= htmlspecialchars((string) ($s['last_sync_at'] ?: '—')) ?></td>
                         <td>
-                            <div style="display:flex;gap:6px">
+                            <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                <form method="POST" style="display:inline">
+                                    <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
+                                    <input type="hidden" name="action" value="toggle_rate_mode">
+                                    <input type="hidden" name="supplier_id" value="<?= (int) $s['id'] ?>">
+                                    <button type="submit" class="btn btn-ghost btn-sm" title="تغییر بین نرخ تتر آنلاین و دستی"><?= $isAutoRate ? '✏️ دستی کن' : '⚡ تتر آنلاین' ?></button>
+                                </form>
                                 <form method="POST" style="display:inline">
                                     <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
                                     <input type="hidden" name="action" value="sync_supplier">
