@@ -68,6 +68,17 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
   <div id="load-bar"></div>
   <div id="toast-area"></div>
 
+  <div class="cmd-veil" id="cmdVeil" onclick="if(event.target===this)closeCmdPalette()">
+    <div class="cmd-box">
+      <div class="cmd-input-wrap">
+        <span style="color:var(--ac);font-weight:800">⌘</span>
+        <input type="text" id="cmdInput" placeholder="<?= $panelLang === 'fa' ? 'جستجوی بخش‌ها (پنل‌ها، فروشگاه، درگاه، بکاپ، کاربران...)' : 'Jump to page (panels, shop, gateways, backup, users...)' ?>" autocomplete="off">
+        <kbd style="font-size:.66rem;color:var(--dim);border:1px solid var(--bd);padding:2px 6px;border-radius:5px">ESC</kbd>
+      </div>
+      <div class="cmd-list" id="cmdList"></div>
+    </div>
+  </div>
+
   <div class="confirm-veil" id="confirm-veil">
     <div class="confirm-box">
       <div class="confirm-icon"><?= icon('block', 26) ?></div>
@@ -199,6 +210,11 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
           </div>
         </div>
         <div class="topbar-tools">
+          <button type="button" class="cmd-trigger" onclick="openCmdPalette()" title="جستجوی سریع (Ctrl+K)">
+            <span>⌘</span>
+            <span class="cmd-lbl"><?= $panelLang === 'fa' ? 'دسترسی سریع...' : 'Quick jump...' ?></span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <?php include __DIR__ . '/lang_menu.php'; ?>
           <a href="settings.php" class="icon-btn"
             title="<?= $textbotlang['panel']['layoutPageTitleSettings'] ?>"><?= icon('settings', 16) ?></a>

@@ -234,3 +234,65 @@ setTimeout(function () {
 document.addEventListener('click', function (e) {
     document.querySelectorAll('details.lang-menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
 });
+
+/* Lightweight Noir Command Deck: Ctrl+K Quick Launcher & GPU Spotlight */
+(function () {
+    var veil = document.getElementById('cmdVeil');
+    var inp  = document.getElementById('cmdInput');
+    var list = document.getElementById('cmdList');
+    if (veil && inp && list) {
+        var links = Array.prototype.slice.call(document.querySelectorAll('.sidebar-nav a.nav-item')).map(function (a) {
+            return { label: (a.textContent || '').trim(), href: a.getAttribute('href') || '#' };
+        });
+        var activeIdx = 0;
+        var filtered = links;
+
+        function renderCmd() {
+            var q = (inp.value || '').trim().toLowerCase();
+            filtered = links.filter(function (it) {
+                return !q || it.label.toLowerCase().indexOf(q) >= 0 || it.href.toLowerCase().indexOf(q) >= 0;
+            });
+            if (activeIdx >= filtered.length) activeIdx = 0;
+            list.innerHTML = filtered.map(function (it, idx) {
+                return '<a class="cmd-item' + (idx === activeIdx ? ' active' : '') + '" href="' + it.href + '"><span>' + it.label.replace(/</g, '&lt;') + '</span><small>' + it.href + '</small></a>';
+            }).join('') || '<div style="padding:18px;text-align:center;color:var(--dim);font-size:.82rem">—</div>';
+        }
+
+        window.openCmdPalette = function () {
+            veil.classList.add('open');
+            inp.value = '';
+            activeIdx = 0;
+            renderCmd();
+            setTimeout(function () { inp.focus(); }, 30);
+        };
+        window.closeCmdPalette = function () {
+            veil.classList.remove('open');
+        };
+
+        inp.addEventListener('input', function () { activeIdx = 0; renderCmd(); });
+        inp.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = (activeIdx + 1) % Math.max(1, filtered.length); renderCmd(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = (activeIdx - 1 + Math.max(1, filtered.length)) % Math.max(1, filtered.length); renderCmd(); }
+            else if (e.key === 'Enter' && filtered[activeIdx]) { e.preventDefault(); window.location.href = filtered[activeIdx].href; }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                if (veil.classList.contains('open')) closeCmdPalette(); else openCmdPalette();
+            } else if (e.key === 'Escape' && veil.classList.contains('open')) {
+                closeCmdPalette();
+            }
+        });
+    }
+
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelectorAll('.stat').forEach(function (card) {
+            card.addEventListener('pointermove', function (e) {
+                var r = card.getBoundingClientRect();
+                card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+                card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+            }, { passive: true });
+        });
+    }
+}());
