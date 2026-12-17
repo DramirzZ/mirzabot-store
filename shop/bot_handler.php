@@ -107,10 +107,16 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
                 return true;
             }
             $subCheck = $pdo->query("SELECT parent_id, COUNT(*) FROM shop_categories WHERE is_active = 1 AND COALESCE(parent_id, 0) > 0 GROUP BY parent_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+            $shopCatStyles = menuStylesLoad()['shop_cat'] ?? [];
             $rows = [];
             foreach ($cats as $c) {
                 $icon = !empty($subCheck[(int) $c['id']]) ? '📂 ' : '📁 ';
-                $rows[] = [['text' => $icon . $c['name'], 'callback_data' => 'shop_cat_' . $c['id']]];
+                $cBtn = ['text' => $icon . $c['name'], 'callback_data' => 'shop_cat_' . $c['id']];
+                $cSt = menuStyleNormalize((string) ($shopCatStyles[(string) $c['id']]['style'] ?? ''));
+                if ($cSt !== '') {
+                    $cBtn['style'] = $cSt;
+                }
+                $rows[] = [$cBtn];
             }
             $rows[] = [['text' => shopT('btn_back', $user), 'callback_data' => 'shop_home']];
             $bal = number_format((int) ($user['Balance'] ?? 0));
@@ -138,17 +144,30 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
                 sendmessage($from_id, shopT('no_products', $user), json_encode(['inline_keyboard' => [[['text' => shopT('btn_back', $user), 'callback_data' => $backCb]]]]), 'HTML');
                 return true;
             }
+            $allMenuStyles = menuStylesLoad();
+            $shopCatStyles = $allMenuStyles['shop_cat'] ?? [];
+            $shopProdStyles = $allMenuStyles['shop_prod'] ?? [];
             $rows = [];
             foreach ($subCats as $sc) {
-                $rows[] = [['text' => '📂 ' . $sc['name'], 'callback_data' => 'shop_cat_' . $sc['id']]];
+                $scBtn = ['text' => '📂 ' . $sc['name'], 'callback_data' => 'shop_cat_' . $sc['id']];
+                $scSt = menuStyleNormalize((string) ($shopCatStyles[(string) $sc['id']]['style'] ?? ''));
+                if ($scSt !== '') {
+                    $scBtn['style'] = $scSt;
+                }
+                $rows[] = [$scBtn];
             }
             foreach ($prods as $p) {
                 $stock = shopProductStockCount($pdo, $p);
                 $stockBadge = $p['product_type'] === 'manual' ? '∞' : (string) $stock;
-                $rows[] = [[
+                $pBtn = [
                     'text' => sprintf('%s | %s (%s)', $p['name'], number_format((int) $p['price']), $stockBadge),
                     'callback_data' => 'shop_prod_' . $p['id'],
-                ]];
+                ];
+                $pSt = menuStyleNormalize((string) ($shopProdStyles[(string) $p['id']]['style'] ?? ''));
+                if ($pSt !== '') {
+                    $pBtn['style'] = $pSt;
+                }
+                $rows[] = [$pBtn];
             }
             $rows[] = [['text' => shopT('btn_back', $user), 'callback_data' => $backCb]];
             sendmessage($from_id, shopT('btn_shop', $user), json_encode(['inline_keyboard' => $rows]), 'HTML');

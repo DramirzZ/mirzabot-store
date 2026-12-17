@@ -1393,15 +1393,21 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
         if ($statusshowprice == "onshowprice") {
             $result['name_product'] = $namekeyboard;
         }
+        $allStyles = menuStylesLoad();
+        $prodStyle = menuStyleNormalize((string) ($allStyles['vpn_prod'][(string) $result['id']]['style'] ?? ''));
         if ($result['status_product'] == "disable" && str_starts_with($datakeyboard, "prodcutservice")) {
-            $product['inline_keyboard'][] = [
-                ['text' => $result['name_product'] . " | " . $textbotlang['keyboard']['productSoldOut'], 'callback_data' => "productsoldout"]
-            ];
+            $soldBtn = ['text' => $result['name_product'] . " | " . $textbotlang['keyboard']['productSoldOut'], 'callback_data' => "productsoldout"];
+            if ($prodStyle !== '') {
+                $soldBtn['style'] = $prodStyle;
+            }
+            $product['inline_keyboard'][] = [$soldBtn];
             continue;
         }
-        $product['inline_keyboard'][] = [
-            ['text' => $result['name_product'], 'callback_data' => "{$datakeyboard}{$result['code_product']}{$valuetow}"]
-        ];
+        $pBtn = ['text' => $result['name_product'], 'callback_data' => "{$datakeyboard}{$result['code_product']}{$valuetow}"];
+        if ($prodStyle !== '') {
+            $pBtn['style'] = $prodStyle;
+        }
+        $product['inline_keyboard'][] = [$pBtn];
     }
     if ($statuscustom)
         $product['inline_keyboard'][] = [['text' => $textbotlang['users']['customSellVolume']['title'], 'callback_data' => $customvolume]];
@@ -1451,13 +1457,19 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
     };
 
     $list_category = ['inline_keyboard' => []];
+    $catStyles = menuStylesLoad()['vpn_cat'] ?? [];
     foreach ($childrenMap[$parentId] ?? [] as $row) {
         if (!$hasProductsTree($row)) {
             continue;
         }
         $hasChildren = !empty($childrenMap[(int) $row['id']]);
         $label = $hasChildren ? ('📂 ' . $row['remark']) : $row['remark'];
-        $list_category['inline_keyboard'][] = [['text' => $label, 'callback_data' => $callbackPrefix . $row['id']]];
+        $cBtn = ['text' => $label, 'callback_data' => $callbackPrefix . $row['id']];
+        $cStyle = menuStyleNormalize((string) ($catStyles[(string) $row['id']]['style'] ?? ''));
+        if ($cStyle !== '') {
+            $cBtn['style'] = $cStyle;
+        }
+        $list_category['inline_keyboard'][] = [$cBtn];
     }
     $list_category['inline_keyboard'][] = [
         ['text' => $textbotlang['keyboard']['backToPreviousMenu'], "callback_data" => $backuser],
