@@ -376,6 +376,306 @@ function backupImportCsv(PDO $pdo, string $rawCsv, string $mode = 'merge'): arra
     ];
 }
 
+function backupIsDdBotSql(string $sql): bool
+{
+    return (bool) (
+        preg_match('/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?panel`?\s*\(/i', $sql)
+        && (stripos($sql, 'state_parameter1') !== false || stripos($sql, 'server_name') !== false || stripos($sql, 'test_acc_count') !== false)
+    );
+}
+
+function backupMapDdPanelType(string $ddType): string
+{
+    $map = [
+        'marzban' => 'marzban',
+        'marzneshin' => 'marzneshin',
+        'pasarguard' => 'pasarguard',
+        'guard' => 'guard',
+        'guardv2' => 'guard',
+        'sanaei' => 'x-ui_single',
+        'sanaeiv3' => 'x-ui_single',
+        'alireza' => 'x-ui_single',
+        'sui' => 'x-ui_single',
+        'hiddify' => 'hiddify',
+        'rebecca' => 'rebecca',
+        'mikrotik' => 'mikrotik',
+        'wireguard' => 'WGDashboard',
+    ];
+    return $map[strtolower(trim($ddType))] ?? 'marzban';
+}
+
+function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?string $sourceDb = null): array
+{
+    shopEnsureSchema($pdo);
+    $pdo->exec("SET SESSION sql_mode = ''");
+
+    $tbl = function (string $name) use ($prefix, $sourceDb): string {
+        $full = $prefix . $name;
+        return $sourceDb ? "`{$sourceDb}`.`{$full}`" : "`{$full}`";
+    };
+
+    $tableExists = function (string $name) use ($pdo, $prefix, $sourceDb): bool {
+        $full = $prefix . $name;
+        try {
+            if ($sourceDb) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?");
+                $st->execute([$sourceDb, $full]);
+            } else {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?");
+                $st->execute([$full]);
+            }
+            return (int) $st->fetchColumn() > 0;
+        } catch (Throwable $e) {
+            return false;
+        }
+    };
+
+    $stats = ['users' => 0, 'panels' => 0, 'products' => 0, 'shop_products' => 0, 'shop_stock' => 0];
+    $panelIdToName = [];
+    $serviceIdToConfig = [];
+
+    // 1. Users
+    if ($tableExists('user')) {
+        $rows = $pdo->query("SELECT id, balance, phone_number, user_status, created_at FROM " . $tbl('user'))->fetchAll(PDO::FETCH_ASSOC);
+        $ins = $pdo->prepare("
+            INSERT INTO user (id, step, username, Balance, number, User_Status, lang, register, agent, limit_usertest, roll_Status, verify)
+            VALUES (?, 'home', 'none', ?, ?, ?, 'fa', ?, 'f', 1, 0, 'none')
+            ON DUPLICATE KEY UPDATE Balance = VALUES(Balance), number = VALUES(number)
+        ");
+        foreach ($rows as $r) {
+            $id = (string) ($r['id'] ?? '');
+            if ($id === '') {
+                continue;
+            }
+            $bal = max(0, (int) floor((float) ($r['balance'] ?? 0)));
+            $phone = (string) (!empty($r['phone_number']) ? $r['phone_number'] : 'none');
+            $stLower = strtolower((string) ($r['user_status'] ?? ''));
+            $status = ($stLower === 'block' || $stLower === 'blocked') ? 'block' : 'Active';
+            $reg = !empty($r['created_at']) ? (string) (strtotime((string) $r['created_at']) ?: time()) : (string) time();
+            $ins->execute([$id, $bal, $phone, $status, $reg]);
+            $stats['users']++;
+        }
+    }
+
+    // 2. Services (for mapping Guard/Marzneshin service_ids onto products)
+    if ($tableExists('service')) {
+        $sRows = $pdo->query("SELECT id, panel_id, name, service_config FROM " . $tbl('service'))->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($sRows as $sr) {
+            $cfg = json_decode((string) ($sr['service_config'] ?? ''), true);
+            $ids = [];
+            if (is_array($cfg) && !empty($cfg['service_ids']) && is_array($cfg['service_ids'])) {
+                foreach (array_keys($cfg['service_ids']) as $sid) {
+                    if (is_numeric($sid)) {
+                        $ids[] = (int) $sid;
+                    }
+                }
+            }
+            $serviceIdToConfig[(int) $sr['id']] = [
+                'name' => (string) ($sr['name'] ?? ''),
+                'services' => $ids,
+            ];
+        }
+    }
+
+    // 3. Panels -> marzban_panel
+    if ($tableExists('panel')) {
+        $pRows = $pdo->query("SELECT * FROM " . $tbl('panel'))->fetchAll(PDO::FETCH_ASSOC);
+        $checkPanel = $pdo->prepare("SELECT id FROM marzban_panel WHERE name_panel = ? LIMIT 1");
+        $insPanel = $pdo->prepare("
+            INSERT INTO marzban_panel
+            (code_panel, name_panel, status, url_panel, username_panel, password_panel, agent, sublink, config, MethodUsername, TestAccount, conecton, linksubx, type, display_order)
+            VALUES (?, ?, ?, ?, ?, ?, 'all', 'onsublink', 'offconfig', 'usernameSequential', 'ONTestAccount', ?, ?, ?, ?)
+        ");
+        foreach ($pRows as $pr) {
+            $name = trim((string) ($pr['server_name'] ?? ('panel_' . $pr['id'])));
+            $panelIdToName[(int) $pr['id']] = $name;
+            $checkPanel->execute([$name]);
+            if ($checkPanel->fetchColumn()) {
+                continue;
+            }
+            $code = 'dd_' . bin2hex(random_bytes(4));
+            $status = !empty($pr['panel_enabled']) ? 'active' : 'inactive';
+            $url = rtrim((string) ($pr['server_url'] ?? ''), '/');
+            $uname = (string) ($pr['server_username'] ?? '');
+            $pass = (string) (!empty($pr['server_password']) ? $pr['server_password'] : ($pr['server_token'] ?? ''));
+            $onHold = !empty($pr['create_acc_on_hold']) ? 'onconecton' : 'offconecton';
+            $subOverride = (string) ($pr['subscription_url_override'] ?? '');
+            $mType = backupMapDdPanelType((string) ($pr['type'] ?? 'marzban'));
+            $order = (int) ($pr['sort_order'] ?? 0);
+            $insPanel->execute([$code, $name, $status, $url, $uname, $pass, $onHold, $subOverride, $mType, $order]);
+            $stats['panels']++;
+        }
+    }
+
+    // 4. VPN Products -> product
+    if ($tableExists('product')) {
+        $prRows = $pdo->query("SELECT * FROM " . $tbl('product'))->fetchAll(PDO::FETCH_ASSOC);
+        $checkProd = $pdo->prepare("SELECT id FROM product WHERE name_product = ? AND Location = ? LIMIT 1");
+        $insProd = $pdo->prepare("
+            INSERT INTO product
+            (code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, data_limit_reset, inbounds, status_product, display_order, limit_ip)
+            VALUES (?, ?, ?, ?, ?, ?, 'f', ?, ?, ?, ?, ?)
+        ");
+        foreach ($prRows as $p) {
+            $name = trim((string) ($p['product_name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $loc = $panelIdToName[(int) ($p['server_id'] ?? 0)] ?? '/all';
+            $checkProd->execute([$name, $loc]);
+            if ($checkProd->fetchColumn()) {
+                continue;
+            }
+            $code = 'ddp_' . (int) $p['id'] . '_' . bin2hex(random_bytes(2));
+            $price = max(0, (int) round((float) ($p['product_price'] ?? 0)));
+            $vol = max(0, (float) ($p['product_traffic'] ?? 0));
+            $days = (int) ($p['product_expiry'] ?? 0);
+            if (($p['product_expiry_unit'] ?? 'day') === 'hour' && $days > 0) {
+                $days = max(1, (int) ceil($days / 24));
+            }
+            $reset = (string) ($p['data_limit_reset_strategy'] ?? 'no_reset');
+            $svcCfg = $serviceIdToConfig[(int) ($p['service_id'] ?? 0)] ?? null;
+            $inboundsJson = ($svcCfg && !empty($svcCfg['services']))
+                ? json_encode(['services' => $svcCfg['services']], JSON_UNESCAPED_UNICODE)
+                : null;
+            $status = !empty($p['enabled']) ? 'active' : 'inactive';
+            $order = (int) ($p['sort_order'] ?? 0);
+            $limitIp = (int) ($p['limit_ip'] ?? 0);
+
+            $insProd->execute([$code, $name, $price, $vol, $loc, $days, $reset, $inboundsJson, $status, $order, $limitIp]);
+            $stats['products']++;
+        }
+    }
+
+    // 5. Custom Digital Products & Stock -> shop_categories, shop_products, shop_stock_items
+    if ($tableExists('custom_product')) {
+        $cpRows = $pdo->query("SELECT * FROM " . $tbl('custom_product'))->fetchAll(PDO::FETCH_ASSOC);
+        if (!empty($cpRows)) {
+            $catName = 'محصولات دیجیتال (ایمپورت‌شده)';
+            $catStmt = $pdo->prepare("SELECT id FROM shop_categories WHERE name = ? LIMIT 1");
+            $catStmt->execute([$catName]);
+            $catId = (int) $catStmt->fetchColumn();
+            if ($catId <= 0) {
+                $pdo->prepare("INSERT INTO shop_categories (name, description, is_active) VALUES (?, 'Imported from external backup', 1)")->execute([$catName]);
+                $catId = (int) $pdo->lastInsertId();
+            }
+
+            $cpMap = [];
+            $checkShopProd = $pdo->prepare("SELECT id FROM shop_products WHERE name = ? AND category_id = ? LIMIT 1");
+            $insShopProd = $pdo->prepare("
+                INSERT INTO shop_products (category_id, name, description, product_type, price, is_active)
+                VALUES (?, ?, ?, ?, ?, ?)
+            ");
+            foreach ($cpRows as $cp) {
+                $name = trim((string) ($cp['product_name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $checkShopProd->execute([$name, $catId]);
+                $existingId = (int) $checkShopProd->fetchColumn();
+                if ($existingId > 0) {
+                    $cpMap[(int) $cp['id']] = $existingId;
+                    continue;
+                }
+                $type = (($cp['product_type'] ?? 'stock') === 'manual') ? 'manual' : 'stock';
+                $price = max(0, (int) round((float) ($cp['product_price'] ?? 0)));
+                $desc = trim((string) ($cp['description'] ?? ''));
+                $active = !empty($cp['enabled']) ? 1 : 0;
+                $insShopProd->execute([$catId, $name, $desc, $type, $price, $active]);
+                $cpMap[(int) $cp['id']] = (int) $pdo->lastInsertId();
+                $stats['shop_products']++;
+            }
+
+            if ($tableExists('custom_product_stock') && !empty($cpMap)) {
+                $stRows = $pdo->query("SELECT custom_product_id, serial_code, is_used FROM " . $tbl('custom_product_stock') . " WHERE is_used = 0")->fetchAll(PDO::FETCH_ASSOC);
+                $insStock = $pdo->prepare("INSERT INTO shop_stock_items (product_id, item_data, is_sold) VALUES (?, ?, 0)");
+                foreach ($stRows as $st) {
+                    $targetPid = $cpMap[(int) ($st['custom_product_id'] ?? 0)] ?? 0;
+                    $code = trim((string) ($st['serial_code'] ?? ''));
+                    if ($targetPid > 0 && $code !== '') {
+                        $insStock->execute([$targetPid, $code]);
+                        $stats['shop_stock']++;
+                    }
+                }
+            }
+        }
+    }
+
+    return $stats;
+}
+
+function backupImportDdBotSql(PDO $pdo, string $sql): array
+{
+    $prefix = '_dd_tmp_';
+    $wanted = ['user', 'panel', 'product', 'service', 'custom_product', 'custom_product_stock'];
+    $statements = backupSplitSqlStatements(preg_replace('/^\xEF\xBB\xBF/', '', $sql));
+    $errors = [];
+
+    $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+    $pdo->exec("SET SESSION sql_mode = ''");
+    try {
+        foreach ($wanted as $w) {
+            $pdo->exec("DROP TABLE IF EXISTS `{$prefix}{$w}`");
+        }
+
+        foreach ($statements as $stmt) {
+            // Only execute CREATE TABLE and INSERT INTO for the 6 relevant DD Bot tables, redirected to _dd_tmp_*
+            if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?/i', $stmt, $m)) {
+                $t = strtolower($m[1]);
+                if (!in_array($t, $wanted, true)) {
+                    continue;
+                }
+                $rewritten = preg_replace('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?' . preg_quote($m[1], '/') . '`?/i', "CREATE TABLE `{$prefix}{$t}`", $stmt, 1);
+                // Strip FOREIGN KEY constraints so temp tables load cleanly in any order
+                $rewritten = preg_replace('/,\s*CONSTRAINT\s+`?[^`]+`?\s+FOREIGN\s+KEY\s*\([^)]+\)\s+REFERENCES\s+[^,)]+(?:\s+ON\s+(?:DELETE|UPDATE)\s+[A-Z ]+)*/i', '', $rewritten);
+                try {
+                    $pdo->exec($rewritten);
+                } catch (Throwable $e) {
+                    $errors[] = "CREATE {$t}: " . mb_substr($e->getMessage(), 0, 140);
+                }
+            } elseif (preg_match('/^INSERT\s+(?:IGNORE\s+)?INTO\s+`?([a-zA-Z0-9_]+)`?/i', $stmt, $m)) {
+                $t = strtolower($m[1]);
+                if (!in_array($t, $wanted, true)) {
+                    continue;
+                }
+                $rewritten = preg_replace('/^INSERT\s+(?:IGNORE\s+)?INTO\s+`?' . preg_quote($m[1], '/') . '`?/i', "INSERT IGNORE INTO `{$prefix}{$t}`", $stmt, 1);
+                try {
+                    $pdo->exec($rewritten);
+                } catch (Throwable $e) {
+                    if (count($errors) < 10) {
+                        $errors[] = "INSERT {$t}: " . mb_substr($e->getMessage(), 0, 140);
+                    }
+                }
+            }
+        }
+
+        $stats = backupMigrateFromDdBotTables($pdo, $prefix, null);
+    } finally {
+        foreach ($wanted as $w) {
+            try {
+                $pdo->exec("DROP TABLE IF EXISTS `{$prefix}{$w}`");
+            } catch (Throwable $e) {
+            }
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+    }
+
+    $total = array_sum($stats);
+    return [
+        'executed' => $total,
+        'skipped' => 0,
+        'errors' => $errors,
+        'summary' => sprintf(
+            'DD Bot Auto-Converted: %d users, %d panels, %d VPN products, %d shop products, %d stock items',
+            $stats['users'],
+            $stats['panels'],
+            $stats['products'],
+            $stats['shop_products'],
+            $stats['shop_stock']
+        ),
+    ];
+}
+
 function backupRunSchemaUpgrade(PDO $pdo): void
 {
     try {
@@ -442,7 +742,16 @@ function backupImportFile(PDO $pdo, string $filePath, string $originalName, stri
             return;
         }
 
-        // Default: treat .sql / .txt as SQL dump
+        // Auto-detect DD Bot SQL backup and convert cleanly without breaking MirzaBot schema
+        if (backupIsDdBotSql($content)) {
+            $res = backupImportDdBotSql($pdo, $content);
+            $summary['files'][] = "{$name} ({$res['summary']})";
+            $summary['executed'] += (int) $res['executed'];
+            $summary['errors'] = array_merge($summary['errors'], $res['errors']);
+            return;
+        }
+
+        // Default: treat .sql / .txt as standard MirzaBot SQL dump
         $res = backupExecuteSql($pdo, $content, $mode);
         $summary['files'][] = "{$name} (SQL: {$res['executed']} statements)";
         $summary['executed'] += (int) $res['executed'];
