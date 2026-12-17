@@ -391,7 +391,7 @@ function backupRunSchemaUpgrade(PDO $pdo): void
     }
 }
 
-function backupImportFile(PDO $pdo, string $filePath, string $originalName, string $mode = 'merge', bool $preserveAdmins = true): array
+function backupImportFile(PDO $pdo, string $filePath, string $originalName, string $mode = 'merge', bool $preserveAdmins = true, string $zipPassword = ''): array
 {
     if (!is_file($filePath) || !is_readable($filePath)) {
         return ['ok' => false, 'error' => 'Backup file is not readable'];
@@ -458,6 +458,10 @@ function backupImportFile(PDO $pdo, string $filePath, string $originalName, stri
         if ($zip->open($filePath) !== true) {
             return ['ok' => false, 'error' => 'Unable to open ZIP archive'];
         }
+        if ($zipPassword !== '') {
+            $zip->setPassword($zipPassword);
+        }
+        $encryptedSkipped = false;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entryName = $zip->getNameIndex($i);
             if (!$entryName || str_ends_with($entryName, '/') || str_contains($entryName, '..') || str_contains($entryName, '__MACOSX')) {
@@ -467,8 +471,13 @@ function backupImportFile(PDO $pdo, string $filePath, string $originalName, stri
             if (!in_array($ext, ['sql', 'json', 'csv', 'gz', 'txt'], true)) {
                 continue;
             }
-            $data = $zip->getFromIndex($i);
+            $stat = $zip->statIndex($i);
+            $isEncrypted = is_array($stat) && !empty($stat['encryption_method']);
+            $data = @$zip->getFromIndex($i);
             if ($data === false) {
+                if ($isEncrypted) {
+                    $encryptedSkipped = true;
+                }
                 continue;
             }
             if ($ext === 'gz' && function_exists('gzdecode')) {
@@ -481,6 +490,14 @@ function backupImportFile(PDO $pdo, string $filePath, string $originalName, stri
             $processSinglePayload(basename($entryName), $data);
         }
         $zip->close();
+        if ($encryptedSkipped && empty($summary['files'])) {
+            return [
+                'ok' => false,
+                'error' => $zipPassword === ''
+                    ? 'این فایل ZIP رمزدار است! لطفاً رمز فایل ZIP را وارد کنید (ZIP archive is password-protected).'
+                    : 'رمز فایل ZIP اشتباه است (Invalid ZIP password).',
+            ];
+        }
     } elseif (str_ends_with($lowerName, '.gz')) {
         $raw = @file_get_contents($filePath);
         $decoded = ($raw !== false && function_exists('gzdecode')) ? @gzdecode($raw) : false;

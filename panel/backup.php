@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
     csrf_check_post();
     $mode = ($_POST['mode'] ?? 'merge') === 'replace' ? 'replace' : 'merge';
     $preserveAdmin = !empty($_POST['preserve_admin']);
+    $zipPassword = trim((string) ($_POST['zip_password'] ?? ''));
 
     if (empty($_FILES['backup_file']['tmp_name']) || ($_FILES['backup_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         flash('error', 'فایل بکاپ ارسال نشد یا خطا در آپلود رخ داد.');
@@ -54,7 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
             (string) $_FILES['backup_file']['tmp_name'],
             (string) ($_FILES['backup_file']['name'] ?? 'backup.sql'),
             $mode,
-            $preserveAdmin
+            $preserveAdmin,
+            $zipPassword
         );
         if (!empty($importResult['ok'])) {
             flash('success', 'ایمپورت بکاپ با موفقیت انجام شد (' . (int) $importResult['executed'] . ' عملیات). اسنپ‌شات امنیتی قبل از ایمپورت ذخیره شد.');
@@ -108,6 +110,11 @@ include __DIR__ . '/inc/layout_head.php';
                         <option value="merge"><?= $panelLang === 'fa' ? 'ادغام امن (Safe Merge — بدون حذف داده‌های فعلی)' : 'Safe Merge (Keep existing data, add missing rows)' ?></option>
                         <option value="replace"><?= $panelLang === 'fa' ? 'جایگزینی کامل (Full Restore — بازگردانی کامل جداول)' : 'Full Restore (Replace tables & rows from backup)' ?></option>
                     </select>
+                </div>
+
+                <div class="field">
+                    <label><?= $panelLang === 'fa' ? 'رمز فایل ZIP (اختیاری — فقط برای بکاپ‌های رمزدار)' : 'ZIP Password (optional — for encrypted .zip backups)' ?></label>
+                    <input type="password" name="zip_password" class="input" placeholder="••••••••" autocomplete="off">
                 </div>
 
                 <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2);cursor:pointer">
