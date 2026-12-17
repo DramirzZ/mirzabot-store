@@ -1907,16 +1907,52 @@ function addBackgroundImage($urlimage, $qrCodeResult, $backgroundPath)
 
 }
 
+function isCloudflareIp(string $ip): bool
+{
+    $cfRanges = [
+        ['173.245.48.0', '173.245.63.255'],
+        ['103.21.244.0', '103.21.247.255'],
+        ['103.22.200.0', '103.22.203.255'],
+        ['103.31.4.0', '103.31.7.255'],
+        ['141.101.64.0', '141.101.127.255'],
+        ['108.162.192.0', '108.162.255.255'],
+        ['190.93.240.0', '190.93.255.255'],
+        ['188.114.96.0', '188.114.111.255'],
+        ['197.234.240.0', '197.234.243.255'],
+        ['198.41.128.0', '198.41.255.255'],
+        ['162.158.0.0', '162.159.255.255'],
+        ['104.16.0.0', '104.23.255.255'],
+        ['104.24.0.0', '104.27.255.255'],
+        ['172.64.0.0', '172.71.255.255'],
+        ['131.0.72.0', '131.0.75.255'],
+        ['2400:cb00::', '2400:cb00:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2606:4700::', '2606:4700:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2803:f800::', '2803:f800:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2405:b500::', '2405:b500:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2405:8100::', '2405:8100:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2a06:98c0::', '2a06:98c7:ffff:ffff:ffff:ffff:ffff:ffff'],
+        ['2c0f:f248::', '2c0f:f248:ffff:ffff:ffff:ffff:ffff:ffff'],
+    ];
+    foreach ($cfRanges as $r) {
+        if (isClientIpInRange($ip, $r[0], $r[1])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function checktelegramip()
 {
-    $clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
-    if (!is_string($clientIp) || $clientIp === '') {
+    $remoteIp = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($remoteIp === '' || !filter_var($remoteIp, FILTER_VALIDATE_IP)) {
         return false;
     }
 
-    $clientIp = trim($clientIp);
-    if (!filter_var($clientIp, FILTER_VALIDATE_IP)) {
-        return false;
+    // Trust CF-Connecting-IP only when the direct peer is verified inside Cloudflare's official IP ranges
+    $clientIp = $remoteIp;
+    $cfIp = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+    if ($cfIp !== '' && filter_var($cfIp, FILTER_VALIDATE_IP) && isCloudflareIp($remoteIp)) {
+        $clientIp = $cfIp;
     }
 
     $telegramIpRanges = [
