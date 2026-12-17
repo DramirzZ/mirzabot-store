@@ -1,0 +1,62 @@
+<?php
+
+function menuStylesLoad(): array
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    $raw = function_exists('config_get') ? config_get('setting', 'menu_button_styles') : null;
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+    $cache = is_array($decoded) ? $decoded : [];
+    return $cache;
+}
+
+function menuStylesSave(array $styles): void
+{
+    if (function_exists('config_set')) {
+        config_set('setting', 'menu_button_styles', json_encode($styles, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+}
+
+function menuStyleNormalize(?string $style): string
+{
+    $s = strtolower(trim((string) $style));
+    return in_array($s, ['primary', 'success', 'danger'], true) ? $s : '';
+}
+
+function menuBtnConfig(string $section, string $key, string $defaultLabel, string $defaultStyle = ''): array
+{
+    $all = menuStylesLoad();
+    $item = $all[$section][$key] ?? null;
+    $label = (is_array($item) && isset($item['label']) && trim((string) $item['label']) !== '')
+        ? (string) $item['label']
+        : $defaultLabel;
+    $style = (is_array($item) && array_key_exists('style', $item))
+        ? menuStyleNormalize((string) $item['style'])
+        : menuStyleNormalize($defaultStyle);
+    return ['text' => $label, 'style' => $style];
+}
+
+function menuInlineBtn(string $section, string $key, string $defaultLabel, string $callbackData, string $defaultStyle = ''): array
+{
+    $cfg = menuBtnConfig($section, $key, $defaultLabel, $defaultStyle);
+    $btn = ['text' => $cfg['text'], 'callback_data' => $callbackData];
+    if ($cfg['style'] !== '') {
+        $btn['style'] = $cfg['style'];
+    }
+    return $btn;
+}
+
+function menuDefaultMainKeyboard(): array
+{
+    return [
+        [['text' => 'text_shop', 'style' => 'primary'], ['text' => 'text_shop_orders']],
+        [['text' => 'text_sell', 'style' => 'success'], ['text' => 'text_extend']],
+        [['text' => 'text_usertest'], ['text' => 'text_wheel_luck']],
+        [['text' => 'text_Purchased_services'], ['text' => 'accountwallet']],
+        [['text' => 'text_affiliates'], ['text' => 'text_Tariff_list']],
+        [['text' => 'text_support'], ['text' => 'text_help']],
+        [['text' => 'text_agentpanel'], ['text' => 'text_requestagent']],
+    ];
+}

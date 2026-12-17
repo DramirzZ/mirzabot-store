@@ -4,18 +4,19 @@ require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/service.php';
 require_once __DIR__ . '/backup_importer.php';
+require_once __DIR__ . '/menu_styles.php';
 
 function shopBuildMainInlineMenu(PDO $pdo, array $user): string
 {
     return json_encode([
         'inline_keyboard' => [
             [
-                ['text' => shopT('btn_shop', $user), 'callback_data' => 'shop_cats'],
-                ['text' => shopT('btn_orders', $user), 'callback_data' => 'shop_orders'],
+                menuInlineBtn('shop', 'btn_shop', shopT('btn_shop', $user), 'shop_cats', 'primary'),
+                menuInlineBtn('shop', 'btn_orders', shopT('btn_orders', $user), 'shop_orders'),
             ],
             [
-                ['text' => shopT('btn_recover', $user), 'callback_data' => 'shop_recover'],
-                ['text' => shopT('btn_apikey', $user), 'callback_data' => 'shop_apikey'],
+                menuInlineBtn('shop', 'btn_recover', shopT('btn_recover', $user), 'shop_recover'),
+                menuInlineBtn('shop', 'btn_apikey', shopT('btn_apikey', $user), 'shop_apikey'),
             ],
         ],
     ]);
@@ -52,13 +53,19 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
 
     $step = (string) ($user['step'] ?? 'home');
 
-    // Trigger from reply keyboard button (in any of the 5 languages)
-    $shopBtnLabels = ['🛒 فروشگاه محصولات', '🛒 Shop', '🛒 المتجر', '🛒 Магазин', '🛒 商城'];
+    // Trigger from reply keyboard button (in any of the 5 languages or custom edited label)
+    $customShopLabel = menuBtnConfig('main', 'text_shop', shopT('btn_shop', $user))['text'];
+    $customOrdersLabel = menuBtnConfig('main', 'text_shop_orders', shopT('btn_orders', $user))['text'];
+    $shopBtnLabels = ['🛒 فروشگاه محصولات', '🛒 Shop', '🛒 المتجر', '🛒 Магазин', '🛒 商城', $customShopLabel];
     if (in_array($text, $shopBtnLabels, true)) {
         step('home', $from_id);
         $bal = number_format((int) ($user['Balance'] ?? 0));
         sendmessage($from_id, shopT('shop_home', $user, ['balance' => $bal]), shopBuildMainInlineMenu($pdo, $user), 'HTML');
         return true;
+    }
+    $orderBtnLabels = ['🧾 تاریخچه سفارش‌ها', '🧾 Order History', '🧾 سجل الطلبات', '🧾 История заказов', '🧾 订单记录', $customOrdersLabel];
+    if (in_array($text, $orderBtnLabels, true)) {
+        $datain = 'shop_orders';
     }
 
     // Inline callbacks: shop_*
@@ -130,8 +137,8 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
             ]);
             $kb = json_encode([
                 'inline_keyboard' => [
-                    [['text' => shopT('btn_buy', $user), 'callback_data' => 'shop_buy_' . $p['id']]],
-                    [['text' => shopT('btn_back', $user), 'callback_data' => 'shop_cat_' . $p['category_id']]],
+                    [menuInlineBtn('shop', 'btn_buy', shopT('btn_buy', $user), 'shop_buy_' . $p['id'], 'success')],
+                    [menuInlineBtn('shop', 'btn_back', shopT('btn_back', $user), 'shop_cat_' . $p['category_id'])],
                 ],
             ]);
             sendmessage($from_id, $card, $kb, 'HTML');
@@ -215,8 +222,8 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
             }
             $kb = json_encode([
                 'inline_keyboard' => [
-                    [['text' => shopT('btn_revoke_key', $user), 'callback_data' => 'shop_apikey_revoke']],
-                    [['text' => shopT('btn_back', $user), 'callback_data' => 'shop_home']],
+                    [menuInlineBtn('shop', 'btn_revoke_key', shopT('btn_revoke_key', $user), 'shop_apikey_revoke', 'danger')],
+                    [menuInlineBtn('shop', 'btn_back', shopT('btn_back', $user), 'shop_home')],
                 ],
             ]);
             sendmessage($from_id, shopT('api_key_card', $user, ['key' => $key, 'base' => $base]), $kb, 'HTML');

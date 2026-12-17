@@ -1,6 +1,7 @@
 <?php
 require_once 'config.php';
 require_once __DIR__ . '/shop/i18n.php';
+require_once __DIR__ . '/shop/menu_styles.php';
 $setting = config_all('setting');
 $textbotlang = languagechange();
 //-----------------------------[  text panel  ]-------------------------------
@@ -24,18 +25,20 @@ if ($users == false) {
     );
 }
 $replacements = [
-    'text_usertest' => $textbotlang['textbot']['userTest'],
-    'text_Purchased_services' => $textbotlang['textbot']['purchasedServices'],
-    'text_support' => $textbotlang['textbot']['support'],
-    'text_help' => $textbotlang['textbot']['help'],
-    'accountwallet' => $textbotlang['textbot']['accountWallet'],
-    'text_sell' => $textbotlang['textbot']['sell'],
-    'text_Tariff_list' => $textbotlang['textbot']['tariffList'],
-    'text_affiliates' => $textbotlang['textbot']['affiliates'],
-    'text_wheel_luck' => $textbotlang['textbot']['wheelLuck'],
-    'text_extend' => $textbotlang['textbot']['extend'],
-    'text_agentpanel' => $textbotlang['textbot']['agentPanel'],
-    'text_requestagent' => $textbotlang['textbot']['requestAgent']
+    'text_shop' => menuBtnConfig('main', 'text_shop', shopT('btn_shop', $users))['text'],
+    'text_shop_orders' => menuBtnConfig('main', 'text_shop_orders', shopT('btn_orders', $users))['text'],
+    'text_usertest' => menuBtnConfig('main', 'text_usertest', $textbotlang['textbot']['userTest'])['text'],
+    'text_Purchased_services' => menuBtnConfig('main', 'text_Purchased_services', $textbotlang['textbot']['purchasedServices'])['text'],
+    'text_support' => menuBtnConfig('main', 'text_support', $textbotlang['textbot']['support'])['text'],
+    'text_help' => menuBtnConfig('main', 'text_help', $textbotlang['textbot']['help'])['text'],
+    'accountwallet' => menuBtnConfig('main', 'accountwallet', $textbotlang['textbot']['accountWallet'])['text'],
+    'text_sell' => menuBtnConfig('main', 'text_sell', $textbotlang['textbot']['sell'])['text'],
+    'text_Tariff_list' => menuBtnConfig('main', 'text_Tariff_list', $textbotlang['textbot']['tariffList'])['text'],
+    'text_affiliates' => menuBtnConfig('main', 'text_affiliates', $textbotlang['textbot']['affiliates'])['text'],
+    'text_wheel_luck' => menuBtnConfig('main', 'text_wheel_luck', $textbotlang['textbot']['wheelLuck'])['text'],
+    'text_extend' => menuBtnConfig('main', 'text_extend', $textbotlang['textbot']['extend'])['text'],
+    'text_agentpanel' => menuBtnConfig('main', 'text_agentpanel', $textbotlang['textbot']['agentPanel'])['text'],
+    'text_requestagent' => menuBtnConfig('main', 'text_requestagent', $textbotlang['textbot']['requestAgent'])['text'],
 ];
 $temp_addtional_key = [];
 $keyboardLayout = json_decode($setting['keyboardmain'], true);
@@ -76,6 +79,12 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $trace_keyboard = $keyboardRows;
     foreach ($trace_keyboard as $key => $callback_set) {
         foreach ($callback_set as $keyboard_key => $keyboard) {
+            if ($keyboard['text'] == "text_shop") {
+                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "shop_home";
+            }
+            if ($keyboard['text'] == "text_shop_orders") {
+                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "shop_orders";
+            }
             if ($keyboard['text'] == "text_sell") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "buy";
             }
@@ -120,22 +129,18 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    array_unshift($keyboardcustom, [
-        ['text' => shopT('btn_shop', $users), 'callback_data' => 'shop_home', 'style' => 'primary'],
-        ['text' => shopT('btn_orders', $users), 'callback_data' => 'shop_orders'],
-    ]);
-    $keyboardcustom[] = $temp_addtional_key;
+    if (!empty($temp_addtional_key)) {
+        $keyboardcustom[] = $temp_addtional_key;
+    }
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 } else {
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    $topRow = [['text' => shopT('btn_shop', $users)]];
     if ($admin_idss != 0) {
-        $topRow[] = ['text' => $textbotlang['Admin']['panelAdmin']];
+        array_unshift($keyboardcustom, [['text' => $textbotlang['Admin']['panelAdmin']]]);
     }
-    array_unshift($keyboardcustom, $topRow);
     $keyboard['keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 }
@@ -143,13 +148,13 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
 $keyboardPanel = json_encode([
     'inline_keyboard' => [
         [
-            ['text' => $textbotlang['textbot']['discount'], 'callback_data' => "Discount"],
-            ['text' => $textbotlang['textbot']['addBalance'], 'callback_data' => "Add_Balance"]
+            menuInlineBtn('wallet', 'discount', $textbotlang['textbot']['discount'], 'Discount'),
+            menuInlineBtn('wallet', 'addBalance', $textbotlang['textbot']['addBalance'], 'Add_Balance', 'success')
         ],
         [
-            ['text' => $textbotlang['language']['changeButton'], 'callback_data' => "ّchange_language"],
+            menuInlineBtn('wallet', 'changeButton', $textbotlang['language']['changeButton'], 'ّchange_language', 'primary'),
         ],
-        [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]],
+        [menuInlineBtn('wallet', 'backbtn', $textbotlang['users']['backbtn'], 'backuser')],
     ],
     'resize_keyboard' => true
 ]);
@@ -364,7 +369,7 @@ if (
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== "0"
 ) {
     $step_payment['inline_keyboard'][] = [
-        ['text' => $textbotlang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'callback_data' => "tetrapay"]
+        menuInlineBtn('payment', 'tetrapay', $textbotlang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'tetrapay', 'primary')
     ];
 }
 if ($paymentstatussnotverify == "onverifypay") {
