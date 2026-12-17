@@ -69,6 +69,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'bulk_products') {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+        $op = (string) ($_POST['op'] ?? '');
+        $val = trim((string) ($_POST['value'] ?? ''));
+        if (empty($ids)) {
+            flash('error', 'هیچ محصولی انتخاب نشده است.');
+            header('Location: shop.php?tab=products');
+            exit;
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        try {
+            if ($op === 'category') {
+                $catId = (int) $val;
+                if ($catId <= 0) {
+                    flash('error', 'دسته‌بندی مقصد معتبر نیست.');
+                    header('Location: shop.php?tab=products');
+                    exit;
+                }
+                $pdo->prepare("UPDATE shop_products SET category_id = ? WHERE id IN ($in)")->execute(array_merge([$catId], $ids));
+                flash('success', count($ids) . ' محصول به دسته‌بندی جدید منتقل شد.');
+            } elseif ($op === 'status') {
+                $active = $val === 'disable' ? 0 : 1;
+                $pdo->prepare("UPDATE shop_products SET is_active = ? WHERE id IN ($in)")->execute(array_merge([$active], $ids));
+                flash('success', 'وضعیت ' . count($ids) . ' محصول به‌روزرسانی شد.');
+            } elseif ($op === 'price_percent') {
+                if (!preg_match('/^-?\d{1,3}(\.\d+)?$/', $val) || (float) $val <= -100) {
+                    flash('error', 'درصد تغییر قیمت نامعتبر است (مثلاً 10 یا -15).');
+                    header('Location: shop.php?tab=products');
+                    exit;
+                }
+                $factor = 1.0 + ((float) $val / 100.0);
+                $sel = $pdo->prepare("SELECT id, price FROM shop_products WHERE id IN ($in)");
+                $sel->execute($ids);
+                $upd = $pdo->prepare("UPDATE shop_products SET price = ? WHERE id = ?");
+                $pdo->beginTransaction();
+                foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $newPrice = max(0, (int) round(((float) $row['price']) * $factor));
+                    $upd->execute([$newPrice, (int) $row['id']]);
+                }
+                $pdo->commit();
+                flash('success', 'قیمت ' . count($ids) . ' محصول به‌روزرسانی شد.');
+            } elseif ($op === 'delete') {
+                $pdo->prepare("DELETE FROM shop_stock_items WHERE product_id IN ($in) AND is_sold = 0")->execute($ids);
+                $pdo->prepare("DELETE FROM shop_products WHERE id IN ($in)")->execute($ids);
+                flash('success', count($ids) . ' محصول حذف شد.');
+            } else {
+                flash('error', 'عملیات گروهی نامعتبر است.');
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            flash('error', 'خطا در ویرایش گروهی: ' . $e->getMessage());
+        }
+        header('Location: shop.php?tab=products');
+        exit;
+    }
+
     if ($action === 'add_supplier') {
         $name = trim((string) ($_POST['name'] ?? ''));
         $baseUrl = rtrim(trim((string) ($_POST['base_url'] ?? '')), '/');
@@ -293,21 +351,72 @@ include __DIR__ . '/inc/layout_head.php';
     </div>
 </div>
 
+<form method="POST" id="shopBulkForm" class="card fade-up" style="margin-bottom:14px;display:none;border-color:var(--accent)">
+    <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
+    <input type="hidden" name="action" value="bulk_products">
+    <div id="shopBulkIds"></div>
+    <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <b style="align-self:center"><span id="shopSelCount">0</span> محصول انتخاب شده</b>
+        <div class="field" style="margin:0">
+            <label>عملیات گروهی</label>
+            <select name="op" id="shopBulkOp" class="select" style="min-width:210px">
+                <option value="category">📁 تغییر دسته‌بندی</option>
+                <option value="status">⚡ تغییر وضعیت (فعال/غیرفعال)</option>
+                <option value="price_percent">💰 تغییر درصدی قیمت (+/- %)</option>
+                <option value="delete">🗑 حذف گروهی</option>
+            </select>
+        </div>
+        <div class="field shop-bulk-val" data-op="category" style="margin:0">
+            <label>دسته‌بندی مقصد</label>
+            <select name="value" class="select">
+                <?php foreach ($categories as $c): ?>
+                    <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="field shop-bulk-val" data-op="status" style="margin:0;display:none">
+            <label>وضعیت جدید</label>
+            <select name="value" class="select" disabled>
+                <option value="active">فعال</option>
+                <option value="disable">غیرفعال</option>
+            </select>
+        </div>
+        <div class="field shop-bulk-val" data-op="price_percent" style="margin:0;display:none">
+            <label>درصد تغییر (مثلاً 10 یا -15)</label>
+            <input type="number" step="any" name="value" class="input" style="max-width:170px" placeholder="+10 یا -15" disabled>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">✅ اعمال روی انتخاب‌شده‌ها</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="shopBulkClear">لغو انتخاب</button>
+    </div>
+</form>
+
 <div class="card fade-up">
-    <div class="card-head"><div class="card-title">لیست محصولات فروشگاه</div></div>
+    <div class="card-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="card-title">لیست محصولات فروشگاه</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="shopCatFilter" class="select" style="padding:6px 10px;min-width:150px">
+                <option value="">همه دسته‌بندی‌ها</option>
+                <?php foreach ($categories as $c): ?>
+                    <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <input type="text" id="shopSearchInput" class="input" style="padding:6px 10px;width:190px" placeholder="جستجو در نام محصول...">
+        </div>
+    </div>
     <div class="tbl-wrap">
-        <table class="tbl-md">
-            <thead><tr><th>#</th><th>نام محصول</th><th>دسته</th><th>نوع</th><th>قیمت (تومان)</th><th>موجودی</th><th>وضعیت</th></tr></thead>
+        <table class="tbl-md" id="shopProdTbl">
+            <thead><tr><th style="width:36px"><input type="checkbox" id="shopSelAll" title="انتخاب همه موارد نمایش‌داده‌شده"></th><th>#</th><th>نام محصول</th><th>دسته</th><th>نوع</th><th>قیمت (تومان)</th><th>موجودی</th><th>وضعیت</th></tr></thead>
             <tbody>
                 <?php if (empty($products)): ?>
-                    <tr><td colspan="7" class="empty"><p>هنوز محصولی ثبت نشده است.</p></td></tr>
+                    <tr><td colspan="8" class="empty"><p>هنوز محصولی ثبت نشده است.</p></td></tr>
                 <?php else: foreach ($products as $p):
                     $stk = $p['product_type'] === 'manual' ? '∞' : ($p['product_type'] === 'supplier_api' ? (int) $p['supplier_stock'] : (int) $p['local_stock']);
                 ?>
-                    <tr>
+                    <tr data-cat="<?= (int) $p['category_id'] ?>" data-name="<?= htmlspecialchars(mb_strtolower((string) $p['name'], 'UTF-8')) ?>">
+                        <td><input type="checkbox" class="shopSelRow" value="<?= (int) $p['id'] ?>"></td>
                         <td class="cm"><?= (int) $p['id'] ?></td>
                         <td class="cs"><?= htmlspecialchars($p['name']) ?></td>
-                        <td><?= htmlspecialchars((string) ($p['cat_name'] ?? '—')) ?></td>
+                        <td><span class="tag tag-plain"><?= htmlspecialchars((string) ($p['cat_name'] ?? '—')) ?></span></td>
                         <td><span class="tag tag-info"><?= htmlspecialchars($p['product_type']) ?></span></td>
                         <td class="cn"><?= number_format((int) $p['price']) ?></td>
                         <td class="cn"><?= $stk ?></td>
@@ -327,6 +436,80 @@ include __DIR__ . '/inc/layout_head.php';
         </table>
     </div>
 </div>
+
+<script>
+(function(){
+    var form = document.getElementById('shopBulkForm');
+    var opSel = document.getElementById('shopBulkOp');
+    var idsBox = document.getElementById('shopBulkIds');
+    var cntEl = document.getElementById('shopSelCount');
+    var selAll = document.getElementById('shopSelAll');
+    var clearBtn = document.getElementById('shopBulkClear');
+    var catFilter = document.getElementById('shopCatFilter');
+    var searchInp = document.getElementById('shopSearchInput');
+    if (!form || !opSel) return;
+
+    function rows(){ return Array.from(document.querySelectorAll('#shopProdTbl tbody tr[data-cat]')); }
+    function visibleChecks(){
+        return rows().filter(function(r){ return r.style.display !== 'none'; })
+            .map(function(r){ return r.querySelector('.shopSelRow'); }).filter(Boolean);
+    }
+    function checkedIds(){
+        return Array.from(document.querySelectorAll('.shopSelRow:checked')).map(function(c){ return c.value; });
+    }
+    function syncBar(){
+        var ids = checkedIds();
+        cntEl.textContent = ids.length;
+        form.style.display = ids.length ? '' : 'none';
+        idsBox.innerHTML = ids.map(function(id){ return '<input type="hidden" name="ids[]" value="' + id + '">'; }).join('');
+        var vis = visibleChecks();
+        if (selAll) selAll.checked = vis.length > 0 && vis.every(function(c){ return c.checked; });
+    }
+    function syncOp(){
+        var op = opSel.value;
+        document.querySelectorAll('.shop-bulk-val').forEach(function(box){
+            var show = box.getAttribute('data-op') === op;
+            box.style.display = show ? '' : 'none';
+            box.querySelectorAll('input,select').forEach(function(el){ el.disabled = !show; });
+        });
+    }
+    function applyFilter(){
+        var cat = catFilter ? catFilter.value : '';
+        var q = searchInp ? searchInp.value.trim().toLowerCase() : '';
+        rows().forEach(function(r){
+            var okCat = !cat || r.getAttribute('data-cat') === cat;
+            var okQ = !q || (r.getAttribute('data-name') || '').indexOf(q) !== -1;
+            r.style.display = (okCat && okQ) ? '' : 'none';
+        });
+        syncBar();
+    }
+
+    document.addEventListener('change', function(e){
+        if (e.target.classList && e.target.classList.contains('shopSelRow')) syncBar();
+    });
+    if (selAll) selAll.addEventListener('change', function(){
+        visibleChecks().forEach(function(c){ c.checked = selAll.checked; });
+        syncBar();
+    });
+    if (clearBtn) clearBtn.addEventListener('click', function(){
+        document.querySelectorAll('.shopSelRow').forEach(function(c){ c.checked = false; });
+        if (selAll) selAll.checked = false;
+        syncBar();
+    });
+    opSel.addEventListener('change', syncOp);
+    if (catFilter) catFilter.addEventListener('change', applyFilter);
+    if (searchInp) searchInp.addEventListener('input', applyFilter);
+    form.addEventListener('submit', function(e){
+        var ids = checkedIds();
+        if (!ids.length) { e.preventDefault(); return; }
+        var msg = opSel.value === 'delete'
+            ? ('حذف دائمی ' + ids.length + ' محصول انتخاب‌شده؟')
+            : ('اعمال تغییر روی ' + ids.length + ' محصول انتخاب‌شده؟');
+        if (!confirm(msg)) e.preventDefault();
+    });
+    syncOp();
+})();
+</script>
 
 <?php elseif ($tab === 'suppliers'):
     $liveUsdt = supplierFetchLiveUsdtToman();
