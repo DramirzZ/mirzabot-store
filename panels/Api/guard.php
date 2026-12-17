@@ -8,14 +8,33 @@ function token_guard(array $panel, bool $forceRefresh = false)
         return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
     }
 
+    $username = trim((string) ($panel['username_panel'] ?? ''));
+    $password = trim((string) ($panel['password_panel'] ?? ''));
+
+    if (str_starts_with($password, 'enc:')) {
+        return [
+            'status' => 400,
+            'error' => 'رمز این پنل از بکاپ قبلی به صورت رمزنگاری‌شده (enc:) منتقل شده است. روی ✏️ کلیک کرده و نام کاربری و رمز واقعی پنل گارد را وارد کنید.',
+        ];
+    }
+
+    // Support direct Bearer token mode when username is empty/null
+    if ($username === '' || strtolower($username) === 'null') {
+        if ($password === '') {
+            return ['status' => 400, 'error' => 'Guard username/password or Bearer token is not configured'];
+        }
+        $tokenCache[$cacheKey] = $password;
+        return ['status' => 200, 'token' => $password];
+    }
+
     $req = new CurlRequest(rtrim($panel['url_panel'], '/') . '/api/admins/token');
     $req->setHeaders([
         'Accept: application/json',
         'Content-Type: application/json',
     ]);
     $response = $req->post(json_encode([
-        'username' => (string) ($panel['username_panel'] ?? ''),
-        'password' => (string) ($panel['password_panel'] ?? ''),
+        'username' => $username,
+        'password' => $password,
     ]));
 
     if (!empty($response['error'])) {
