@@ -129,15 +129,15 @@ if ($datain == "paygwback") {
 } elseif (in_array($text, $textadmin) || $datain == "admin") {
     if ($datain == "admin")
         deletemessage($from_id, $message_id);
-    if ($buyreport == "0" || $otherservice == "0" || $otherreport == "0" || $paymentreports == "0" || $reporttest == "0" || $errorreport == "0") {
-        sendmessage($from_id, $textbotlang['Admin']['activeBotText'], $active_panell, 'HTML');
-        return;
-    }
     $version_mini_app = file_get_contents('app/version');
     activecron();
     $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
     sendmessage($from_id, $textbotlang['Admin']['report']['adminMenuHint'], $keyboardadmin, 'HTML');
-    sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
+    if ($buyreport == "0" || $otherservice == "0" || $otherreport == "0" || $paymentreports == "0" || $reporttest == "0" || $errorreport == "0") {
+        sendmessage($from_id, $textbotlang['Admin']['activeBotText'], $active_panell, 'HTML');
+    } else {
+        sendmessage($from_id, $text_admin, $aboutBotKeyboard, 'HTML');
+    }
     $miniAppInstructionHidden = isset($user['hide_mini_app_instruction']) ? (string) $user['hide_mini_app_instruction'] : '0';
     if ($miniAppInstructionHidden !== '1') {
         $miniAppInstructionKeyboard = json_encode([

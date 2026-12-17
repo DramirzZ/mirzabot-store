@@ -128,14 +128,14 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 } else {
-    if ($admin_idss != 0) {
-        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin']];
-    }
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    array_unshift($keyboardcustom, [['text' => shopT('btn_shop', $users)]]);
-    $keyboardcustom[] = $temp_addtional_key;
+    $topRow = [['text' => shopT('btn_shop', $users)]];
+    if ($admin_idss != 0) {
+        $topRow[] = ['text' => $textbotlang['Admin']['panelAdmin']];
+    }
+    array_unshift($keyboardcustom, $topRow);
     $keyboard['keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 }
