@@ -21,9 +21,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'add_category') {
         $name = trim((string) ($_POST['name'] ?? ''));
         $desc = trim((string) ($_POST['description'] ?? ''));
+        $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
         if ($name !== '') {
-            $pdo->prepare("INSERT INTO shop_categories (name, description, is_active) VALUES (?, ?, 1)")->execute([$name, $desc]);
-            flash('success', 'دسته‌بندی جدید اضافه شد.');
+            $pdo->prepare("INSERT INTO shop_categories (name, parent_id, description, is_active) VALUES (?, ?, ?, 1)")->execute([$name, $parentId, $desc]);
+            flash('success', $parentId > 0 ? 'زیردسته جدید اضافه شد.' : 'دسته‌بندی جدید اضافه شد.');
         }
         header('Location: shop.php?tab=products');
         exit;
@@ -251,6 +252,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $categories = $pdo->query("SELECT * FROM shop_categories ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+$shopCatById = [];
+foreach ($categories as $sc) {
+    $shopCatById[(int) $sc['id']] = $sc;
+}
+$shopCatLabels = [];
+foreach ($categories as $sc) {
+    $cid = (int) $sc['id'];
+    $pid = (int) ($sc['parent_id'] ?? 0);
+    $shopCatLabels[$cid] = ($pid > 0 && isset($shopCatById[$pid]))
+        ? ($shopCatById[$pid]['name'] . ' ↳ ' . $sc['name'])
+        : $sc['name'];
+}
 $products = $pdo->query("
     SELECT p.*, c.name AS cat_name,
       (SELECT COUNT(*) FROM shop_stock_items s WHERE s.product_id = p.id AND s.is_sold = 0) AS local_stock
@@ -286,7 +299,13 @@ include __DIR__ . '/inc/layout_head.php';
             <form method="POST" style="display:flex;gap:8px;flex-wrap:wrap">
                 <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
                 <input type="hidden" name="action" value="add_category">
-                <input type="text" name="name" class="input" style="flex:1" placeholder="نام دسته‌بندی جدید (مثلاً اکانت هوش مصنوعی)" required>
+                <input type="text" name="name" class="input" style="flex:1;min-width:160px" placeholder="نام دسته‌بندی یا زیردسته جدید" required>
+                <select name="parent_id" class="select" style="max-width:190px">
+                    <option value="0">— دسته اصلی —</option>
+                    <?php foreach ($categories as $c): if ((int) ($c['parent_id'] ?? 0) !== 0) continue; ?>
+                        <option value="<?= (int) $c['id'] ?>">زیرمجموعه: <?= htmlspecialchars($c['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
                 <button type="submit" class="btn btn-ghost">➕ ساخت دسته</button>
             </form>
 
@@ -296,8 +315,8 @@ include __DIR__ . '/inc/layout_head.php';
                 <div class="field">
                     <label>دسته‌بندی</label>
                     <select name="category_id" class="select" required>
-                        <?php foreach ($categories as $c): ?>
-                            <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                        <?php foreach ($categories as $c): $cid = (int) $c['id']; ?>
+                            <option value="<?= $cid ?>"><?= htmlspecialchars($shopCatLabels[$cid] ?? $c['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -369,8 +388,8 @@ include __DIR__ . '/inc/layout_head.php';
         <div class="field shop-bulk-val" data-op="category" style="margin:0">
             <label>دسته‌بندی مقصد</label>
             <select name="value" class="select">
-                <?php foreach ($categories as $c): ?>
-                    <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                <?php foreach ($categories as $c): $cid = (int) $c['id']; ?>
+                    <option value="<?= $cid ?>"><?= htmlspecialchars($shopCatLabels[$cid] ?? $c['name']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -396,8 +415,8 @@ include __DIR__ . '/inc/layout_head.php';
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="shopCatFilter" class="select" style="padding:6px 10px;min-width:150px">
                 <option value="">همه دسته‌بندی‌ها</option>
-                <?php foreach ($categories as $c): ?>
-                    <option value="<?= (int) $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                <?php foreach ($categories as $c): $cid = (int) $c['id']; ?>
+                    <option value="<?= $cid ?>"><?= htmlspecialchars($shopCatLabels[$cid] ?? $c['name']) ?></option>
                 <?php endforeach; ?>
             </select>
             <input type="text" id="shopSearchInput" class="input" style="padding:6px 10px;width:190px" placeholder="جستجو در نام محصول...">
@@ -416,7 +435,7 @@ include __DIR__ . '/inc/layout_head.php';
                         <td><input type="checkbox" class="shopSelRow" value="<?= (int) $p['id'] ?>"></td>
                         <td class="cm"><?= (int) $p['id'] ?></td>
                         <td class="cs"><?= htmlspecialchars($p['name']) ?></td>
-                        <td><span class="tag tag-plain"><?= htmlspecialchars((string) ($p['cat_name'] ?? '—')) ?></span></td>
+                        <td><span class="tag tag-plain"><?= htmlspecialchars((string) ($shopCatLabels[(int) $p['category_id']] ?? $p['cat_name'] ?? '—')) ?></span></td>
                         <td><span class="tag tag-info"><?= htmlspecialchars($p['product_type']) ?></span></td>
                         <td class="cn"><?= number_format((int) $p['price']) ?></td>
                         <td class="cn"><?= $stk ?></td>

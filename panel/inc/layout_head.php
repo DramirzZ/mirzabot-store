@@ -163,6 +163,10 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
               <?= icon('settings') ?>
             </span><span class="nav-label"><?= $textbotlang['panel']['layoutThemeToggleLabel'] ?></span>
           </a>
+          <a href="flow.php" class="nav-item <?= $activeNav === 'flow' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه و منوها' : 'Visual Store Flow' ?>">
+            <span class="nav-icon"><?= icon('layers') ?></span><span class="nav-label"><?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه' : 'Store Flow Tree' ?></span>
+          </a>
           <a href="bottext.php" class="nav-item <?= $activeNav === 'bottext' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['bottextPageTitle'] ?>">
             <span class="nav-icon"><?= icon('edit') ?></span><span

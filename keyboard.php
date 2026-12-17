@@ -1410,7 +1410,7 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
     ];
     return json_encode($product);
 }
-function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPrefix = "categorynames_")
+function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPrefix = "categorynames_", $parentId = 0)
 {
     global $pdo, $textbotlang;
     $stmts = $pdo->prepare("SELECT category, COUNT(*) AS c FROM product WHERE (Location = :location OR Location = '/all') AND agent = :agent GROUP BY category");
@@ -1424,11 +1424,40 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
     }
     $stmt = $pdo->prepare("SELECT * FROM category ORDER BY display_order, id");
     $stmt->execute();
-    $list_category = ['inline_keyboard' => [],];
-    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        if (empty($categoryCounts[mb_strtolower(trim((string) $row['remark']), 'UTF-8')]))
+    $allCats = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $childrenMap = [];
+    foreach ($allCats as $row) {
+        $pid = (int) ($row['parent_id'] ?? 0);
+        $childrenMap[$pid][] = $row;
+    }
+
+    $hasProductsTree = null;
+    $hasProductsTree = function (array $catRow, array $visited = []) use (&$hasProductsTree, &$childrenMap, &$categoryCounts): bool {
+        $cid = (int) $catRow['id'];
+        if (isset($visited[$cid])) {
+            return false;
+        }
+        $visited[$cid] = true;
+        $key = mb_strtolower(trim((string) $catRow['remark']), 'UTF-8');
+        if (!empty($categoryCounts[$key])) {
+            return true;
+        }
+        foreach ($childrenMap[$cid] ?? [] as $child) {
+            if ($hasProductsTree($child, $visited)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    $list_category = ['inline_keyboard' => []];
+    foreach ($childrenMap[$parentId] ?? [] as $row) {
+        if (!$hasProductsTree($row)) {
             continue;
-        $list_category['inline_keyboard'][] = [['text' => $row['remark'], 'callback_data' => $callbackPrefix . $row['id']]];
+        }
+        $hasChildren = !empty($childrenMap[(int) $row['id']]);
+        $label = $hasChildren ? ('📂 ' . $row['remark']) : $row['remark'];
+        $list_category['inline_keyboard'][] = [['text' => $label, 'callback_data' => $callbackPrefix . $row['id']]];
     }
     $list_category['inline_keyboard'][] = [
         ['text' => $textbotlang['keyboard']['backToPreviousMenu'], "callback_data" => $backuser],

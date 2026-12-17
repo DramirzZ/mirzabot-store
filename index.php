@@ -3786,9 +3786,24 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     Editmessagetext($from_id, $message_id, $textbotlang['users']['extend']['selectservice'], extend_product_keyboard($nameloc, $user, $catname, $userdate['extmonth'] ?? null, "extendcatback"));
 } elseif (preg_match('/^categorynames_(.*)/', $datain, $dataget)) {
-    $categorynames = $dataget[1];
-    $categorynames = select("category", "remark", "id", $categorynames, "select")['remark'];
+    $catId = (int) $dataget[1];
+    $catRow = select("category", "*", "id", $catId, "select");
+    $categorynames = $catRow['remark'] ?? '';
+    $parentCatId = (int) ($catRow['parent_id'] ?? 0);
     $userdate = json_decode($user['Processing_value'], true);
+    $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+    $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
+    $datakeyboard = in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)
+        ? "prodcutservices_"
+        : "prodcutservice_";
+    $statuscustom = ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale");
+    $rootBack = isset($userdate['monthproduct']) ? "productmonth_" . $userdate['monthproduct'] : "backproduct";
+    $backcat = $parentCatId > 0 ? ("categorynames_" . $parentCatId) : $rootBack;
+
+    // Check for child subcategories that contain products for this location & agent
+    $subKb = json_decode(KeyboardCategory($marzban_list_get['name_panel'], $user['agent'], $backcat, "categorynames_", $catId), true);
+    $subButtons = array_slice($subKb['inline_keyboard'] ?? [], 0, -1);
+
     if (isset($userdate['monthproduct'])) {
         $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND category = :category AND Service_time = :stime ORDER BY display_order, id";
         $queryParams = [':loc' => $userdate['name_panel'], ':agent' => $user['agent'], ':category' => $categorynames, ':stime' => $userdate['monthproduct']];
@@ -3796,20 +3811,21 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND category = :category ORDER BY display_order, id";
         $queryParams = [':loc' => $userdate['name_panel'], ':agent' => $user['agent'], ':category' => $categorynames];
     }
-    $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
-    $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
-    if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
-        $datakeyboard = "prodcutservices_";
+
+    if (!empty($subButtons)) {
+        $prodKb = json_decode(KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $backcat, null, "customsellvolume", $queryParams), true);
+        $prodButtons = array_slice($prodKb['inline_keyboard'] ?? [], 0, -1);
+        $mergedKb = [
+            'inline_keyboard' => array_merge(
+                $subButtons,
+                $prodButtons,
+                [[['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => $backcat]]]
+            )
+        ];
+        Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectCategory'], json_encode($mergedKb));
     } else {
-        $datakeyboard = "prodcutservice_";
+        Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['serviceSelectFirst'], KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $backcat, null, "customsellvolume", $queryParams));
     }
-    if ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale") {
-        $statuscustom = true;
-    } else {
-        $statuscustom = false;
-    }
-    $backcat = isset($userdate['monthproduct']) ? "productmonth_" . $userdate['monthproduct'] : "backproduct";
-    Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['serviceSelectFirst'], KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $backcat, null, "customsellvolume", $queryParams));
 } elseif (preg_match('/^productmonth_(\w+)/', $datain, $dataget)) {
     $monthenumber = $dataget[1];
     $userdate = json_decode($user['Processing_value'], true);

@@ -234,6 +234,7 @@ include __DIR__ . '/inc/layout_head.php';
                 <div class="card-subtitle">روی هر دکمه (تک‌به‌تک) کلیک کنید تا متن، رنگ و چیدمانش را تغییر دهید</div>
             </div>
             <div style="display:flex;gap:8px">
+                <a href="flow.php" class="btn btn-ghost btn-sm">🗺 نقشه درختی</a>
                 <button class="btn btn-ghost btn-sm" onclick="resetCurrentLayout()">♻️ پیش‌فرض</button>
                 <button class="btn btn-primary btn-sm" onclick="saveCurrentLayout()">💾 ذخیره تغییرات</button>
             </div>

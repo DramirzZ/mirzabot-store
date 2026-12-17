@@ -98,14 +98,19 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
         }
 
         if ($datain === 'shop_cats') {
-            $cats = $pdo->query("SELECT * FROM shop_categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $cats = $pdo->query("SELECT * FROM shop_categories WHERE is_active = 1 AND COALESCE(parent_id, 0) = 0 ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            if (empty($cats)) {
+                $cats = $pdo->query("SELECT * FROM shop_categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            }
             if (empty($cats)) {
                 sendmessage($from_id, shopT('no_categories', $user), shopBuildMainInlineMenu($pdo, $user), 'HTML');
                 return true;
             }
+            $subCheck = $pdo->query("SELECT parent_id, COUNT(*) FROM shop_categories WHERE is_active = 1 AND COALESCE(parent_id, 0) > 0 GROUP BY parent_id")->fetchAll(PDO::FETCH_KEY_PAIR);
             $rows = [];
             foreach ($cats as $c) {
-                $rows[] = [['text' => '📁 ' . $c['name'], 'callback_data' => 'shop_cat_' . $c['id']]];
+                $icon = !empty($subCheck[(int) $c['id']]) ? '📂 ' : '📁 ';
+                $rows[] = [['text' => $icon . $c['name'], 'callback_data' => 'shop_cat_' . $c['id']]];
             }
             $rows[] = [['text' => shopT('btn_back', $user), 'callback_data' => 'shop_home']];
             $bal = number_format((int) ($user['Balance'] ?? 0));
@@ -115,14 +120,28 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
 
         if (preg_match('/^shop_cat_(\d+)$/', $datain, $m)) {
             $catId = (int) $m[1];
+            $catStmt = $pdo->prepare("SELECT * FROM shop_categories WHERE id = ? LIMIT 1");
+            $catStmt->execute([$catId]);
+            $curCat = $catStmt->fetch(PDO::FETCH_ASSOC);
+            $parentId = (int) ($curCat['parent_id'] ?? 0);
+            $backCb = $parentId > 0 ? ('shop_cat_' . $parentId) : 'shop_cats';
+
+            $subStmt = $pdo->prepare("SELECT * FROM shop_categories WHERE parent_id = ? AND is_active = 1 ORDER BY sort_order ASC, id ASC");
+            $subStmt->execute([$catId]);
+            $subCats = $subStmt->fetchAll(PDO::FETCH_ASSOC);
+
             $stmt = $pdo->prepare("SELECT * FROM shop_products WHERE category_id = ? AND is_active = 1 ORDER BY id ASC");
             $stmt->execute([$catId]);
             $prods = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            if (empty($prods)) {
-                sendmessage($from_id, shopT('no_products', $user), json_encode(['inline_keyboard' => [[['text' => shopT('btn_back', $user), 'callback_data' => 'shop_cats']]]]), 'HTML');
+
+            if (empty($subCats) && empty($prods)) {
+                sendmessage($from_id, shopT('no_products', $user), json_encode(['inline_keyboard' => [[['text' => shopT('btn_back', $user), 'callback_data' => $backCb]]]]), 'HTML');
                 return true;
             }
             $rows = [];
+            foreach ($subCats as $sc) {
+                $rows[] = [['text' => '📂 ' . $sc['name'], 'callback_data' => 'shop_cat_' . $sc['id']]];
+            }
             foreach ($prods as $p) {
                 $stock = shopProductStockCount($pdo, $p);
                 $stockBadge = $p['product_type'] === 'manual' ? '∞' : (string) $stock;
@@ -131,7 +150,7 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
                     'callback_data' => 'shop_prod_' . $p['id'],
                 ]];
             }
-            $rows[] = [['text' => shopT('btn_back', $user), 'callback_data' => 'shop_cats']];
+            $rows[] = [['text' => shopT('btn_back', $user), 'callback_data' => $backCb]];
             sendmessage($from_id, shopT('btn_shop', $user), json_encode(['inline_keyboard' => $rows]), 'HTML');
             return true;
         }

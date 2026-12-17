@@ -12,6 +12,7 @@ function shopEnsureSchema(PDO $pdo): void
         CREATE TABLE IF NOT EXISTS shop_categories (
             id INT AUTO_INCREMENT PRIMARY KEY,
             name VARCHAR(150) NOT NULL,
+            parent_id INT NOT NULL DEFAULT 0,
             description TEXT NULL,
             sort_order INT NOT NULL DEFAULT 0,
             is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -111,6 +112,10 @@ function shopEnsureSchema(PDO $pdo): void
         $col = $pdo->query("SHOW COLUMNS FROM shop_suppliers LIKE 'rate_mode'")->fetch();
         if (!$col) {
             $pdo->exec("ALTER TABLE shop_suppliers ADD COLUMN rate_mode ENUM('manual','auto_usdt') NOT NULL DEFAULT 'manual' AFTER currency_rate");
+        }
+        $catCol = $pdo->query("SHOW COLUMNS FROM shop_categories LIKE 'parent_id'")->fetch();
+        if (!$catCol) {
+            $pdo->exec("ALTER TABLE shop_categories ADD COLUMN parent_id INT NOT NULL DEFAULT 0 AFTER name");
         }
     } catch (Throwable $e) {
         // Ignore if table lacks privileges; schema above handles fresh installs

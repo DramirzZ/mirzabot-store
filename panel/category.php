@@ -3,9 +3,18 @@ require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
 require_auth();
 
+try {
+  $col = $pdo->query("SHOW COLUMNS FROM category LIKE 'parent_id'")->fetch();
+  if (!$col) {
+    $pdo->exec("ALTER TABLE category ADD COLUMN parent_id INT NOT NULL DEFAULT 0 AFTER remark");
+  }
+} catch (Throwable $e) {
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add') {
   csrf_check_post();
   $remark = trim($_POST['remark'] ?? '');
+  $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
   if ($remark === '') {
     flash('error', $textbotlang['panel']['categoryNameRequired']);
     header('Location: category.php');
@@ -17,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
     exit;
   }
   try {
-    db_query($pdo, "INSERT INTO category (remark) VALUES (?)", [$remark]);
+    db_query($pdo, "INSERT INTO category (remark, parent_id) VALUES (?, ?)", [$remark, $parentId]);
     db_query($pdo, "UPDATE category SET display_order = id WHERE id = ?", [$pdo->lastInsertId()]);
     flash('success', $textbotlang['panel']['categoryAdded']);
   } catch (Exception $e) {
@@ -31,10 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
   csrf_check_post();
   $cid = (int) ($_POST['edit_id'] ?? 0);
   $remark = trim($_POST['remark'] ?? '');
+  $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
+  if ($parentId === $cid) {
+    $parentId = 0;
+  }
   if ($cid && $remark !== '') {
     try {
       $pdo->beginTransaction();
       update("category", "remark", $remark, "id", $cid);
+      db_query($pdo, "UPDATE category SET parent_id = ? WHERE id = ?", [$parentId, $cid]);
       if (isset($_POST['position'])) {
         move_display_order($pdo, 'category', $cid, (int) $_POST['position']);
       }
@@ -60,6 +74,33 @@ if (isset($_GET['delete'])) {
 }
 
 $categories = db_fetchAll($pdo, "SELECT * FROM category ORDER BY display_order, id");
+$catById = [];
+foreach ($categories as $cRow) {
+  $catById[(int) $cRow['id']] = $cRow;
+}
+$orderedCategories = [];
+$emitCatTree = function (int $parentId, int $depth) use (&$emitCatTree, &$categories, &$orderedCategories) {
+  foreach ($categories as $cRow) {
+    if ((int) ($cRow['parent_id'] ?? 0) === $parentId) {
+      $cRow['_depth'] = $depth;
+      $orderedCategories[] = $cRow;
+      if ($depth < 4) {
+        $emitCatTree((int) $cRow['id'], $depth + 1);
+      }
+    }
+  }
+};
+$emitCatTree(0, 0);
+// Include any orphaned rows if a parent was deleted
+if (count($orderedCategories) < count($categories)) {
+  $seen = array_column($orderedCategories, 'id');
+  foreach ($categories as $cRow) {
+    if (!in_array($cRow['id'], $seen, true)) {
+      $cRow['_depth'] = 0;
+      $orderedCategories[] = $cRow;
+    }
+  }
+}
 
 $pageTitle = $textbotlang['panel']['categoryPageTitle'];
 $pageLede = $textbotlang['panel']['categoryPageLede'];
@@ -108,10 +149,21 @@ include __DIR__ . '/inc/layout_head.php';
         </thead>
         <tbody>
           <?php $i = 1;
-          foreach ($categories as $c): ?>
+          foreach ($orderedCategories as $c):
+            $pid = (int) ($c['parent_id'] ?? 0);
+            $parentName = $pid > 0 && isset($catById[$pid]) ? $catById[$pid]['remark'] : '';
+          ?>
             <tr>
               <td class="cf"><?= $i++ ?></td>
-              <td class="cs"><?= htmlspecialchars($c['remark'] ?? '') ?></td>
+              <td class="cs">
+                <?php if (!empty($c['_depth'])): ?>
+                  <span class="cf" style="margin-inline-end:6px"><?= str_repeat('↳ ', (int) $c['_depth']) ?></span>
+                <?php endif; ?>
+                <?= htmlspecialchars($c['remark'] ?? '') ?>
+                <?php if ($parentName !== ''): ?>
+                  <span class="tag tag-info" style="margin-inline-start:6px">زیرمجموعه: <?= htmlspecialchars($parentName) ?></span>
+                <?php endif; ?>
+              </td>
               <td>
                 <div style="display:flex;gap:5px;justify-content:flex-end">
                   <button class="btn btn-ghost btn-sm btn-icon" title="<?= htmlspecialchars($textbotlang['panel']['productEditBtn']) ?>"
@@ -148,6 +200,15 @@ include __DIR__ . '/inc/layout_head.php';
             <label><?= $textbotlang['panel']['categoryNameLabel'] ?></label>
             <input type="text" name="remark" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['categoryNamePlaceholder']) ?>" required>
           </div>
+          <div class="field full">
+            <label>دسته والد (اختیاری — برای ساخت زیردسته انتخاب کنید)</label>
+            <select name="parent_id" class="select">
+              <option value="0">— دسته اصلی (سطح اول) —</option>
+              <?php foreach ($orderedCategories as $optC): ?>
+                <option value="<?= (int) $optC['id'] ?>"><?= str_repeat('↳ ', (int) $optC['_depth']) . htmlspecialchars($optC['remark'] ?? '') ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -175,6 +236,15 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="remark" id="edit_remark" class="input" required>
           </div>
           <div class="field full">
+            <label>دسته والد (اختیاری)</label>
+            <select name="parent_id" id="edit_parent_id" class="select">
+              <option value="0">— دسته اصلی (سطح اول) —</option>
+              <?php foreach ($orderedCategories as $optC): ?>
+                <option value="<?= (int) $optC['id'] ?>"><?= str_repeat('↳ ', (int) $optC['_depth']) . htmlspecialchars($optC['remark'] ?? '') ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field full">
             <label><?= $textbotlang['panel']['categoryFieldPosition'] ?></label>
             <input type="number" name="position" id="edit_position" class="input" min="1" max="<?= count($categories) ?>" required>
           </div>
@@ -193,6 +263,13 @@ window.openEditModal = function(c) {
   document.getElementById('edit_id').value = c.id || '';
   document.getElementById('edit_remark').value = c.remark || '';
   document.getElementById('edit_position').value = c.position || '';
+  var pSel = document.getElementById('edit_parent_id');
+  if (pSel) {
+    pSel.value = String(c.parent_id || 0);
+    for (var i = 0; i < pSel.options.length; i++) {
+      pSel.options[i].disabled = (pSel.options[i].value === String(c.id || ''));
+    }
+  }
   openModal('editModal');
 };
 </script>
