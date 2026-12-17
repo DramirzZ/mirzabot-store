@@ -3,6 +3,30 @@ require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
 require_auth();
 
+// Ensure custom-volume columns exist on existing installs
+try {
+  $colCheck = $pdo->query("SHOW COLUMNS FROM product LIKE 'is_custom_volume'")->fetch();
+  if (!$colCheck) {
+    $pdo->exec("ALTER TABLE product ADD COLUMN is_custom_volume TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN min_volume DECIMAL(12,4) NOT NULL DEFAULT 0, ADD COLUMN max_volume DECIMAL(12,4) NOT NULL DEFAULT 0");
+  }
+} catch (Throwable $e) {
+}
+
+$parseDecimalVol = static function ($raw): string {
+  $s = strtr(trim((string) $raw), [
+    '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+    '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+    '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+    '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    ',' => '.', '/' => '.', '٫' => '.',
+  ]);
+  if ($s === '' || !is_numeric($s) || (float) $s <= 0) {
+    return '0';
+  }
+  $clean = rtrim(rtrim(sprintf('%.4f', round((float) $s, 4)), '0'), '.');
+  return $clean === '' ? '0' : $clean;
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add') {
   csrf_check_post();
   $name = trim($_POST['name_product'] ?? '');
@@ -16,14 +40,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
     header('Location: product.php');
     exit;
   }
+  $isCustom = !empty($_POST['is_custom_volume']) ? 1 : 0;
+  $minVolStr = $parseDecimalVol($_POST['min_volume'] ?? '0');
+  $maxVolStr = $parseDecimalVol($_POST['max_volume'] ?? '0');
+  if ($isCustom) {
+    if ((float) $minVolStr <= 0 || (float) $maxVolStr < (float) $minVolStr) {
+      flash('error', 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).');
+      header('Location: product.php');
+      exit;
+    }
+    $volStr = $minVolStr;
+  } else {
+    $volStr = $parseDecimalVol($_POST['volume_product'] ?? '0');
+  }
   $code = bin2hex(random_bytes(2));
   try {
     db_query(
       $pdo,
       "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status) VALUES (?,?,?,?,?,?,?,'no_reset',?,?,'{}','0')",
-      [$name, $code, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '']
+      [$name, $code, (int) ($_POST['price_product'] ?? 0), $volStr, (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '']
     );
-    db_query($pdo, "UPDATE product SET display_order = id, limit_ip = ? WHERE id = ?", [max(0, (int) ($_POST['limit_ip'] ?? 0)), $pdo->lastInsertId()]);
+    db_query($pdo, "UPDATE product SET display_order = id, limit_ip = ?, is_custom_volume = ?, min_volume = ?, max_volume = ? WHERE id = ?", [max(0, (int) ($_POST['limit_ip'] ?? 0)), $isCustom, $minVolStr, $maxVolStr, $pdo->lastInsertId()]);
     flash('success', $textbotlang['panel']['productAddedPrefix'] . $name . $textbotlang['panel']['productAddedSuffix']);
   } catch (Exception $e) {
     flash('error', $textbotlang['panel']['productDbError'] . $e->getMessage());
@@ -85,12 +122,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
   $pid = (int) ($_POST['edit_id'] ?? 0);
   $name = trim($_POST['name_product'] ?? '');
   if ($pid && $name !== '') {
+    $isCustom = !empty($_POST['is_custom_volume']) ? 1 : 0;
+    $minVolStr = $parseDecimalVol($_POST['min_volume'] ?? '0');
+    $maxVolStr = $parseDecimalVol($_POST['max_volume'] ?? '0');
+    if ($isCustom) {
+      if ((float) $minVolStr <= 0 || (float) $maxVolStr < (float) $minVolStr) {
+        flash('error', 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).');
+        header('Location: product.php');
+        exit;
+      }
+      $volStr = $minVolStr;
+    } else {
+      $volStr = $parseDecimalVol($_POST['volume_product'] ?? '0');
+    }
     try {
       $pdo->beginTransaction();
       db_query(
         $pdo,
-        "UPDATE product SET name_product=?,price_product=?,Volume_constraint=?,Service_time=?,Location=?,agent=?,note=?,category=?,limit_ip=? WHERE id=?",
-        [$name, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '', max(0, (int) ($_POST['limit_ip'] ?? 0)), $pid]
+        "UPDATE product SET name_product=?,price_product=?,Volume_constraint=?,Service_time=?,Location=?,agent=?,note=?,category=?,limit_ip=?,is_custom_volume=?,min_volume=?,max_volume=? WHERE id=?",
+        [$name, (int) ($_POST['price_product'] ?? 0), $volStr, (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '', max(0, (int) ($_POST['limit_ip'] ?? 0)), $isCustom, $minVolStr, $maxVolStr, $pid]
       );
       if (isset($_POST['position'])) {
         move_display_order($pdo, 'product', $pid, (int) $_POST['position']);
@@ -288,8 +338,24 @@ include __DIR__ . '/inc/layout_head.php';
               <td><input type="checkbox" class="selRow" value="<?= (int) $p['id'] ?>"></td>
               <td class="cf"><?= $i++ ?></td>
               <td class="cs"><?= htmlspecialchars($p['name_product'] ?? '') ?></td>
-              <td class="cn cs"><?= number_format((int) ($p['price_product'] ?? 0)) ?> <span class="cf"><?= $textbotlang['panel']['productFieldServiceDays'] ?></span></td>
-              <td class="cn"><?= htmlspecialchars($p['Volume_constraint'] ?? '—') ?> <span class="cf">GB</span></td>
+              <td class="cn cs"><?= number_format((int) ($p['price_product'] ?? 0)) ?> <span class="cf"><?= $textbotlang['panel']['productFieldServiceDays'] ?><?= !empty($p['is_custom_volume']) ? ' / GB' : '' ?></span></td>
+              <td class="cn">
+                <?php if (!empty($p['is_custom_volume'])):
+                  $minV = rtrim(rtrim(number_format((float) ($p['min_volume'] ?? 0), 4, '.', ''), '0'), '.') ?: '0';
+                  $maxV = rtrim(rtrim(number_format((float) ($p['max_volume'] ?? 0), 4, '.', ''), '0'), '.') ?: '0';
+                ?>
+                  <span class="tag tag-warn">دلخواه: <?= htmlspecialchars($minV) ?>–<?= htmlspecialchars($maxV) ?> GB</span>
+                <?php else:
+                  $vf = (float) ($p['Volume_constraint'] ?? 0);
+                  if ($vf <= 0): ?>
+                    <span class="cf">نامحدود</span>
+                  <?php elseif ($vf < 1): ?>
+                    <?= round($vf * 1024, 2) ?> <span class="cf">MB (<?= rtrim(rtrim(number_format($vf, 4, '.', ''), '0'), '.') ?> GB)</span>
+                  <?php else: ?>
+                    <?= rtrim(rtrim(number_format($vf, 4, '.', ''), '0'), '.') ?> <span class="cf">GB</span>
+                  <?php endif; ?>
+                <?php endif; ?>
+              </td>
               <td class="cn"><?= htmlspecialchars($p['Service_time'] ?? '—') ?> <span class="cf"><?= $textbotlang['panel']['productFieldPriceToman'] ?></span></td>
               <td class="cf"><?= htmlspecialchars(trunc($p['Location'] ?? '—', 16)) ?></td>
               <td><?php if (!empty($p['category'])): ?><span
@@ -333,12 +399,26 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="name_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productNameExample']) ?>" required>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productSaveBtn'] ?></label>
+            <label><?= $textbotlang['panel']['productSaveBtn'] ?> <span id="add_price_hint" class="cf" style="display:none">(به ازای هر 1 GB)</span></label>
             <input type="number" name="price_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productZeroValue']) ?>" min="0">
           </div>
-          <div class="field">
-            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?></label>
-            <input type="number" name="volume_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productFiftyValue']) ?>" min="0">
+          <div class="field" id="add_fixed_vol_wrap">
+            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(مثلاً 0.125 = 128 MB)</span></label>
+            <input type="number" step="any" name="volume_product" id="add_volume" class="input" placeholder="مثلاً 0.125 یا 50" min="0">
+          </div>
+          <div class="field full">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" name="is_custom_volume" id="add_is_custom" value="1" onchange="toggleCustomVolFields('add', this.checked)">
+              <span>محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)</span>
+            </label>
+          </div>
+          <div class="field" id="add_min_vol_wrap" style="display:none">
+            <label>حداقل حجم مجاز (GB)</label>
+            <input type="number" step="any" min="0.001" name="min_volume" id="add_min_volume" class="input" placeholder="مثلاً 60">
+          </div>
+          <div class="field" id="add_max_vol_wrap" style="display:none">
+            <label>حداکثر حجم مجاز (GB)</label>
+            <input type="number" step="any" min="0.001" name="max_volume" id="add_max_volume" class="input" placeholder="مثلاً 500">
           </div>
           <div class="field">
             <label><?= $textbotlang['panel']['productCancelBtn'] ?></label>
@@ -408,12 +488,26 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="name_product" id="edit_name" class="input" required>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productDetailVolume'] ?></label>
+            <label><?= $textbotlang['panel']['productDetailVolume'] ?> <span id="edit_price_hint" class="cf" style="display:none">(به ازای هر 1 GB)</span></label>
             <input type="number" name="price_product" id="edit_price" class="input" min="0">
           </div>
-          <div class="field">
-            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?></label>
-            <input type="number" name="volume_product" id="edit_volume" class="input" min="0">
+          <div class="field" id="edit_fixed_vol_wrap">
+            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(مثلاً 0.125 = 128 MB)</span></label>
+            <input type="number" step="any" name="volume_product" id="edit_volume" class="input" min="0">
+          </div>
+          <div class="field full">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" name="is_custom_volume" id="edit_is_custom" value="1" onchange="toggleCustomVolFields('edit', this.checked)">
+              <span>محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)</span>
+            </label>
+          </div>
+          <div class="field" id="edit_min_vol_wrap" style="display:none">
+            <label>حداقل حجم مجاز (GB)</label>
+            <input type="number" step="any" min="0.001" name="min_volume" id="edit_min_volume" class="input" placeholder="مثلاً 60">
+          </div>
+          <div class="field" id="edit_max_vol_wrap" style="display:none">
+            <label>حداکثر حجم مجاز (GB)</label>
+            <input type="number" step="any" min="0.001" name="max_volume" id="edit_max_volume" class="input" placeholder="مثلاً 500">
           </div>
           <div class="field">
             <label><?= $textbotlang['panel']['productDetailTime'] ?></label>

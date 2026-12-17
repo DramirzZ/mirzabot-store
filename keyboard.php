@@ -1386,7 +1386,10 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
             $resultper = ($result['price_product'] * $pricediscount) / 100;
             $result['price_product'] = $result['price_product'] - $resultper;
         }
-        $namekeyboard = $result['name_product'] . " - " . number_format($result['price_product']) . $textbotlang['common']['labels']['toman'];
+        $priceSuffix = !empty($result['is_custom_volume'])
+            ? (' - هر گیگ ' . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman'])
+            : (" - " . number_format($result['price_product']) . $textbotlang['common']['labels']['toman']);
+        $namekeyboard = $result['name_product'] . $priceSuffix;
         if ($statusshowprice == "onshowprice") {
             $result['name_product'] = $namekeyboard;
         }

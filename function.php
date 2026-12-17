@@ -1066,16 +1066,128 @@ function cubepayCardDetailsText($payment)
 function formatBytes($bytes, $precision = 2): string
 {
     global $textbotlang;
-    $base = log($bytes, 1024);
-    $power = $bytes > 0 ? floor($base) : 0;
+    $bytes = (float) $bytes;
     $suffixes = [
-        $textbotlang['common']['units']['byte'],
-        $textbotlang['common']['units']['kilobyte'],
-        $textbotlang['common']['units']['megabyte'],
-        $textbotlang['common']['units']['gigabyteAlt'],
-        $textbotlang['common']['units']['terabyte'],
+        $textbotlang['common']['units']['byte'] ?? 'B',
+        $textbotlang['common']['units']['kilobyte'] ?? 'KB',
+        $textbotlang['common']['units']['megabyte'] ?? 'MB',
+        $textbotlang['common']['units']['gigabyteAlt'] ?? 'GB',
+        $textbotlang['common']['units']['terabyte'] ?? 'TB',
     ];
-    return round(pow(1024, $base - $power), $precision) . ' ' . $suffixes[$power];
+    if (!is_finite($bytes) || $bytes <= 0) {
+        return '0 ' . $suffixes[0];
+    }
+    $power = (int) floor(log($bytes, 1024));
+    $power = max(0, min($power, count($suffixes) - 1));
+    $val = round($bytes / pow(1024, $power), $precision);
+    $valStr = rtrim(rtrim(number_format($val, $precision, '.', ''), '0'), '.');
+    return ($valStr === '' ? '0' : $valStr) . ' ' . $suffixes[$power];
+}
+function parseVolumeGb($raw): float
+{
+    $s = trim((string) $raw);
+    $s = strtr($s, [
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ',' => '.', '/' => '.', '٫' => '.',
+    ]);
+    if ($s === '' || !is_numeric($s)) {
+        return 0.0;
+    }
+    return max(0.0, round((float) $s, 4));
+}
+function formatVolumeNumber(float $gb): string
+{
+    if ($gb <= 0) {
+        return '0';
+    }
+    $out = rtrim(rtrim(sprintf('%.4f', $gb), '0'), '.');
+    return $out === '' ? '0' : $out;
+}
+function formatVolumeGb($volumeGb, bool $includeUnitForGb = false): array
+{
+    global $textbotlang;
+    $gb = is_numeric($volumeGb) ? (float) $volumeGb : 0.0;
+    if ($gb <= 0) {
+        return [
+            'text' => $textbotlang['users']['status']['unlimited'] ?? 'نامحدود',
+            'has_unit' => true,
+            'is_unlimited' => true,
+        ];
+    }
+    if ($gb < 1.0) {
+        $bytes = (int) round($gb * 1073741824);
+        return [
+            'text' => formatBytes($bytes, 2),
+            'has_unit' => true,
+            'is_unlimited' => false,
+        ];
+    }
+    $num = formatVolumeNumber($gb);
+    if ($includeUnitForGb) {
+        return [
+            'text' => $num . ' ' . ($textbotlang['common']['units']['gigabyte'] ?? 'GB'),
+            'has_unit' => true,
+            'is_unlimited' => false,
+        ];
+    }
+    return [
+        'text' => $num,
+        'has_unit' => false,
+        'is_unlimited' => false,
+    ];
+}
+function stripVolumeTrailingUnit(string $text, bool $hasUnit): string
+{
+    global $textbotlang;
+    if (!$hasUnit) {
+        return $text;
+    }
+    foreach (['gigabyte', 'gb'] as $unitKey) {
+        $unit = trim((string) ($textbotlang['common']['units'][$unitKey] ?? ''));
+        if ($unit !== '') {
+            $text = preg_replace('/[ \t]*' . preg_quote($unit, '/') . '(?=\s|$|[<،.!؟])/u', '', $text);
+        }
+    }
+    $adminGb = trim((string) ($textbotlang['Admin']['unit']['gigabytes'] ?? ''));
+    if ($adminGb !== '') {
+        $text = preg_replace('/\s*' . preg_quote($adminGb, '/') . '/u', '', $text);
+    }
+    return $text;
+}
+function resolveCustomVolumeProduct(PDO $pdo, string $loc, string $panelName, string $agent = '', bool $onlyActive = false): ?array
+{
+    if (!preg_match('/^customprod_(.+)_([0-9]+(?:\.[0-9]+)?)$/', $loc, $m)) {
+        return null;
+    }
+    $code = $m[1];
+    $chosenVol = parseVolumeGb($m[2]);
+    $sql = "SELECT * FROM product WHERE code_product = :code AND (Location = :loc OR Location = '/all')";
+    $params = [':code' => $code, ':loc' => $panelName];
+    if ($agent !== '') {
+        $sql .= " AND agent = :agent";
+        $params[':agent'] = $agent;
+    }
+    if ($onlyActive) {
+        $sql .= " AND status_product != 'disable'";
+    }
+    $sql .= " LIMIT 1";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $prod = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$prod || empty($prod['is_custom_volume'])) {
+        return null;
+    }
+    $minVol = (float) ($prod['min_volume'] ?? 0);
+    $maxVol = (float) ($prod['max_volume'] ?? 0);
+    if ($chosenVol <= 0 || ($minVol > 0 && $chosenVol < $minVol) || ($maxVol > 0 && $chosenVol > $maxVol)) {
+        return null;
+    }
+    $prod['Volume_constraint'] = formatVolumeNumber($chosenVol);
+    $prod['price_product'] = (int) round($chosenVol * (float) $prod['price_product']);
+    return $prod;
 }
 function generateUsername($from_id, $Metode, $username, $randomString, $text, $namecustome, $usernamecustom)
 {

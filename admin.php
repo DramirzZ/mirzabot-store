@@ -4573,7 +4573,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     }
     update("user", "Processing_value_four", $info_product['name_product'], "id", $from_id);
     $orderDays = intval($info_product['Service_time']) == 0 ? $textbotlang['users']['status']['unlimited'] : $info_product['Service_time'];
-    $orderGb = intval($info_product['Volume_constraint']) == 0 ? $textbotlang['users']['status']['unlimited'] : $info_product['Volume_constraint'];
+    $orderGb = formatVolumeGb($info_product['Volume_constraint'], true)['text'];
     $orderConfirmText = sprintf($textbotlang['Admin']['addorder']['orderConfirm'], $user['Processing_value'], $user['Processing_value_one'], $marzban_list_get['name_panel'], $info_product['name_product'], $orderDays, $orderGb, number_format(admin_order_price($owner, $info_product)), number_format($owner['Balance']));
     sendmessage($from_id, $orderConfirmText, json_encode([
         'inline_keyboard' => [
@@ -4607,7 +4607,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         }
         $datac = array(
             'expire' => $datetimestep,
-            'data_limit' => $info_product['Volume_constraint'] * pow(1024, 3),
+            'data_limit' => (int) round((float) $info_product['Volume_constraint'] * 1073741824),
             'from_id' => $user['Processing_value'],
             'username' => "",
             'type' => 'buy'
@@ -4679,8 +4679,8 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterPay'];
     if (intval($info_product['Service_time']) == 0)
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($info_product['Volume_constraint']) == 0)
-        $info_product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($info_product['Volume_constraint']);
+    $info_product['Volume_constraint'] = $volFmt['text'];
     $textcreatuser = str_replace('{username}', "<code>{$DataUserOut['username']}</code>", $textbotlang['textbot']['afterPay']);
     $textcreatuser = str_replace('{name_service}', $info_product['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
@@ -4689,9 +4689,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
-    if (intval($info_product['Volume_constraint']) == 0) {
-        $textcreatuser = str_replace($textbotlang['Admin']['unit']['gigabytes'], "", $textcreatuser);
-    }
+    $textcreatuser = stripVolumeTrailingUnit($textcreatuser, $volFmt['has_unit']);
     if ($marzban_list_get['type'] == "Manualsale" || $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik") {
         $textcreatuser = str_replace('{password}', $DataUserOut['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $DataUserOut['subscription_url'], "id_invoice", $randomString);

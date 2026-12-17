@@ -1022,7 +1022,7 @@ function mini_purchase(array $data, string $method): void
         }
         $datac = array(
             'expire' => $datetimestep,
-            'data_limit' => $product['Volume_constraint'] * pow(1024, 3),
+            'data_limit' => (int) round((float) $product['Volume_constraint'] * 1073741824),
             'from_id' => $user_info['id'],
             'username' => $user_info['username'],
             'type' => 'buy'
@@ -1066,8 +1066,8 @@ function mini_purchase(array $data, string $method): void
     $textbotlang['textbot']['afterPay'] = $panel['type'] == "ibsng" || $panel['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterPay'];
     if (intval($product['Service_time']) == 0)
         $product['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($product['Volume_constraint']) == 0)
-        $product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($product['Volume_constraint']);
+    $product['Volume_constraint'] = $volFmt['text'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textbotlang['textbot']['afterPay']);
     $textcreatuser = str_replace('{name_service}', $product['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $panel['name_panel'], $textcreatuser);
@@ -1076,6 +1076,7 @@ function mini_purchase(array $data, string $method): void
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
+    $textcreatuser = stripVolumeTrailingUnit($textcreatuser, $volFmt['has_unit']);
     sendMessageService($panel, $dataoutput['configs'] ?? null, $output_config_link, $user_info['username'], null, $textcreatuser, $randomString, $user_info['id'], __DIR__ . '/../images.jpg', wireguard: $dataoutput['wireguard'] ?? []);
     if (in_array(usernameMethodKey($panel['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user_info['number_username']) + 1;

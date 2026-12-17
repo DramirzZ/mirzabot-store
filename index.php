@@ -3925,19 +3925,68 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         update("user", "Processing_value_one", $customvalue, "id", $from_id);
         step('endstepusers', $from_id);
     } else {
+        $cpPanel = $userdate['name_panel'] ?? '';
+        $cpStmt = $pdo->prepare("SELECT * FROM product WHERE code_product = ? AND (Location = ? OR Location = '/all') AND status_product != 'disable' LIMIT 1");
+        $cpStmt->execute([$prodcut, $cpPanel]);
+        $cpProd = $cpStmt->fetch(PDO::FETCH_ASSOC);
+        if ($cpProd && !empty($cpProd['is_custom_volume'])) {
+            update("user", "Processing_value_one", $cpProd['code_product'], "id", $from_id);
+            deletemessage($from_id, $message_id);
+            step('get_product_custom_vol', $from_id);
+            $minV = formatVolumeNumber((float) ($cpProd['min_volume'] ?? 0));
+            $maxV = formatVolumeNumber((float) ($cpProd['max_volume'] ?? 0));
+            $unitPrice = (float) $cpProd['price_product'];
+            if (intval($user['pricediscount']) != 0) {
+                $unitPrice = $unitPrice - (($unitPrice * $user['pricediscount']) / 100);
+            }
+            $daysText = intval($cpProd['Service_time']) == 0 ? $textbotlang['users']['status']['unlimited'] : ($cpProd['Service_time'] . ' ' . $textbotlang['common']['units']['dayShort']);
+            $prompt = "🎚 <b>" . htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
+                . "📌 حجم درخواستی خود را به گیگابایت ارسال کنید.\n"
+                . "🔹 حداقل: <b>{$minV}</b> گیگابایت\n"
+                . "🔹 حداکثر: <b>{$maxV}</b> گیگابایت\n"
+                . "⏳ مدت اعتبار: <b>{$daysText}</b>\n"
+                . "💵 قیمت هر گیگابایت: <b>" . number_format((int) round($unitPrice)) . " تومان</b>";
+            sendmessage($from_id, $prompt, $backuser, 'HTML');
+            return;
+        }
         update("user", "Processing_value_one", $prodcut, "id", $from_id);
         step('endstepuser', $from_id);
         deletemessage($from_id, $message_id);
     }
     sendmessage($from_id, $textbotlang['users']['selectusername'], $backuser, 'html');
-} elseif ($user['step'] == "endstepuser" || $user['step'] == "endstepusers" || preg_match('/prodcutservice_(.*)/', $datain, $dataget) || $user['step'] == "getvolumecustomuser") {
+} elseif ($user['step'] == "endstepuser" || $user['step'] == "endstepusers" || $user['step'] == "get_product_custom_vol" || preg_match('/prodcutservice_(.*)/', $datain, $dataget) || $user['step'] == "getvolumecustomuser") {
     $userdate = json_decode($user['Processing_value'], true);
     if (!is_array($userdate) || empty($userdate['name_panel'])) {
         sendmessage($from_id, $textbotlang['users']['sell']['panelUnavailable'], $keyboard, 'HTML');
         step('home', $from_id);
         return;
     }
-    if ($user['step'] == "getvolumecustomuser") {
+    if ($user['step'] == "get_product_custom_vol") {
+        $cpStmt = $pdo->prepare("SELECT * FROM product WHERE code_product = ? AND (Location = ? OR Location = '/all') AND status_product != 'disable' LIMIT 1");
+        $cpStmt->execute([$user['Processing_value_one'], $userdate['name_panel']]);
+        $cpProd = $cpStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$cpProd || empty($cpProd['is_custom_volume'])) {
+            sendmessage($from_id, $textbotlang['users']['sell']['purchaseError'], $backuser, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+        $chosenVol = parseVolumeGb($text);
+        $minVol = (float) ($cpProd['min_volume'] ?? 0);
+        $maxVol = (float) ($cpProd['max_volume'] ?? 0);
+        if ($chosenVol <= 0 || ($minVol > 0 && $chosenVol < $minVol) || ($maxVol > 0 && $chosenVol > $maxVol)) {
+            $errText = "⚠️ حجم واردشده باید بین <b>" . formatVolumeNumber($minVol) . "</b> تا <b>" . formatVolumeNumber($maxVol) . "</b> گیگابایت باشد.";
+            sendmessage($from_id, $errText, $backuser, 'HTML');
+            return;
+        }
+        $prodcut = "customprod_" . $cpProd['code_product'] . "_" . formatVolumeNumber($chosenVol);
+        $cpPanelCfg = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+        if ($cpPanelCfg && in_array(usernameMethodKey($cpPanelCfg['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
+            update("user", "Processing_value_one", $prodcut, "id", $from_id);
+            step('endstepuser', $from_id);
+            sendmessage($from_id, $textbotlang['users']['selectusername'], $backuser, 'html');
+            return;
+        }
+    } elseif ($user['step'] == "getvolumecustomuser") {
         if (!ctype_digit($text)) {
             sendmessage($from_id, $textbotlang['users']['customSellVolume']['invalidTime'], $backuser, 'HTML');
             return;
@@ -3957,6 +4006,29 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $prodcut = $user['Processing_value_one'];
     } else {
         $prodcut = $dataget[1];
+        $cpStmt = $pdo->prepare("SELECT * FROM product WHERE code_product = ? AND (Location = ? OR Location = '/all') AND status_product != 'disable' LIMIT 1");
+        $cpStmt->execute([$prodcut, $userdate['name_panel']]);
+        $cpProd = $cpStmt->fetch(PDO::FETCH_ASSOC);
+        if ($cpProd && !empty($cpProd['is_custom_volume'])) {
+            update("user", "Processing_value_one", $cpProd['code_product'], "id", $from_id);
+            deletemessage($from_id, $message_id);
+            step('get_product_custom_vol', $from_id);
+            $minV = formatVolumeNumber((float) ($cpProd['min_volume'] ?? 0));
+            $maxV = formatVolumeNumber((float) ($cpProd['max_volume'] ?? 0));
+            $unitPrice = (float) $cpProd['price_product'];
+            if (intval($user['pricediscount']) != 0) {
+                $unitPrice = $unitPrice - (($unitPrice * $user['pricediscount']) / 100);
+            }
+            $daysText = intval($cpProd['Service_time']) == 0 ? $textbotlang['users']['status']['unlimited'] : ($cpProd['Service_time'] . ' ' . $textbotlang['common']['units']['dayShort']);
+            $prompt = "🎚 <b>" . htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
+                . "📌 حجم درخواستی خود را به گیگابایت ارسال کنید.\n"
+                . "🔹 حداقل: <b>{$minV}</b> گیگابایت\n"
+                . "🔹 حداکثر: <b>{$maxV}</b> گیگابایت\n"
+                . "⏳ مدت اعتبار: <b>{$daysText}</b>\n"
+                . "💵 قیمت هر گیگابایت: <b>" . number_format((int) round($unitPrice)) . " تومان</b>";
+            sendmessage($from_id, $prompt, $backuser, 'HTML');
+            return;
+        }
     }
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
     if ($marzban_list_get['status'] == "disable") {
@@ -3985,6 +4057,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $info_product['code_product'] = $textbotlang['users']['customSellVolume']['title'];
         $info_product['Service_time'] = $parts[1];
         $info_product['price_product'] = ($parts[2] * $custompricevalue) + ($parts[1] * $customtimevalueprice);
+    } elseif ($parts[0] == "customprod") {
+        $info_product = resolveCustomVolumeProduct($pdo, $loc, $userdate['name_panel'], $user['agent']) ?? [];
     } else {
         $info_product = $pdo->prepare("SELECT * FROM product WHERE code_product = :code_product AND (Location = :location OR Location = '/all') LIMIT 1");
         $info_product->bindValue(':code_product', $loc, PDO::PARAM_STR);
@@ -4012,8 +4086,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     if (isset($username_ac))
         update("user", "Processing_value_tow", $username_ac, "id", $from_id);
-    if (intval($info_product['Volume_constraint']) == 0)
-        $info_product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($info_product['Volume_constraint']);
+    $info_product['Volume_constraint'] = $volFmt['text'];
     if (intval($info_product['Service_time']) == 0)
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
     $info_product_price_product = number_format($info_product['price_product']);
@@ -4027,11 +4101,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         '{Volume}' => $info_product['Volume_constraint'],
         '{userBalance}' => $userBalance
     ];
-    $textin = strtr($textbotlang['textbot']['preInvoice'], $replacements);
-    if (intval($info_product['Volume_constraint']) == 0) {
-        $textin = str_replace($textbotlang['common']['units']['gb'], "", $textin);
-    }
-    if ($user['step'] != "getvolumecustomuser" && !in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
+    $textin = stripVolumeTrailingUnit(strtr($textbotlang['textbot']['preInvoice'], $replacements), $volFmt['has_unit']);
+    if ($user['step'] != "getvolumecustomuser" && $user['step'] != "get_product_custom_vol" && !in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
         Editmessagetext($from_id, $message_id, $textin, $payment);
     } else {
         sendmessage($from_id, $textin, $payment, 'HTML');
@@ -4072,6 +4143,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $info_product['Service_time'] = $parts[1];
         $info_product['price_product'] = ($parts[2] * $custompricevalue) + ($parts[1] * $customtimevalueprice);
         $info_product['data_limit_reset'] = "no_reset";
+    } elseif ($parts[0] == "customprod") {
+        $info_product = resolveCustomVolumeProduct($pdo, $user['Processing_value_one'], $userdate['name_panel'], $user['agent'], true);
+        if (!$info_product) {
+            sendmessage($from_id, $textbotlang['users']['sell']['purchaseError'], $backuser, 'html');
+            step("home", $from_id);
+            return;
+        }
     } else {
         $stmt = $pdo->prepare("SELECT * FROM product WHERE code_product = :code_product AND (Location = :location OR Location = '/all') AND agent = :agent AND status_product != 'disable' LIMIT 1");
         $stmt->execute([
@@ -4207,7 +4285,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $datac = array(
         'expire' => $datetimestep,
-        'data_limit' => $info_product['Volume_constraint'] * pow(1024, 3),
+        'data_limit' => (int) round((float) $info_product['Volume_constraint'] * 1073741824),
         'from_id' => $from_id,
         'username' => $username,
         'type' => 'buy'
@@ -4261,8 +4339,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterPay'];
     if (intval($info_product['Service_time']) == 0)
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($info_product['Volume_constraint']) == 0)
-        $info_product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($info_product['Volume_constraint']);
+    $info_product['Volume_constraint'] = $volFmt['text'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textbotlang['textbot']['afterPay']);
     $textcreatuser = str_replace('{name_service}', $info_product['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
@@ -4271,9 +4349,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
-    if (intval($info_product['Volume_constraint']) == 0) {
-        $textcreatuser = str_replace($textbotlang['common']['units']['gigabyte'], "", $textcreatuser);
-    }
+    $textcreatuser = stripVolumeTrailingUnit($textcreatuser, $volFmt['has_unit']);
     if ($marzban_list_get['type'] == "Manualsale" || $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik") {
         $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
@@ -4450,6 +4526,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $info_product['code_product'] = $textbotlang['users']['customSellVolume']['title'];
         $info_product['Service_time'] = $parts[1];
         $info_product['price_product'] = ($parts[2] * $custompricevalue) + ($parts[1] * $customtimevalueprice);
+    } elseif ($parts[0] == "customprod") {
+        $info_product = resolveCustomVolumeProduct($pdo, $user['Processing_value_one'], $userdate['name_panel'], $user['agent']) ?? [];
     } else {
         $stmt = $pdo->prepare("SELECT * FROM product WHERE code_product = :code_product AND (Location = :location OR Location = '/all') LIMIT 1");
         $stmt->bindValue(':code_product', $user['Processing_value_one'], PDO::PARAM_STR);
@@ -4464,11 +4542,11 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $info_product['price_product'] = round($info_product['price_product']);
     if ($info_product['Service_time'] == 0)
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($info_product['Volume_constraint']) == 0)
-        $info_product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($info_product['Volume_constraint']);
+    $info_product['Volume_constraint'] = $volFmt['text'];
     if ($info_product['price_product'] < 0)
         $info_product['price_product'] = 0;
-    $textin = sprintf($textbotlang['users']['sell']['preInvoice'], $user['Processing_value_tow'], $info_product['name_product'], $info_product['Service_time'], $info_productmain, $info_product['price_product'], $info_product['Volume_constraint'], $user['Balance']);
+    $textin = stripVolumeTrailingUnit(sprintf($textbotlang['users']['sell']['preInvoice'], $user['Processing_value_tow'], $info_product['name_product'], $info_product['Service_time'], $info_productmain, $info_product['price_product'], $info_product['Volume_constraint'], $user['Balance']), $volFmt['has_unit']);
     $paymentDiscount = json_encode([
         'inline_keyboard' => [
             [['text' => $textbotlang['keyboard']['payAndGetService'], 'callback_data' => "confirmandgetserviceDiscount"]],
@@ -4656,14 +4734,14 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $username_ac = generateUsername($from_id, $marzban_list_get['MethodUsername'], $username, $randomString, $text, $marzban_list_get['namecustom'], $user['namecustom']);
     $username_ac = strtolower($username_ac);
     update("user", "Processing_value_tow", $username_ac, "id", $from_id);
-    if ($info_product['Volume_constraint'] == 0)
-        $info_product['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    $volFmt = formatVolumeGb($info_product['Volume_constraint']);
+    $info_product['Volume_constraint'] = $volFmt['text'];
     if ($info_product['Service_time'] == 0)
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
     $info_product['price_product'] = intval($info_product['price_product']) * intval($user['Processing_value_four']);
     $price_product_format = number_format($info_product['price_product']);
     $userbalancepish = number_format($user['Balance']);
-    $textin = sprintf($textbotlang['users']['sell']['preInvoice2'], $username_ac, $info_product['name_product'], $info_product['Service_time'], $price_product_format, $info_product['Volume_constraint'], $userbalancepish, $user['Processing_value_four']);
+    $textin = stripVolumeTrailingUnit(sprintf($textbotlang['users']['sell']['preInvoice2'], $username_ac, $info_product['name_product'], $info_product['Service_time'], $price_product_format, $info_product['Volume_constraint'], $userbalancepish, $user['Processing_value_four']), $volFmt['has_unit']);
     sendmessage($from_id, $textin, $paymentom, 'HTML');
     step('payments', $from_id);
 } elseif ($user['step'] == "payments" && $datain == "confirmandgetservice") {
@@ -4768,7 +4846,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $datac = array(
         'expire' => strtotime(date("Y-m-d H:i:s", $datep)),
-        'data_limit' => $info_product['Volume_constraint'] * pow(1024, 3),
+        'data_limit' => (int) round((float) $info_product['Volume_constraint'] * 1073741824),
         'from_id' => $from_id,
         'username' => $username,
         'type' => 'buyomdh'
@@ -4831,14 +4909,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         if ($marzban_list_get['type'] == "WGDashboard") {
             $textbotlang['textbot']['afterPay'] = $textbotlang['users']['sell']['created2'];
         }
+        $volFmtBulk = formatVolumeGb($info_product['Volume_constraint']);
         $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textbotlang['textbot']['afterPay']);
         $textcreatuser = str_replace('{name_service}', $info_product['name_product'], $textcreatuser);
         $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
         $textcreatuser = str_replace('{day}', $info_product['Service_time'], $textcreatuser);
-        $textcreatuser = str_replace('{volume}', $info_product['Volume_constraint'], $textcreatuser);
+        $textcreatuser = str_replace('{volume}', $volFmtBulk['text'], $textcreatuser);
         $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
         $textcreatuser = str_replace('{links}', "<code>{$config}</code>", $textcreatuser);
         $textcreatuser = str_replace('{links2}', "{$output_config_link}", $textcreatuser);
+        $textcreatuser = stripVolumeTrailingUnit($textcreatuser, $volFmtBulk['has_unit']);
         sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? []);
     }
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');

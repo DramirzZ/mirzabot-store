@@ -34,5 +34,8 @@ return [
         ['status_product', 'active', "VARCHAR(20) NOT NULL DEFAULT 'active'"],
         ['display_order', null, 'INT NOT NULL DEFAULT 0'],
         ['limit_ip', '0', 'INT NOT NULL DEFAULT 0'],
+        ['is_custom_volume', '0', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['min_volume', '0', 'DECIMAL(12,4) NOT NULL DEFAULT 0'],
+        ['max_volume', '0', 'DECIMAL(12,4) NOT NULL DEFAULT 0'],
     ],
 ];
