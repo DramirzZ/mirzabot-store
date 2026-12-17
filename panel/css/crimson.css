@@ -428,3 +428,9 @@ html[data-theme="crimson"] {
     transition-duration: .01ms !important;
   }
 }
+
+.tag-test {
+  background: rgba(139, 92, 246, .16);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, .38);
+}

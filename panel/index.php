@@ -200,8 +200,8 @@ include __DIR__ . '/inc/layout_head.php';
                             <tr>
                                 <td class="cm cf"><?= htmlspecialchars($inv['id_user'] ?? '—') ?></td>
                                 <td class="cs"
-                                    style="max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                                    <?= htmlspecialchars(trunc($inv['name_product'] ?? '—', 20)) ?>
+                                    style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                                    <?= htmlspecialchars(trunc($inv['name_product'] ?? '—', 20)) ?><?= is_test_invoice($inv) ? test_invoice_badge() : '' ?>
                                 </td>
                                 <td class="cn" style="white-space:nowrap">
                                     <?= number_format((int) ($inv['price_product'] ?? 0)) ?> <span class="cf"><?= $textbotlang['panel']['dashTomanShort'] ?></span>

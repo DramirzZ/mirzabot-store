@@ -6,6 +6,7 @@ require_auth();
 $search = trim($_GET['q'] ?? '');
 
 $status = $_GET['status'] ?? '';
+$accountType = $_GET['type'] ?? '';
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $perPage = 30;
 $offset = ($page - 1) * $perPage;
@@ -20,6 +21,11 @@ if ($status !== '') {
 
   $where[] = "Status = ?";
   $params[] = $status;
+}
+if ($accountType === 'test') {
+  $where[] = test_invoice_sql_condition();
+} elseif ($accountType === 'paid') {
+  $where[] = 'NOT ' . test_invoice_sql_condition();
 }
 $whereSQL = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
@@ -53,6 +59,12 @@ include __DIR__ . '/inc/layout_head.php';
   <div class="toolbar">
     <div class="toolbar-title"><?= $textbotlang['panel']['invoiceOrdersHeading'] ?> <small>(<?= number_format($total) ?>)</small></div>
     <form method="GET" id="invoiceForm" class="toolbar-end">
+      <select name="type" class="select" style="width:auto"
+        onchange="document.getElementById('invoiceForm').submit()">
+        <option value=""><?= ($panelLang ?? 'fa') === 'fa' ? 'همه اکانت‌ها' : 'All Accounts' ?></option>
+        <option value="paid" <?= $accountType === 'paid' ? 'selected' : '' ?>><?= ($panelLang ?? 'fa') === 'fa' ? 'فقط اکانت‌های عادی' : 'Regular Only' ?></option>
+        <option value="test" <?= $accountType === 'test' ? 'selected' : '' ?>><?= ($panelLang ?? 'fa') === 'fa' ? 'فقط اکانت‌های تست 🧪' : 'Test Only 🧪' ?></option>
+      </select>
       <select name="status" class="select" style="width:auto"
         onchange="document.getElementById('invoiceForm').submit()">
         <option value=""><?= $textbotlang['panel']['invoiceAllStatuses'] ?></option>
@@ -67,7 +79,7 @@ include __DIR__ . '/inc/layout_head.php';
         <button type="button" class="search-clear">✕</button>
         <button type="submit" class="search-btn"><?= $textbotlang['panel']['invoiceSearchBtn'] ?></button>
       </div>
-      <?php if ($search || $status): ?>
+      <?php if ($search || $status || $accountType): ?>
         <a href="invoice.php" class="btn-link" style="font-size:.78rem"><?= $textbotlang['panel']['invoiceClearBtn'] ?></a>
       <?php endif; ?>
     </form>
@@ -110,7 +122,7 @@ include __DIR__ . '/inc/layout_head.php';
             <tr>
               <td class="cf"><?= $i++ ?></td>
               <td class="cm"><?= htmlspecialchars($inv['id_user'] ?? '—') ?></td>
-              <td class="cs"><?= htmlspecialchars(trunc($inv['name_product'] ?? '—', 28)) ?></td>
+              <td class="cs"><?= htmlspecialchars(trunc($inv['name_product'] ?? '—', 28)) ?><?= is_test_invoice($inv) ? test_invoice_badge() : '' ?></td>
               <td class="cn cs"><?= number_format((int) ($inv['price_product'] ?? 0)) ?> <span class="cf"><?= $textbotlang['panel']['invoiceColTrackingCode'] ?></span></td>
               <td class="cf"><?= safe_date($inv['time_sell'] ?? null, 'Y/m/d') ?></td>
               <td><span class="tag <?= $cls ?>"><?= $lbl ?></span></td>
@@ -120,7 +132,7 @@ include __DIR__ . '/inc/layout_head.php';
     </table>
   </div>
 
-  <?php $pagerQuery = ['q' => $search, 'status' => $status]; $pagerLabel = $textbotlang['panel']['pagerRecords']; include __DIR__ . '/inc/pager.php'; ?>
+  <?php $pagerQuery = ['q' => $search, 'status' => $status, 'type' => $accountType]; $pagerLabel = $textbotlang['panel']['pagerRecords']; include __DIR__ . '/inc/pager.php'; ?>
 </div>
 
 <?php include __DIR__ . '/inc/layout_foot.php'; ?>

@@ -307,8 +307,8 @@ include __DIR__ . '/inc/layout_head.php';
                                     ?>
                                     <tr>
                                         <td class="cs"
-                                            style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                                            <?= htmlspecialchars($inv['name_product'] ?? '—') ?>
+                                            style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                                            <?= htmlspecialchars($inv['name_product'] ?? '—') ?><?= is_test_invoice($inv) ? test_invoice_badge() : '' ?>
                                         </td>
                                         <td class="cn cs" style="white-space:nowrap">
                                             <?= number_format((int) ($inv['price_product'] ?? 0)) ?> <span class="cf"><?= $textbotlang['panel']['userColName'] ?></span>
