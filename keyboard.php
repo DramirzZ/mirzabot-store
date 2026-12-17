@@ -1369,8 +1369,8 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
     }
     $countorder = null;
     while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        $hide_panel = json_decode($result['hide_panel'], true);
-        if (in_array($location, $hide_panel))
+        $hide_panel = json_decode((string) ($result['hide_panel'] ?? ''), true);
+        if (is_array($hide_panel) && in_array($location, $hide_panel))
             continue;
         if ($result['one_buy_status'] == "1") {
             if ($countorder === null) {

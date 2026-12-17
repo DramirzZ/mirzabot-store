@@ -1541,8 +1541,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $productextend = ['inline_keyboard' => []];
         $statusshowprice = config_get('shop', "statusshowprice");
         while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $hide_panel = json_decode($result['hide_panel'], true);
-            if (in_array($nameloc['Service_location'], $hide_panel))
+            $hide_panel = json_decode((string) ($result['hide_panel'] ?? ''), true);
+            if (is_array($hide_panel) && in_array($nameloc['Service_location'], $hide_panel))
                 continue;
             if (intval($user['pricediscount']) != 0) {
                 $resultper = ($result['price_product'] * $user['pricediscount']) / 100;
@@ -3737,7 +3737,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         } else {
             $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent ORDER BY display_order, id";
             $queryParams = [':loc' => $location, ':agent' => $user['agent']];
-            $statuscustomvolume = json_decode($marzban_list_get['customvolume'], true)[$user['agent']];
+            $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
             if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
                 $datakeyboard = "prodcutservices_";
             } else {
@@ -3762,7 +3762,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             return;
         }
         $statuscustom = false;
-        $statuscustomvolume = json_decode($marzban_list_get['customvolume'], true)[$user['agent']];
+        $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
         if ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale")
             $statuscustom = true;
         $monthkeyboard = keyboardTimeCategory($marzban_list_get['name_panel'], $user['agent'], "productmonth_", $panelBack, $statuscustom, false);
@@ -3797,7 +3797,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $queryParams = [':loc' => $userdate['name_panel'], ':agent' => $user['agent'], ':category' => $categorynames];
     }
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
-    $statuscustomvolume = json_decode($marzban_list_get['customvolume'], true)[$user['agent']];
+    $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
         $datakeyboard = "prodcutservices_";
     } else {

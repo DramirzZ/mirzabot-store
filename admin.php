@@ -1,8 +1,12 @@
 <?php
 #----------------[  admin section  ]------------------#
-$version = file_get_contents('version');
+$version = trim((string) @file_get_contents('version'));
+$miniappVersion = trim((string) (@file_get_contents(__DIR__ . '/app/version') ?: '0.1.1'));
 $textadmin = ["panel", "/panel", $textbotlang['Admin']['panelAdmin']];
-$text_panel_admin_login_template = sprintf($textbotlang['Admin']['report']['aboutBot'], $version);
+$aboutBotTpl = (string) ($textbotlang['Admin']['report']['aboutBot'] ?? '%s');
+$text_panel_admin_login_template = substr_count($aboutBotTpl, '%s') >= 2
+    ? sprintf($aboutBotTpl, $version, $miniappVersion)
+    : sprintf($aboutBotTpl, $version);
 $aboutBotKeyboard = null;
 
 if (!in_array($from_id, $admin_ids))
