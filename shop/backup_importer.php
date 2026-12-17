@@ -711,8 +711,9 @@ function backupImportDdBotSql(PDO $pdo, string $sql): array
                     continue;
                 }
                 $rewritten = preg_replace('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?' . preg_quote($m[1], '/') . '`?/i', "CREATE TABLE `{$prefix}{$t}`", $stmt, 1);
-                // Strip FOREIGN KEY constraints so temp tables load cleanly in any order
-                $rewritten = preg_replace('/,\s*CONSTRAINT\s+`?[^`]+`?\s+FOREIGN\s+KEY\s*\([^)]+\)\s+REFERENCES\s+[^,)]+(?:\s+ON\s+(?:DELETE|UPDATE)\s+[A-Z ]+)*/i', '', $rewritten);
+                // Strip FOREIGN KEY constraint lines cleanly (handles multi-clause ON DELETE / ON UPDATE)
+                $rewritten = preg_replace('/,?\s*\r?\n\s*CONSTRAINT\s+[^\r\n]*FOREIGN\s+KEY[^\r\n]*/i', '', $rewritten);
+                $rewritten = preg_replace('/,\s*(\r?\n\s*\))/', '$1', $rewritten);
                 try {
                     $pdo->exec($rewritten);
                 } catch (Throwable $e) {
