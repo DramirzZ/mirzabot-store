@@ -457,22 +457,23 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
 
     // 1. Users
     if ($tableExists('user')) {
-        $rows = $pdo->query("SELECT id, balance, phone_number, user_status, created_at FROM " . $tbl('user'))->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $pdo->query("SELECT * FROM " . $tbl('user'))->fetchAll(PDO::FETCH_ASSOC);
         $ins = $pdo->prepare("
             INSERT INTO user (id, step, username, Balance, number, User_Status, lang, register, agent, limit_usertest, roll_Status, verify)
             VALUES (?, 'home', 'none', ?, ?, ?, 'fa', ?, 'f', 1, 0, 'none')
-            ON DUPLICATE KEY UPDATE Balance = VALUES(Balance), number = VALUES(number)
+            ON DUPLICATE KEY UPDATE Balance = GREATEST(Balance, VALUES(Balance)), number = IF(number='none' OR number='', VALUES(number), number)
         ");
         foreach ($rows as $r) {
             $id = (string) ($r['id'] ?? '');
             if ($id === '') {
                 continue;
             }
-            $bal = max(0, (int) floor((float) ($r['balance'] ?? 0)));
-            $phone = (string) (!empty($r['phone_number']) ? $r['phone_number'] : 'none');
-            $stLower = strtolower((string) ($r['user_status'] ?? ''));
+            $bal = max(0, (int) floor((float) ($r['balance'] ?? $r['Balance'] ?? 0)));
+            $phone = (string) (!empty($r['phone_number']) ? $r['phone_number'] : (!empty($r['number']) ? $r['number'] : 'none'));
+            $stLower = strtolower((string) ($r['user_status'] ?? $r['User_Status'] ?? ''));
             $status = ($stLower === 'block' || $stLower === 'blocked') ? 'block' : 'Active';
-            $reg = !empty($r['created_at']) ? (string) (strtotime((string) $r['created_at']) ?: time()) : (string) time();
+            $regRaw = $r['created_at'] ?? $r['register'] ?? '';
+            $reg = is_numeric($regRaw) ? (string) $regRaw : (!empty($regRaw) ? (string) (strtotime((string) $regRaw) ?: time()) : (string) time());
             $ins->execute([$id, $bal, $phone, $status, $reg]);
             $stats['users']++;
         }
