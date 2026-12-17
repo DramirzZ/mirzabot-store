@@ -3,6 +3,9 @@
 function supplierApiRequest(array $supplier, string $method, string $path, ?array $body = null): array
 {
     $baseUrl = rtrim((string) ($supplier['base_url'] ?? ''), '/');
+    if (str_starts_with($path, '/api/v1') && str_ends_with($baseUrl, '/api/v1')) {
+        $baseUrl = substr($baseUrl, 0, -7);
+    }
     $apiKey = trim((string) ($supplier['api_key'] ?? ''));
     if ($baseUrl === '' || $apiKey === '') {
         return ['status' => 0, 'error' => 'Supplier base_url or api_key not configured'];
@@ -84,7 +87,12 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
     }
 
     $payload = $res['data'] ?? [];
-    $items = $payload['products'] ?? $payload['items'] ?? $payload['data'] ?? (isset($payload[0]) ? $payload : []);
+    $items = $payload['products']
+        ?? $payload['services']
+        ?? $payload['items']
+        ?? $payload['data']
+        ?? $payload['results']
+        ?? (isset($payload[0]) ? $payload : []);
     if (!is_array($items)) {
         return ['ok' => false, 'error' => 'Unexpected products list format from supplier'];
     }
@@ -100,15 +108,21 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
         if (!is_array($item)) {
             continue;
         }
-        $remoteId = (string) ($item['id'] ?? $item['product_id'] ?? $item['code'] ?? '');
+        $remoteId = (string) ($item['id'] ?? $item['product_id'] ?? $item['service_id'] ?? $item['code'] ?? $item['sku'] ?? '');
         $name = trim((string) ($item['name'] ?? $item['title'] ?? ''));
         if ($remoteId === '' || $name === '') {
             continue;
         }
         $seenIds[] = $remoteId;
         $desc = trim((string) ($item['description'] ?? $item['category'] ?? ''));
-        $basePrice = (float) ($item['price'] ?? $item['unit_price'] ?? 0);
+        $rawPrice = $item['price'] ?? $item['unit_price'] ?? null;
+        $basePrice = is_numeric($rawPrice) ? (float) $rawPrice : 0.0;
         $stock = (int) ($item['stock'] ?? $item['quantity'] ?? $item['available'] ?? 0);
+        $isOrderable = !array_key_exists('orderable', $item) || (bool) $item['orderable'];
+        $isActive = ($rawPrice !== null && $basePrice > 0 && $isOrderable) ? 1 : 0;
+        if (!$isOrderable) {
+            $stock = 0;
+        }
 
         $existingStmt = $pdo->prepare("SELECT * FROM shop_products WHERE supplier_id = ? AND supplier_product_id = ? LIMIT 1");
         $existingStmt->execute([$supplierId, $remoteId]);
@@ -121,18 +135,18 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
 
             $upd = $pdo->prepare("
                 UPDATE shop_products
-                SET name = ?, description = ?, price = ?, supplier_base_price = ?, supplier_stock = ?, is_active = 1
+                SET name = ?, description = ?, price = ?, supplier_base_price = ?, supplier_stock = ?, is_active = ?
                 WHERE id = ?
             ");
-            $upd->execute([$name, $desc, $sellPrice, $basePrice, $stock, $existing['id']]);
+            $upd->execute([$name, $desc, $sellPrice, $basePrice, $stock, $isActive, $existing['id']]);
         } else {
             $sellPrice = supplierComputeSellPrice($basePrice, $currencyRate, $defaultMarkupType, $defaultMarkupValue);
             $ins = $pdo->prepare("
                 INSERT INTO shop_products
                 (category_id, name, description, product_type, price, supplier_id, supplier_product_id, supplier_base_price, supplier_stock, is_active)
-                VALUES (?, ?, ?, 'supplier_api', ?, ?, ?, ?, ?, 1)
+                VALUES (?, ?, ?, 'supplier_api', ?, ?, ?, ?, ?, ?)
             ");
-            $ins->execute([$categoryId, $name, $desc, $sellPrice, $supplierId, $remoteId, $basePrice, $stock]);
+            $ins->execute([$categoryId, $name, $desc, $sellPrice, $supplierId, $remoteId, $basePrice, $stock, $isActive]);
         }
         $synced++;
     }
@@ -153,6 +167,7 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
 function supplierPlaceOrder(array $supplier, string $remoteProductId, int $quantity = 1): array
 {
     $payload = [
+        'service_id' => $remoteProductId,
         'product_id' => is_numeric($remoteProductId) ? (int) $remoteProductId : $remoteProductId,
         'quantity' => $quantity,
     ];
@@ -163,9 +178,12 @@ function supplierPlaceOrder(array $supplier, string $remoteProductId, int $quant
 
     $data = $res['data'] ?? [];
     $orderId = (string) ($data['order_id'] ?? $data['id'] ?? $data['order']['id'] ?? '');
-    $delivered = $data['items'] ?? $data['data'] ?? $data['credentials'] ?? $data['account'] ?? $data['delivery'] ?? $data;
+    $delivered = $data['products'] ?? $data['items'] ?? $data['data'] ?? $data['credentials'] ?? $data['account'] ?? $data['delivery'] ?? $data;
     if (is_array($delivered)) {
-        $deliveryText = json_encode($delivered, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        $allStrings = !empty($delivered) && count(array_filter($delivered, 'is_string')) === count($delivered);
+        $deliveryText = $allStrings
+            ? implode("\n", $delivered)
+            : json_encode($delivered, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     } else {
         $deliveryText = (string) $delivered;
     }
