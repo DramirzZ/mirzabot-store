@@ -3,6 +3,7 @@
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/service.php';
+require_once __DIR__ . '/backup_importer.php';
 
 function shopBuildMainInlineMenu(PDO $pdo, array $user): string
 {
@@ -289,6 +290,9 @@ function shopAdminMenuKeyboard(): string
             [
                 ['text' => '🔄 همگام‌سازی موجودی و قیمت تأمین‌کننده‌ها', 'callback_data' => 'shopadm_sync_sups'],
             ],
+            [
+                ['text' => '📥 ایمپورت هر نوع بکاپ (.sql/.zip/.json/.csv)', 'callback_data' => 'shopadm_import_backup'],
+            ],
         ],
     ]);
 }
@@ -411,6 +415,71 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
             ? "✅ همگام‌سازی اولیه انجام شد: <b>{$sync['synced']}</b> محصول دریافت شد."
             : "⚠️ تأمین‌کننده ذخیره شد اما خطا در همگام‌سازی: " . htmlspecialchars((string) ($sync['error'] ?? ''), ENT_QUOTES, 'UTF-8');
         sendmessage($from_id, $syncMsg, shopAdminMenuKeyboard(), 'HTML');
+        return true;
+    }
+
+    if ($datain === 'shopadm_import_backup') {
+        step('shopadm_step_import_backup', $from_id);
+        sendmessage(
+            $from_id,
+            "📥 <b>ایمپورت جامع بکاپ</b>\n\n"
+            . "هر فایل بکاپی با فرمت <code>.sql</code>، <code>.sql.gz</code>، <code>.zip</code>، <code>.json</code> یا <code>.csv</code> را همینجا به صورت فایل (Document) ارسال کنید.\n\n"
+            . "🛡 قبل از ایمپورت، به صورت خودکار یک اسنپ‌شات امنیتی گرفته می‌شود و پس از ایمپورت ساختار جداول به آخرین نسخه ارتقا می‌یابد.\n"
+            . "<i>(برای فایل‌های بالای ۲۰ مگابایت از بخش «بکاپ و ایمپورت» در پنل وب یا دستور CLI استفاده کنید.)</i>",
+            $backadmin,
+            'HTML'
+        );
+        return true;
+    }
+    if ($step === 'shopadm_step_import_backup') {
+        global $update, $APIKEY;
+        $doc = $update['message']['document'] ?? null;
+        if (!$doc || empty($doc['file_id'])) {
+            sendmessage($from_id, "❌ لطفاً فایل بکاپ را به صورت Document ارسال کنید.", $backadmin, 'HTML');
+            return true;
+        }
+        $fileName = (string) ($doc['file_name'] ?? 'backup.sql');
+        $fileInfo = json_decode((string) @file_get_contents("https://api.telegram.org/bot{$APIKEY}/getFile?file_id=" . urlencode((string) $doc['file_id'])), true);
+        $tgPath = $fileInfo['result']['file_path'] ?? '';
+        if ($tgPath === '') {
+            sendmessage($from_id, "❌ خطا در دریافت فایل از تلگرام (احتمالاً حجم فایل بالای ۲۰ مگابایت است؛ از پنل وب استفاده کنید).", shopAdminMenuKeyboard(), 'HTML');
+            step('home', $from_id);
+            return true;
+        }
+        $tmpFile = tempnam(sys_get_temp_dir(), 'mirza_imp_');
+        $rawBytes = @file_get_contents("https://api.telegram.org/file/bot{$APIKEY}/{$tgPath}");
+        if ($rawBytes === false) {
+            @unlink($tmpFile);
+            sendmessage($from_id, "❌ دانلود فایل بکاپ ناموفق بود.", shopAdminMenuKeyboard(), 'HTML');
+            step('home', $from_id);
+            return true;
+        }
+        file_put_contents($tmpFile, $rawBytes);
+        $res = backupImportFile($pdo, $tmpFile, $fileName, 'merge', true);
+        @unlink($tmpFile);
+        step('home', $from_id);
+
+        if (!empty($res['ok'])) {
+            $filesList = implode("\n", array_map(fn($x) => '• ' . htmlspecialchars($x, ENT_QUOTES, 'UTF-8'), $res['files'] ?? []));
+            $snap = htmlspecialchars((string) ($res['snapshot'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $errNote = !empty($res['errors']) ? ("\n⚠️ هشدارها: " . count($res['errors'])) : '';
+            sendmessage(
+                $from_id,
+                "✅ <b>ایمپورت بکاپ با موفقیت انجام شد!</b>\n\n"
+                . "🛡 اسنپ‌شات امنیتی: <code>{$snap}</code>\n"
+                . "📊 تعداد عملیات موفق: <b>" . (int) $res['executed'] . "</b>\n\n"
+                . "{$filesList}{$errNote}",
+                shopAdminMenuKeyboard(),
+                'HTML'
+            );
+        } else {
+            sendmessage(
+                $from_id,
+                "❌ خطا در ایمپورت بکاپ: " . htmlspecialchars((string) ($res['error'] ?? 'Unknown error'), ENT_QUOTES, 'UTF-8'),
+                shopAdminMenuKeyboard(),
+                'HTML'
+            );
+        }
         return true;
     }
 

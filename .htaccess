@@ -3,18 +3,17 @@
     RewriteCond %{DOCUMENT_ROOT}/install/index.php -f
     RewriteCond %{REQUEST_URI} !^/install/
     RewriteRule ^ - [F,L]
+
+    # Block direct HTTP access ONLY to root-level internal PHP files (do not affect /panel/ or /api/ subdirectories)
+    RewriteRule ^(config|function|botapi|admin|keyboard|panels|jdf|request|table|restore_disabledn)\.php$ - [F,L]
 </IfModule>
 
 <IfModule mod_headers.c>
-    Header always set X-Content-Type-Options "nosniff"
-    Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set Referrer-Policy "same-origin"
-    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "same-origin"
+    Header set Permissions-Policy "camera=(), microphone=(), geolocation=()"
 </IfModule>
-
-<FilesMatch "^(config|function|botapi|admin|keyboard|panels|jdf|request|table|restore_disabledn)\.php$">
-    Require all denied
-</FilesMatch>
 
 <Files "*.txt">
     Require all denied

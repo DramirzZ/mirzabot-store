@@ -145,6 +145,11 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
         </div>
         <div class="nav-section">
           <div class="nav-heading"><?= $textbotlang['panel']['layoutSidebarToggleLabel'] ?></div>
+          <a href="backup.php" class="nav-item <?= $activeNav === 'backup' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'بکاپ و ایمپورت' : 'Backup & Import' ?>">
+            <span class="nav-icon"><?= icon('server') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'بکاپ و ایمپورت' : 'Backup & Import' ?></span>
+          </a>
           <a href="settings.php" class="nav-item <?= $activeNav === 'settings' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['layoutPageTitleSettings'] ?>">
             <span class="nav-icon"><?= icon('settings') ?></span><span

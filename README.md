@@ -11,6 +11,8 @@
 [![العربية](https://img.shields.io/badge/lang-العربية-brightgreen.svg)](docs/README.ar.md)
 [![Русский](https://img.shields.io/badge/lang-Русский-red.svg)](docs/README.ru.md)
 [![中文](https://img.shields.io/badge/lang-中文-yellow.svg)](docs/README.zh.md)
+[![Quick-Start EN](https://img.shields.io/badge/QuickStart-EN-crimson.svg)](docs/QUICKSTART.en.md)
+[![راهنمای نصب فارسی](https://img.shields.io/badge/QuickStart-فارسی-crimson.svg)](docs/QUICKSTART.fa.md)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 </div>

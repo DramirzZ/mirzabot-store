@@ -9,6 +9,7 @@
 [![العربية](https://img.shields.io/badge/lang-العربية-brightgreen.svg)](README.ar.md)
 [![Русский](https://img.shields.io/badge/lang-Русский-red.svg)](README.ru.md)
 [![中文](https://img.shields.io/badge/lang-中文-yellow.svg)](README.zh.md)
+[![راهنمای گام‌به‌گام نصب](https://img.shields.io/badge/راهنمای_نصب-QuickStart-crimson.svg)](QUICKSTART.fa.md)
 
 </div>
 
