@@ -5,9 +5,6 @@ require_once __DIR__ . '/../shop/i18n.php';
 require_once __DIR__ . '/../shop/menu_styles.php';
 require_auth();
 
-$allowedStyles = ['', 'primary', 'success', 'danger'];
-
-// Save JSON API handler
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $payload = json_decode((string) file_get_contents('php://input'), true);
@@ -18,37 +15,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $action = (string) ($payload['action'] ?? 'save');
+    $action = (string) ($payload['action'] ?? '');
+    $sec = (string) ($payload['section'] ?? 'main');
 
-    if ($action === 'reset_main') {
-        config_set('setting', 'keyboardmain', json_encode(['keyboard' => menuDefaultMainKeyboard()]));
+    if ($action === 'reset_layout' && in_array($sec, ['main', 'shop', 'wallet'], true)) {
+        $def = $sec === 'main' ? menuDefaultMainKeyboard() : ($sec === 'shop' ? menuDefaultShopKeyboard() : menuDefaultWalletKeyboard());
+        menuLayoutSave($sec, $def);
         $styles = menuStylesLoad();
-        unset($styles['main']);
+        unset($styles[$sec]);
         menuStylesSave($styles);
         echo json_encode(['ok' => true]);
         exit;
     }
 
-    if ($action === 'reset_section') {
-        $sec = (string) ($payload['section'] ?? '');
-        if (in_array($sec, ['shop', 'wallet', 'payment'], true)) {
-            $styles = menuStylesLoad();
-            unset($styles[$sec]);
-            menuStylesSave($styles);
-            echo json_encode(['ok' => true]);
-            exit;
-        }
-    }
-
-    if ($action === 'save_main') {
+    if ($action === 'save_layout' && in_array($sec, ['main', 'shop', 'wallet'], true)) {
         $rows = $payload['rows'] ?? null;
         $labels = is_array($payload['labels'] ?? null) ? $payload['labels'] : [];
         if (!is_array($rows) || empty($rows)) {
             http_response_code(422);
-            echo json_encode(['ok' => false, 'error' => 'At least one row is required']);
+            echo json_encode(['ok' => false, 'error' => 'حداقل یک ردیف الزامی است']);
             exit;
         }
         $cleanRows = [];
+        $btnStyleMap = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
                 continue;
@@ -58,11 +47,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!is_array($btn) || empty($btn['text']) || !is_string($btn['text'])) {
                     continue;
                 }
-                $entry = ['text' => trim($btn['text'])];
+                $k = trim($btn['text']);
+                $entry = ['text' => $k];
                 $st = menuStyleNormalize($btn['style'] ?? '');
                 if ($st !== '') {
                     $entry['style'] = $st;
                 }
+                $btnStyleMap[$k] = $st;
                 $cleanRow[] = $entry;
             }
             if (!empty($cleanRow)) {
@@ -71,16 +62,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (empty($cleanRows)) {
             http_response_code(422);
-            echo json_encode(['ok' => false, 'error' => 'Keyboard cannot be empty']);
+            echo json_encode(['ok' => false, 'error' => 'منو نمی‌تواند خالی باشد']);
             exit;
         }
-        config_set('setting', 'keyboardmain', json_encode(['keyboard' => $cleanRows], JSON_UNESCAPED_UNICODE));
+        menuLayoutSave($sec, $cleanRows);
 
         $styles = menuStylesLoad();
-        $styles['main'] = [];
+        $styles[$sec] = [];
         foreach ($labels as $k => $v) {
-            if (is_string($k) && is_string($v) && trim($v) !== '') {
-                $styles['main'][$k] = ['label' => trim($v)];
+            if (is_string($k) && is_string($v)) {
+                $styles[$sec][$k] = [
+                    'label' => trim($v),
+                    'style' => $btnStyleMap[$k] ?? '',
+                ];
             }
         }
         menuStylesSave($styles);
@@ -88,25 +82,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    if ($action === 'save_section') {
-        $sec = (string) ($payload['section'] ?? '');
+    if ($action === 'save_payment') {
         $items = $payload['items'] ?? null;
-        if (!in_array($sec, ['shop', 'wallet', 'payment'], true) || !is_array($items)) {
+        if (!is_array($items)) {
             http_response_code(422);
-            echo json_encode(['ok' => false, 'error' => 'Invalid section']);
+            echo json_encode(['ok' => false, 'error' => 'Invalid items']);
             exit;
         }
         $styles = menuStylesLoad();
-        $styles[$sec] = [];
+        $styles['payment'] = [];
         foreach ($items as $k => $item) {
-            if (!is_string($k) || !is_array($item)) {
-                continue;
+            if (is_string($k) && is_array($item)) {
+                $styles['payment'][$k] = [
+                    'label' => trim((string) ($item['label'] ?? '')),
+                    'style' => menuStyleNormalize($item['style'] ?? ''),
+                ];
             }
-            $styles[$sec][$k] = [
-                'label' => trim((string) ($item['label'] ?? '')),
-                'style' => menuStyleNormalize($item['style'] ?? ''),
-            ];
         }
+        menuStylesSave($styles);
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($action === 'reset_payment') {
+        $styles = menuStylesLoad();
+        unset($styles['payment']);
         menuStylesSave($styles);
         echo json_encode(['ok' => true]);
         exit;
@@ -117,85 +117,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-// Prepare live data synced 100% with bot lang & config
 $botLang = languagechange(null, $panelLang);
 $fakeUser = ['lang' => $panelLang];
 $allStyles = menuStylesLoad();
 
-$mainCatalog = [
-    'text_shop' => shopT('btn_shop', $fakeUser),
-    'text_shop_orders' => shopT('btn_orders', $fakeUser),
-    'text_sell' => customEmojiLabelText($botLang['textbot']['sell'] ?? '🔐 خرید اشتراک'),
-    'text_extend' => customEmojiLabelText($botLang['textbot']['extend'] ?? '♻️ تمدید سرویس'),
-    'text_usertest' => customEmojiLabelText($botLang['textbot']['userTest'] ?? '🔑 اکانت تست'),
-    'text_wheel_luck' => customEmojiLabelText($botLang['textbot']['wheelLuck'] ?? '🎲 گردونه شانس'),
-    'text_Purchased_services' => customEmojiLabelText($botLang['textbot']['purchasedServices'] ?? '🛍 سرویس‌های من'),
-    'accountwallet' => customEmojiLabelText($botLang['textbot']['accountWallet'] ?? '🏦 کیف پول + شارژ'),
-    'text_affiliates' => customEmojiLabelText($botLang['textbot']['affiliates'] ?? '👥 زیرمجموعه‌گیری'),
-    'text_Tariff_list' => customEmojiLabelText($botLang['textbot']['tariffList'] ?? '💵 تعرفه اشتراک‌ها'),
-    'text_support' => customEmojiLabelText($botLang['textbot']['support'] ?? '☎️ پشتیبانی'),
-    'text_help' => customEmojiLabelText($botLang['textbot']['help'] ?? '📚 آموزش'),
-    'text_agentpanel' => customEmojiLabelText($botLang['textbot']['agentPanel'] ?? '🧑‍💼 پنل نمایندگی'),
-    'text_requestagent' => customEmojiLabelText($botLang['textbot']['requestAgent'] ?? '📝 درخواست نمایندگی'),
-];
-
-$mainLabels = [];
-foreach ($mainCatalog as $k => $def) {
-    $mainLabels[$k] = !empty($allStyles['main'][$k]['label']) ? (string) $allStyles['main'][$k]['label'] : $def;
-}
-
-$kbRaw = json_decode((string) (config_get('setting', 'keyboardmain') ?? ''), true);
-$mainRows = (is_array($kbRaw) && !empty($kbRaw['keyboard']) && is_array($kbRaw['keyboard']))
-    ? $kbRaw['keyboard']
-    : menuDefaultMainKeyboard();
-
-// Sub-menus configuration
-$subMenus = [
-    'shop' => [
-        'title' => $panelLang === 'fa' ? '🛒 منوی فروشگاه محصولات' : '🛒 Digital Shop Menu',
-        'items' => [
-            'btn_shop' => ['default' => shopT('btn_shop', $fakeUser), 'defaultStyle' => 'primary'],
-            'btn_orders' => ['default' => shopT('btn_orders', $fakeUser), 'defaultStyle' => ''],
-            'btn_recover' => ['default' => shopT('btn_recover', $fakeUser), 'defaultStyle' => ''],
-            'btn_apikey' => ['default' => shopT('btn_apikey', $fakeUser), 'defaultStyle' => ''],
-            'btn_buy' => ['default' => shopT('btn_buy', $fakeUser), 'defaultStyle' => 'success'],
-            'btn_revoke_key' => ['default' => shopT('btn_revoke_key', $fakeUser), 'defaultStyle' => 'danger'],
-            'btn_back' => ['default' => shopT('btn_back', $fakeUser), 'defaultStyle' => ''],
+$layoutMenus = [
+    'main' => [
+        'title' => '🏠 منوی اصلی ربات',
+        'catalog' => [
+            'text_shop' => shopT('btn_shop', $fakeUser),
+            'text_shop_orders' => shopT('btn_orders', $fakeUser),
+            'text_sell' => customEmojiLabelText($botLang['textbot']['sell'] ?? '🔐 خرید اشتراک'),
+            'text_extend' => customEmojiLabelText($botLang['textbot']['extend'] ?? '♻️ تمدید سرویس'),
+            'text_usertest' => customEmojiLabelText($botLang['textbot']['userTest'] ?? '🔑 اکانت تست'),
+            'text_wheel_luck' => customEmojiLabelText($botLang['textbot']['wheelLuck'] ?? '🎲 گردونه شانس'),
+            'text_Purchased_services' => customEmojiLabelText($botLang['textbot']['purchasedServices'] ?? '🛍 سرویس‌های من'),
+            'accountwallet' => customEmojiLabelText($botLang['textbot']['accountWallet'] ?? '🏦 کیف پول + شارژ'),
+            'text_affiliates' => customEmojiLabelText($botLang['textbot']['affiliates'] ?? '👥 زیرمجموعه‌گیری'),
+            'text_Tariff_list' => customEmojiLabelText($botLang['textbot']['tariffList'] ?? '💵 تعرفه اشتراک‌ها'),
+            'text_support' => customEmojiLabelText($botLang['textbot']['support'] ?? '☎️ پشتیبانی'),
+            'text_help' => customEmojiLabelText($botLang['textbot']['help'] ?? '📚 آموزش'),
+            'text_agentpanel' => customEmojiLabelText($botLang['textbot']['agentPanel'] ?? '🧑‍💼 پنل نمایندگی'),
+            'text_requestagent' => customEmojiLabelText($botLang['textbot']['requestAgent'] ?? '📝 درخواست نمایندگی'),
         ],
+        'rows' => menuLayoutLoad('main', menuDefaultMainKeyboard()),
+    ],
+    'shop' => [
+        'title' => '🛒 منوی اصلی فروشگاه محصولات',
+        'catalog' => [
+            'btn_shop' => shopT('btn_shop', $fakeUser),
+            'btn_orders' => shopT('btn_orders', $fakeUser),
+            'btn_recover' => shopT('btn_recover', $fakeUser),
+            'btn_apikey' => shopT('btn_apikey', $fakeUser),
+        ],
+        'rows' => menuLayoutLoad('shop', menuDefaultShopKeyboard()),
     ],
     'wallet' => [
-        'title' => $panelLang === 'fa' ? '🏦 منوی کیف پول و حساب' : '🏦 Wallet & Account Menu',
-        'items' => [
-            'discount' => ['default' => customEmojiLabelText($botLang['textbot']['discount'] ?? '🎁 کد هدیه'), 'defaultStyle' => ''],
-            'addBalance' => ['default' => customEmojiLabelText($botLang['textbot']['addBalance'] ?? '💳 شارژ حساب'), 'defaultStyle' => 'success'],
-            'changeButton' => ['default' => customEmojiLabelText($botLang['language']['changeButton'] ?? '🌏 تغییر زبان'), 'defaultStyle' => 'primary'],
-            'backbtn' => ['default' => customEmojiLabelText($botLang['users']['backbtn'] ?? '🔙 بازگشت'), 'defaultStyle' => ''],
+        'title' => '🏦 منوی کیف پول و حساب',
+        'catalog' => [
+            'discount' => customEmojiLabelText($botLang['textbot']['discount'] ?? '🎁 کد هدیه'),
+            'addBalance' => customEmojiLabelText($botLang['textbot']['addBalance'] ?? '💳 شارژ حساب'),
+            'changeButton' => customEmojiLabelText($botLang['language']['changeButton'] ?? '🌏 تغییر زبان'),
+            'backbtn' => customEmojiLabelText($botLang['users']['backbtn'] ?? '🔙 بازگشت'),
         ],
-    ],
-    'payment' => [
-        'title' => $panelLang === 'fa' ? '💳 منوی درگاه‌های پرداخت' : '💳 Payment Gateways Menu',
-        'items' => [
-            'tetrapay' => ['default' => $botLang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'defaultStyle' => 'primary'],
-            'zarinPal' => ['default' => customEmojiLabelText($botLang['textbot']['zarinPal'] ?? '💳 زرین‌پال'), 'defaultStyle' => ''],
-            'variza' => ['default' => customEmojiLabelText($botLang['textbot']['variza'] ?? '💳 واریزا'), 'defaultStyle' => ''],
-            'starTelegram' => ['default' => customEmojiLabelText($botLang['textbot']['starTelegram'] ?? '⭐ Telegram Stars'), 'defaultStyle' => 'success'],
-        ],
+        'rows' => menuLayoutLoad('wallet', menuDefaultWalletKeyboard()),
     ],
 ];
 
-$subMenusData = [];
-foreach ($subMenus as $sec => $meta) {
-    $subMenusData[$sec] = [];
-    foreach ($meta['items'] as $k => $info) {
-        $cfg = menuBtnConfig($sec, $k, $info['default'], $info['defaultStyle']);
-        $subMenusData[$sec][$k] = ['label' => $cfg['text'], 'style' => $cfg['style'], 'default' => $info['default']];
+foreach ($layoutMenus as $sec => &$meta) {
+    $meta['labels'] = [];
+    foreach ($meta['catalog'] as $k => $def) {
+        $meta['labels'][$k] = !empty($allStyles[$sec][$k]['label']) ? (string) $allStyles[$sec][$k]['label'] : $def;
     }
 }
+unset($meta);
 
-$pageTitle = $panelLang === 'fa' ? 'مدیریت دکمه‌ها و رنگ منوها' : 'Menus & Button Colors Editor';
+$paymentItems = [];
+$payDefs = [
+    'tetrapay' => [$botLang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'primary'],
+    'zarinPal' => [customEmojiLabelText($botLang['textbot']['zarinPal'] ?? '💳 زرین‌پال'), ''],
+    'variza' => [customEmojiLabelText($botLang['textbot']['variza'] ?? '💳 واریزا'), ''],
+    'starTelegram' => [customEmojiLabelText($botLang['textbot']['starTelegram'] ?? '⭐ Telegram Stars'), 'success'],
+];
+foreach ($payDefs as $pk => [$pDef, $pSt]) {
+    $cfg = menuBtnConfig('payment', $pk, $pDef, $pSt);
+    $paymentItems[$pk] = ['label' => $cfg['text'], 'style' => $cfg['style']];
+}
+
+$pageTitle = $panelLang === 'fa' ? 'مدیریت چیدمان و رنگ منوها' : 'Visual Menus & Colors Editor';
 $pageLede = $panelLang === 'fa'
-    ? 'روی هر دکمه به صورت جداگانه کلیک کنید تا متن، رنگ و جایگاه آن را در تمام منوهای ربات ویرایش کنید.'
-    : 'Click any individual button to customize its label, Telegram color, and position across all bot menus.';
+    ? 'چیدمان سطرها، متن و رنگ تلگرامی تک‌تک دکمه‌ها را برای منوی اصلی، فروشگاه، کیف پول و درگاه‌ها به صورت بصری ویرایش کنید.'
+    : 'Visually edit row layout, labels, and Telegram button colors for Main, Shop, Wallet, and Payment menus.';
 $activeNav = 'keyboard';
 include __DIR__ . '/inc/layout_head.php';
 ?>
@@ -231,65 +223,58 @@ include __DIR__ . '/inc/layout_head.php';
     <button class="ke-tab active" data-tab="main" onclick="switchTab('main')">🏠 منوی اصلی ربات</button>
     <button class="ke-tab" data-tab="shop" onclick="switchTab('shop')">🛒 منوی فروشگاه</button>
     <button class="ke-tab" data-tab="wallet" onclick="switchTab('wallet')">🏦 منوی کیف پول و حساب</button>
-    <button class="ke-tab" data-tab="payment" onclick="switchTab('payment')">💳 منوی درگاه‌های پرداخت</button>
+    <button class="ke-tab" data-tab="payment" onclick="switchTab('payment')">💳 دکمه‌های درگاه‌ها</button>
 </div>
 
-<div id="pane-main" class="ke-grid fade-up">
+<div id="pane-visual" class="ke-grid fade-up">
     <div class="card">
         <div class="card-head">
             <div>
-                <div class="card-title">پیش‌نمایش زنده منوی اصلی تلگرام</div>
-                <div class="card-subtitle">روی هر دکمه (تک‌به‌تک) کلیک کنید تا متن، رنگ و جایگاهش را تغییر دهید</div>
+                <div class="card-title" id="visTitle">🏠 منوی اصلی ربات</div>
+                <div class="card-subtitle">روی هر دکمه (تک‌به‌تک) کلیک کنید تا متن، رنگ و چیدمانش را تغییر دهید</div>
             </div>
             <div style="display:flex;gap:8px">
-                <button class="btn btn-ghost btn-sm" onclick="resetMain()">♻️ پیش‌فرض</button>
-                <button class="btn btn-primary btn-sm" onclick="saveMain()">💾 ذخیره تغییرات</button>
+                <button class="btn btn-ghost btn-sm" onclick="resetCurrentLayout()">♻️ پیش‌فرض</button>
+                <button class="btn btn-primary btn-sm" onclick="saveCurrentLayout()">💾 ذخیره تغییرات</button>
             </div>
         </div>
         <div class="card-body">
-            <div class="tg-phone" id="mainPreview"></div>
+            <div class="tg-phone" id="visPreview"></div>
             <div style="margin-top:14px">
                 <div style="font-size:.76rem;color:var(--mute);margin-bottom:6px">دکمه‌های مخفی (برای اضافه کردن به منو کلیک کنید):</div>
-                <div id="mainPool"></div>
+                <div id="visPool"></div>
             </div>
         </div>
     </div>
 
     <div class="card">
-        <div class="card-head">
-            <div class="card-title">🎨 ویرایشگر دکمه انتخاب‌شده</div>
-        </div>
-        <div class="card-body" id="mainInspector">
-            <div style="color:var(--dim);font-size:.84rem;padding:20px 0;text-align:center">
-                روی یکی از دکمه‌های سمت راست/چپ کلیک کنید تا تنظیماتش باز شود.
-            </div>
+        <div class="card-head"><div class="card-title">🎨 ویرایشگر دکمه انتخاب‌شده</div></div>
+        <div class="card-body" id="visInspector">
+            <div style="color:var(--dim);font-size:.84rem;padding:20px 0;text-align:center">روی یک دکمه کلیک کنید.</div>
         </div>
     </div>
 </div>
 
-<?php foreach (['shop', 'wallet', 'payment'] as $sec): ?>
-<div id="pane-<?= $sec ?>" class="card fade-up" style="display:none">
+<div id="pane-payment" class="card fade-up" style="display:none">
     <div class="card-head">
         <div>
-            <div class="card-title"><?= htmlspecialchars($subMenus[$sec]['title']) ?></div>
-            <div class="card-subtitle">ویرایش متن و رنگ تلگرامی تک‌تک دکمه‌های این منو</div>
+            <div class="card-title">💳 ویرایش متن و رنگ دکمه‌های درگاه‌های پرداخت</div>
+            <div class="card-subtitle">رنگ و عنوان دکمه‌های نمایش داده‌شده در صفحه انتخاب درگاه</div>
         </div>
         <div style="display:flex;gap:8px">
-            <button class="btn btn-ghost btn-sm" onclick="resetSection('<?= $sec ?>')">♻️ پیش‌فرض</button>
-            <button class="btn btn-primary btn-sm" onclick="saveSection('<?= $sec ?>')">💾 ذخیره تغییرات</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetPayment()">♻️ پیش‌فرض</button>
+            <button class="btn btn-primary btn-sm" onclick="savePayment()">💾 ذخیره تغییرات</button>
         </div>
     </div>
-    <div class="card-body" id="sec-body-<?= $sec ?>"></div>
+    <div class="card-body" id="paymentBody"></div>
 </div>
-<?php endforeach; ?>
 
 <script>
 const CSRF = <?= json_encode(csrf_token()) ?>;
-const MAIN_CATALOG = <?= json_encode($mainCatalog, JSON_UNESCAPED_UNICODE) ?>;
-let mainRows = <?= json_encode($mainRows, JSON_UNESCAPED_UNICODE) ?>;
-let mainLabels = <?= json_encode($mainLabels, JSON_UNESCAPED_UNICODE) ?>;
-let subMenus = <?= json_encode($subMenusData, JSON_UNESCAPED_UNICODE) ?>;
-let sel = null; // {r, c}
+const MENUS = <?= json_encode($layoutMenus, JSON_UNESCAPED_UNICODE) ?>;
+let paymentItems = <?= json_encode($paymentItems, JSON_UNESCAPED_UNICODE) ?>;
+let activeTab = 'main';
+let sel = null;
 
 const COLOR_OPTS = [
   { val: '',        label: 'پیش‌فرض', sw: '#2A2D39' },
@@ -299,21 +284,32 @@ const COLOR_OPTS = [
 ];
 
 function switchTab(t) {
+  activeTab = t;
+  sel = null;
   document.querySelectorAll('.ke-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-  document.getElementById('pane-main').style.display = (t === 'main') ? '' : 'none';
-  ['shop','wallet','payment'].forEach(s => {
-    document.getElementById('pane-' + s).style.display = (t === s) ? '' : 'none';
-  });
+  if (t === 'payment') {
+    document.getElementById('pane-visual').style.display = 'none';
+    document.getElementById('pane-payment').style.display = '';
+    renderPayment();
+  } else {
+    document.getElementById('pane-visual').style.display = '';
+    document.getElementById('pane-payment').style.display = 'none';
+    document.getElementById('visTitle').textContent = MENUS[t].title;
+    renderVisual();
+    renderInspector();
+  }
 }
 
-function renderMain() {
-  const wrap = document.getElementById('mainPreview');
+function curMenu() { return MENUS[activeTab]; }
+
+function renderVisual() {
+  const m = curMenu();
+  const wrap = document.getElementById('visPreview');
   wrap.innerHTML = '';
   const used = new Set();
-  mainRows.forEach((row, r) => {
+  m.rows.forEach((row, r) => {
     const rowEl = document.createElement('div');
     rowEl.className = 'tg-row';
-
     const ctrl = document.createElement('div');
     ctrl.className = 'tg-row-ctrl';
     ctrl.innerHTML = `<button title="ردیف بالا" onclick="moveRow(${r},-1)">▲</button><button title="ردیف پایین" onclick="moveRow(${r},1)">▼</button>`;
@@ -326,43 +322,44 @@ function renderMain() {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tg-btn' + (btn.style ? ' st-' + btn.style : '') + (sel && sel.r === r && sel.c === c ? ' selected' : '');
-      b.textContent = mainLabels[btn.text] || MAIN_CATALOG[btn.text] || btn.text;
-      b.onclick = () => { sel = { r, c }; renderMain(); renderInspector(); };
+      b.textContent = m.labels[btn.text] || m.catalog[btn.text] || btn.text;
+      b.onclick = () => { sel = { r, c }; renderVisual(); renderInspector(); };
       btns.appendChild(b);
     });
     rowEl.appendChild(btns);
     wrap.appendChild(rowEl);
   });
 
-  const pool = document.getElementById('mainPool');
+  const pool = document.getElementById('visPool');
   pool.innerHTML = '';
-  Object.keys(MAIN_CATALOG).forEach(k => {
+  Object.keys(m.catalog).forEach(k => {
     if (!used.has(k)) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'pool-chip';
-      chip.textContent = '+ ' + (mainLabels[k] || MAIN_CATALOG[k]);
+      chip.textContent = '+ ' + (m.labels[k] || m.catalog[k]);
       chip.onclick = () => {
-        mainRows.push([{ text: k }]);
-        sel = { r: mainRows.length - 1, c: 0 };
-        renderMain(); renderInspector();
+        m.rows.push([{ text: k }]);
+        sel = { r: m.rows.length - 1, c: 0 };
+        renderVisual(); renderInspector();
       };
       pool.appendChild(chip);
     }
   });
   if (!pool.children.length) {
-    pool.innerHTML = '<span style="font-size:.76rem;color:var(--dim)">همه دکمه‌ها در منو فعال هستند.</span>';
+    pool.innerHTML = '<span style="font-size:.76rem;color:var(--dim)">همه دکمه‌ها در این منو فعال هستند.</span>';
   }
 }
 
 function renderInspector() {
-  const box = document.getElementById('mainInspector');
-  if (!sel || !mainRows[sel.r] || !mainRows[sel.r][sel.c]) {
-    box.innerHTML = '<div style="color:var(--dim);font-size:.84rem;padding:20px 0;text-align:center">روی یک دکمه کلیک کنید.</div>';
+  const box = document.getElementById('visInspector');
+  const m = curMenu();
+  if (!sel || !m.rows[sel.r] || !m.rows[sel.r][sel.c]) {
+    box.innerHTML = '<div style="color:var(--dim);font-size:.84rem;padding:20px 0;text-align:center">روی یکی از دکمه‌ها کلیک کنید تا تنظیماتش باز شود.</div>';
     return;
   }
-  const btn = mainRows[sel.r][sel.c];
-  const curLabel = mainLabels[btn.text] || MAIN_CATALOG[btn.text] || btn.text;
+  const btn = m.rows[sel.r][sel.c];
+  const curLabel = m.labels[btn.text] || m.catalog[btn.text] || btn.text;
   const curStyle = btn.style || '';
 
   box.innerHTML = `
@@ -376,8 +373,7 @@ function renderInspector() {
         <div class="color-pills">
           ${COLOR_OPTS.map(o => `
             <button type="button" class="cpill ${curStyle === o.val ? 'active' : ''}" onclick="setBtnColor('${o.val}')">
-              <span class="sw" style="background:${o.sw}"></span>
-              <span>${o.label}</span>
+              <span class="sw" style="background:${o.sw}"></span><span>${o.label}</span>
             </button>
           `).join('')}
         </div>
@@ -385,7 +381,7 @@ function renderInspector() {
       <div class="field">
         <label>چیدمان این دکمه</label>
         <div style="display:flex;flex-wrap:wrap;gap:6px">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="moveBtnHorizontal(-1)">➡️ جابجایی</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="moveBtnHorizontal()">➡️ جابجایی</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="splitToNewRow()">⤵️ انتقال به ردیف جدا</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="mergeWithPrevRow()">⤴️ ادغام با ردیف بالا</button>
           <button type="button" class="btn btn-no btn-sm" onclick="removeSelectedBtn()">🗑 حذف از منو</button>
@@ -394,63 +390,60 @@ function renderInspector() {
     </div>
   `;
   document.getElementById('inspLabel').addEventListener('input', (e) => {
-    mainLabels[btn.text] = e.target.value;
-    renderMain();
+    m.labels[btn.text] = e.target.value;
+    renderVisual();
   });
 }
 
 function setBtnColor(val) {
   if (!sel) return;
-  if (val) mainRows[sel.r][sel.c].style = val;
-  else delete mainRows[sel.r][sel.c].style;
-  renderMain(); renderInspector();
+  const b = curMenu().rows[sel.r][sel.c];
+  if (val) b.style = val; else delete b.style;
+  renderVisual(); renderInspector();
 }
-
 function moveRow(r, dir) {
+  const rows = curMenu().rows;
   const nr = r + dir;
-  if (nr < 0 || nr >= mainRows.length) return;
-  const tmp = mainRows[r]; mainRows[r] = mainRows[nr]; mainRows[nr] = tmp;
-  if (sel && sel.r === r) sel.r = nr;
-  else if (sel && sel.r === nr) sel.r = r;
-  renderMain(); renderInspector();
+  if (nr < 0 || nr >= rows.length) return;
+  [rows[r], rows[nr]] = [rows[nr], rows[r]];
+  if (sel && sel.r === r) sel.r = nr; else if (sel && sel.r === nr) sel.r = r;
+  renderVisual(); renderInspector();
 }
-
-function moveBtnHorizontal(dir) {
+function moveBtnHorizontal() {
   if (!sel) return;
-  const row = mainRows[sel.r];
+  const row = curMenu().rows[sel.r];
   if (row.length < 2) return;
   const nc = (sel.c + 1) % row.length;
-  const tmp = row[sel.c]; row[sel.c] = row[nc]; row[nc] = tmp;
+  [row[sel.c], row[nc]] = [row[nc], row[sel.c]];
   sel.c = nc;
-  renderMain(); renderInspector();
+  renderVisual(); renderInspector();
 }
-
 function splitToNewRow() {
   if (!sel) return;
-  const row = mainRows[sel.r];
-  if (row.length <= 1) return;
-  const [item] = row.splice(sel.c, 1);
-  mainRows.splice(sel.r + 1, 0, [item]);
+  const rows = curMenu().rows;
+  if (rows[sel.r].length <= 1) return;
+  const [item] = rows[sel.r].splice(sel.c, 1);
+  rows.splice(sel.r + 1, 0, [item]);
   sel = { r: sel.r + 1, c: 0 };
-  renderMain(); renderInspector();
+  renderVisual(); renderInspector();
 }
-
 function mergeWithPrevRow() {
   if (!sel || sel.r === 0) return;
-  if (mainRows[sel.r - 1].length >= 3) { toast('حداکثر ۳ دکمه در هر ردیف مجاز است', 'warn'); return; }
-  const [item] = mainRows[sel.r].splice(sel.c, 1);
-  if (mainRows[sel.r].length === 0) mainRows.splice(sel.r, 1);
-  mainRows[sel.r - 1].push(item);
-  sel = { r: sel.r - 1, c: mainRows[sel.r - 1].length - 1 };
-  renderMain(); renderInspector();
+  const rows = curMenu().rows;
+  if (rows[sel.r - 1].length >= 3) { toast('حداکثر ۳ دکمه در هر ردیف مجاز است', 'warn'); return; }
+  const [item] = rows[sel.r].splice(sel.c, 1);
+  if (rows[sel.r].length === 0) rows.splice(sel.r, 1);
+  rows[sel.r - 1].push(item);
+  sel = { r: sel.r - 1, c: rows[sel.r - 1].length - 1 };
+  renderVisual(); renderInspector();
 }
-
 function removeSelectedBtn() {
   if (!sel) return;
-  mainRows[sel.r].splice(sel.c, 1);
-  if (mainRows[sel.r].length === 0) mainRows.splice(sel.r, 1);
+  const rows = curMenu().rows;
+  rows[sel.r].splice(sel.c, 1);
+  if (rows[sel.r].length === 0) rows.splice(sel.r, 1);
   sel = null;
-  renderMain(); renderInspector();
+  renderVisual(); renderInspector();
 }
 
 async function apiPost(body) {
@@ -461,64 +454,43 @@ async function apiPost(body) {
   });
   return res.json();
 }
-
-async function saveMain() {
-  const out = await apiPost({ action: 'save_main', rows: mainRows, labels: mainLabels });
-  toast(out.ok ? '✅ منوی اصلی با موفقیت ذخیره شد!' : ('❌ ' + (out.error || 'خطا')), out.ok ? 'ok' : 'no');
+async function saveCurrentLayout() {
+  const m = curMenu();
+  const out = await apiPost({ action: 'save_layout', section: activeTab, rows: m.rows, labels: m.labels });
+  toast(out.ok ? '✅ چیدمان و رنگ منو ذخیره شد!' : ('❌ ' + (out.error || 'خطا')), out.ok ? 'ok' : 'no');
 }
-
-async function resetMain() {
-  const out = await apiPost({ action: 'reset_main' });
+async function resetCurrentLayout() {
+  const out = await apiPost({ action: 'reset_layout', section: activeTab });
   if (out.ok) location.reload();
 }
 
-function renderSubMenus() {
-  ['shop','wallet','payment'].forEach(sec => {
-    const body = document.getElementById('sec-body-' + sec);
-    body.innerHTML = '';
-    const items = subMenus[sec] || {};
-    Object.keys(items).forEach(k => {
-      const it = items[k];
-      const row = document.createElement('div');
-      row.style.cssText = 'display:grid;grid-template-columns:1fr 220px 140px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--hl)';
-      row.innerHTML = `
-        <div class="field">
-          <label><code>${k}</code></label>
-          <input type="text" class="input" value="${(it.label || '').replace(/"/g,'&quot;')}" oninput="subMenus['${sec}']['${k}'].label=this.value;updateSecPreview('${sec}','${k}')">
-        </div>
-        <div class="color-pills">
-          ${COLOR_OPTS.map(o => `
-            <button type="button" class="cpill ${(it.style||'')===o.val?'active':''}" onclick="subMenus['${sec}']['${k}'].style='${o.val}';renderSubMenus()">
-              <span class="sw" style="background:${o.sw}"></span>
-            </button>
-          `).join('')}
-        </div>
-        <div>
-          <div id="prev-${sec}-${k}" class="tg-btn ${it.style?'st-'+it.style:''}" style="pointer-events:none;font-size:.76rem;padding:8px">${it.label}</div>
-        </div>
-      `;
-      body.appendChild(row);
-    });
+function renderPayment() {
+  const body = document.getElementById('paymentBody');
+  body.innerHTML = '';
+  Object.keys(paymentItems).forEach(k => {
+    const it = paymentItems[k];
+    const row = document.createElement('div');
+    row.style.cssText = 'display:grid;grid-template-columns:1fr 220px 160px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--hl)';
+    row.innerHTML = `
+      <div class="field"><label><code>${k}</code></label>
+        <input type="text" class="input" value="${(it.label||'').replace(/"/g,'&quot;')}" oninput="paymentItems['${k}'].label=this.value;document.getElementById('pp-${k}').textContent=this.value">
+      </div>
+      <div class="color-pills">${COLOR_OPTS.map(o => `<button type="button" class="cpill ${(it.style||'')===o.val?'active':''}" onclick="paymentItems['${k}'].style='${o.val}';renderPayment()"><span class="sw" style="background:${o.sw}"></span></button>`).join('')}</div>
+      <div><div id="pp-${k}" class="tg-btn ${it.style?'st-'+it.style:''}" style="pointer-events:none;font-size:.76rem;padding:8px">${it.label}</div></div>
+    `;
+    body.appendChild(row);
   });
 }
-
-function updateSecPreview(sec, k) {
-  const el = document.getElementById('prev-' + sec + '-' + k);
-  if (el) el.textContent = subMenus[sec][k].label;
+async function savePayment() {
+  const out = await apiPost({ action: 'save_payment', items: paymentItems });
+  toast(out.ok ? '✅ دکمه‌های درگاه ذخیره شد!' : '❌ خطا', out.ok ? 'ok' : 'no');
 }
-
-async function saveSection(sec) {
-  const out = await apiPost({ action: 'save_section', section: sec, items: subMenus[sec] });
-  toast(out.ok ? '✅ تنظیمات منو ذخیره شد!' : ('❌ ' + (out.error || 'خطا')), out.ok ? 'ok' : 'no');
-}
-
-async function resetSection(sec) {
-  const out = await apiPost({ action: 'reset_section', section: sec });
+async function resetPayment() {
+  const out = await apiPost({ action: 'reset_payment' });
   if (out.ok) location.reload();
 }
 
-renderMain();
-renderSubMenus();
+renderVisual();
 </script>
 
 <?php include __DIR__ . '/inc/layout_foot.php'; ?>

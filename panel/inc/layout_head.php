@@ -126,6 +126,11 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <span class="nav-icon"><?= icon('package') ?></span><span
               class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionSystem'] ?></span>
           </a>
+          <a href="shop.php" class="nav-item <?= $activeNav === 'shop' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'فروشگاه و تأمین‌کننده API' : 'Digital Shop & API' ?>">
+            <span class="nav-icon"><?= icon('package') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'فروشگاه و API' : 'Shop & API' ?></span>
+          </a>
           <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">
             <span class="nav-icon"><?= icon('folder') ?></span><span
@@ -135,6 +140,11 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             title="<?= $textbotlang['panel']['layoutPageTitlePayment'] ?>">
             <span class="nav-icon"><?= icon('card') ?></span><span
               class="nav-label"><?= $textbotlang['panel']['layoutSearchBoxPlaceholder'] ?></span>
+          </a>
+          <a href="gateways.php" class="nav-item <?= $activeNav === 'gateways' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Payment Gateways' ?>">
+            <span class="nav-icon"><?= icon('card') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Gateways' ?></span>
           </a>
           <a href="keyboard.php" class="nav-item <?= $activeNav === 'keyboard' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['layoutPageTitleKeyboard'] ?>">

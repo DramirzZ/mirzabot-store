@@ -8,18 +8,39 @@ require_once __DIR__ . '/menu_styles.php';
 
 function shopBuildMainInlineMenu(PDO $pdo, array $user): string
 {
-    return json_encode([
-        'inline_keyboard' => [
-            [
-                menuInlineBtn('shop', 'btn_shop', shopT('btn_shop', $user), 'shop_cats', 'primary'),
-                menuInlineBtn('shop', 'btn_orders', shopT('btn_orders', $user), 'shop_orders'),
-            ],
-            [
-                menuInlineBtn('shop', 'btn_recover', shopT('btn_recover', $user), 'shop_recover'),
-                menuInlineBtn('shop', 'btn_apikey', shopT('btn_apikey', $user), 'shop_apikey'),
-            ],
-        ],
-    ]);
+    $callbackMap = [
+        'btn_shop' => ['cb' => 'shop_cats', 'def' => shopT('btn_shop', $user), 'st' => 'primary'],
+        'btn_orders' => ['cb' => 'shop_orders', 'def' => shopT('btn_orders', $user), 'st' => ''],
+        'btn_recover' => ['cb' => 'shop_recover', 'def' => shopT('btn_recover', $user), 'st' => ''],
+        'btn_apikey' => ['cb' => 'shop_apikey', 'def' => shopT('btn_apikey', $user), 'st' => ''],
+    ];
+    $layout = menuLayoutLoad('shop', menuDefaultShopKeyboard());
+    $rows = [];
+    foreach ($layout as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $outRow = [];
+        foreach ($row as $item) {
+            $k = (string) ($item['text'] ?? '');
+            if (!isset($callbackMap[$k])) {
+                continue;
+            }
+            $m = $callbackMap[$k];
+            $style = array_key_exists('style', $item) ? menuStyleNormalize((string) $item['style']) : $m['st'];
+            $cfg = menuBtnConfig('shop', $k, $m['def'], $style);
+            $btn = ['text' => $cfg['text'], 'callback_data' => $m['cb']];
+            $finalStyle = $style !== '' ? $style : $cfg['style'];
+            if ($finalStyle !== '') {
+                $btn['style'] = $finalStyle;
+            }
+            $outRow[] = $btn;
+        }
+        if (!empty($outRow)) {
+            $rows[] = $outRow;
+        }
+    }
+    return json_encode(['inline_keyboard' => $rows]);
 }
 
 function shopNotifyAdminsManualOrder(PDO $pdo, array $order, array $buyer): void

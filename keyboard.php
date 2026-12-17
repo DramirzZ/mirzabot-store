@@ -145,17 +145,39 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = json_encode($keyboard);
 }
 
+$walletCbMap = [
+    'discount' => ['cb' => 'Discount', 'def' => $textbotlang['textbot']['discount'], 'st' => ''],
+    'addBalance' => ['cb' => 'Add_Balance', 'def' => $textbotlang['textbot']['addBalance'], 'st' => 'success'],
+    'changeButton' => ['cb' => 'ّchange_language', 'def' => $textbotlang['language']['changeButton'], 'st' => 'primary'],
+    'backbtn' => ['cb' => 'backuser', 'def' => $textbotlang['users']['backbtn'], 'st' => ''],
+];
+$walletRows = [];
+foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
+    if (!is_array($wRow)) {
+        continue;
+    }
+    $outRow = [];
+    foreach ($wRow as $wItem) {
+        $wk = (string) ($wItem['text'] ?? '');
+        if (!isset($walletCbMap[$wk])) {
+            continue;
+        }
+        $wm = $walletCbMap[$wk];
+        $wStyle = array_key_exists('style', $wItem) ? menuStyleNormalize((string) $wItem['style']) : $wm['st'];
+        $wCfg = menuBtnConfig('wallet', $wk, $wm['def'], $wStyle);
+        $wBtn = ['text' => $wCfg['text'], 'callback_data' => $wm['cb']];
+        $wFinal = $wStyle !== '' ? $wStyle : $wCfg['style'];
+        if ($wFinal !== '') {
+            $wBtn['style'] = $wFinal;
+        }
+        $outRow[] = $wBtn;
+    }
+    if (!empty($outRow)) {
+        $walletRows[] = $outRow;
+    }
+}
 $keyboardPanel = json_encode([
-    'inline_keyboard' => [
-        [
-            menuInlineBtn('wallet', 'discount', $textbotlang['textbot']['discount'], 'Discount'),
-            menuInlineBtn('wallet', 'addBalance', $textbotlang['textbot']['addBalance'], 'Add_Balance', 'success')
-        ],
-        [
-            menuInlineBtn('wallet', 'changeButton', $textbotlang['language']['changeButton'], 'ّchange_language', 'primary'),
-        ],
-        [menuInlineBtn('wallet', 'backbtn', $textbotlang['users']['backbtn'], 'backuser')],
-    ],
+    'inline_keyboard' => $walletRows,
     'resize_keyboard' => true
 ]);
 if ($adminrulecheck['rule'] == "administrator") {

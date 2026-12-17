@@ -60,3 +60,43 @@ function menuDefaultMainKeyboard(): array
         [['text' => 'text_agentpanel'], ['text' => 'text_requestagent']],
     ];
 }
+
+function menuDefaultShopKeyboard(): array
+{
+    return [
+        [['text' => 'btn_shop', 'style' => 'primary'], ['text' => 'btn_orders']],
+        [['text' => 'btn_recover'], ['text' => 'btn_apikey']],
+    ];
+}
+
+function menuDefaultWalletKeyboard(): array
+{
+    return [
+        [['text' => 'discount'], ['text' => 'addBalance', 'style' => 'success']],
+        [['text' => 'changeButton', 'style' => 'primary']],
+        [['text' => 'backbtn']],
+    ];
+}
+
+function menuLayoutLoad(string $section, array $defaultRows): array
+{
+    if (!function_exists('config_get')) {
+        return $defaultRows;
+    }
+    $key = $section === 'main' ? 'keyboardmain' : ('menu_layout_' . $section);
+    $raw = config_get('setting', $key);
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+    if (is_array($decoded) && !empty($decoded['keyboard']) && is_array($decoded['keyboard'])) {
+        return $decoded['keyboard'];
+    }
+    return $defaultRows;
+}
+
+function menuLayoutSave(string $section, array $rows): void
+{
+    if (!function_exists('config_set')) {
+        return;
+    }
+    $key = $section === 'main' ? 'keyboardmain' : ('menu_layout_' . $section);
+    config_set('setting', $key, json_encode(['keyboard' => $rows], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
