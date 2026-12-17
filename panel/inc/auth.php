@@ -9,6 +9,12 @@ function require_auth(): void
         header('Location: login.php');
         exit;
     }
+    if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > 86400) {
+        session_destroy();
+        header('Location: login.php');
+        exit;
+    }
+    $_SESSION['last_activity'] = time();
     try {
         $admin = db_fetch($pdo, "SELECT id_admin, rule FROM admin WHERE username = ?", [$_SESSION['admin_user']]);
         if (!$admin || $admin['rule'] !== 'administrator') {

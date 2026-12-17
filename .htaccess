@@ -5,6 +5,17 @@
     RewriteRule ^ - [F,L]
 </IfModule>
 
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "same-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+<FilesMatch "^(config|function|botapi|admin|keyboard|panels|jdf|request|table|restore_disabledn)\.php$">
+    Require all denied
+</FilesMatch>
+
 <Files "*.txt">
     Require all denied
 </Files>

@@ -62,7 +62,7 @@ window.checkPwStr = function (val) {
 };
 
 (function () {
-    var cur = localStorage.getItem('panel-theme') || 'navy';
+    var cur = localStorage.getItem('panel-theme') || 'crimson';
     var card = document.querySelector('[data-tk="' + cur + '"]');
     if (card) card.classList.add('active');
 

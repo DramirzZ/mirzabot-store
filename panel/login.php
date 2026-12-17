@@ -12,7 +12,7 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $username = trim($_POST['username'] ?? '');
   $password = $_POST['password'] ?? '';
-  $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+  $ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
   if (!csrf_check_value($_POST['_csrf'] ?? '')) {
     $error = $textbotlang['panel']['loginWrongCredentials'];
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       session_regenerate_id(true);
       $_SESSION['admin_user'] = $admin['username'];
       $_SESSION['login_time'] = time();
-      $_SESSION['show_donate'] = true;
+      $_SESSION['last_activity'] = time();
       flash('success', $textbotlang['panel']['loginWelcomeBack'] . $admin['username']);
       header('Location: index.php');
       exit;
@@ -57,33 +57,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
   }
 }
+$isRtl = in_array($panelLang, ['fa', 'ar'], true);
 ?>
 <!DOCTYPE html>
-<html lang="<?= $panelLang ?>" dir="<?= $panelLang === 'fa' ? 'rtl' : 'ltr' ?>">
+<html lang="<?= $panelLang ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-  <meta name="theme-color" content="#0F172A" id="mtc">
+  <meta name="theme-color" content="#070709" id="mtc">
   <title><?= $textbotlang['panel']['loginPanelTitle'] ?></title>
-  <link rel="stylesheet" href="css/<?= $panelLang === 'fa' ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/css/' . ($panelLang === 'fa' ? 'style' : 'style-ltr') . '.css') ?>">
-  <script>(function () { var t = localStorage.getItem('panel-theme') || 'navy'; document.documentElement.setAttribute('data-theme', t); var c = { navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C', sunset: '#1A0D0D', slate: '#080808', light: '#F1F5F9', linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF' }; var m = document.getElementById('mtc'); if (m && c[t]) m.content = c[t]; })();</script>
+  <link rel="stylesheet" href="css/<?= $isRtl ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/css/' . ($isRtl ? 'style' : 'style-ltr') . '.css') ?>">
+  <link rel="stylesheet" href="css/crimson.css?v=<?= filemtime(__DIR__ . '/css/crimson.css') ?>">
+  <script>(function () { var t = localStorage.getItem('panel-theme') || 'crimson'; document.documentElement.setAttribute('data-theme', t); var c = { crimson: '#070709', navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C', sunset: '#1A0D0D', slate: '#080808', light: '#F1F5F9', linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF' }; document.documentElement.style.backgroundColor = c[t] || '#070709'; var m = document.getElementById('mtc'); if (m && c[t]) m.content = c[t]; })();</script>
 </head>
 
 <body>
   <div class="auth">
     <aside class="auth-aside">
       <div class="auth-mark">
-        <div class="dot">M</div>
+        <div class="dot">S</div>
         <span><?= $textbotlang['panel']['loginHeading'] ?></span>
       </div>
       <div class="auth-quote">
-        <h2><?= $textbotlang['panel']['loginSubtitle'] ?> <a style="color:#a8dafd !important  "
-            href="https://github.com/mahdiMGF2/mirzabot"><?= $textbotlang['panel']['loginUsernameLabel'] ?></a>
-          <?= $textbotlang['panel']['loginUsernamePlaceholder'] ?></h2>
+        <h2><?= $textbotlang['panel']['loginSubtitle'] ?></h2>
         <cite><?= $textbotlang['panel']['loginPasswordLabel'] ?></cite>
       </div>
-      <div class="auth-foot">© <?= date('Y') ?> <?= $textbotlang['panel']['loginPasswordPlaceholder'] ?></div>
+      <div class="auth-foot">© <?= date('Y') ?> Control Panel</div>
     </aside>
     <main class="auth-main">
       <div class="auth-box" style="animation:fadeUp .5s ease-out">

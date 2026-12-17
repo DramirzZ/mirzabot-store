@@ -2447,7 +2447,7 @@ f,n.n2',
 
 <blockquote>🔹 | Если вы заметили продажу или взимание платы, пожалуйста, отследите и верните свои деньги.</blockquote>
 
-<blockquote>🐞 | Чтобы сообщить о проблеме, напишите в <a href="https://t.me/mirzapanel?direct">директ канала Mirza</a>.</blockquote>',
+<blockquote>🐞 | Чтобы сообщить о проблеме, свяжитесь с поддержкой.</blockquote>',
                         'gatewayRow' => '
 📌 Название шлюза: <code>%s</code>
  - Количество успешных платежей: <code>%s</code>

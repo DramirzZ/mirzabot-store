@@ -2438,7 +2438,7 @@ f,n.n2',
 
 <blockquote>🔹 | در صورت مشاهدهٔ فروش یا دریافت وجه، لطفاً وجه خود را پیگیری کرده و بازپس‌گیری نمایید.</blockquote>
 
-<blockquote>🐞 | برای گزارش مشکل، در <a href="https://t.me/mirzapanel?direct">دایرکت کانال میرزا</a> پیام بدهید.</blockquote>',
+<blockquote>🐞 | برای گزارش مشکل، با پشتیبانی سیستم تماس بگیرید.</blockquote>',
                         'gatewayRow' => '
 📌 نام درگاه : <code>%s</code>
  - تعداد پرداخت موفق : <code>%s</code>

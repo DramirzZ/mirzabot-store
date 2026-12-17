@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "\.(php|sql|log|txt|json)$">
+    Require all denied
+</FilesMatch>

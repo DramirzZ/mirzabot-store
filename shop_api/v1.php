@@ -36,6 +36,18 @@ if (!$user) {
     shopApiJson(401, ['error' => 'Invalid or revoked API key']);
 }
 
+// Lightweight per-key rate limit (120 requests / 60 seconds)
+$rlFile = sys_get_temp_dir() . '/shop_api_rl_' . hash('sha256', $apiKey);
+$rlNow = time();
+$rlData = @json_decode(@file_get_contents($rlFile) ?: '[]', true);
+$rlData = is_array($rlData) ? array_values(array_filter($rlData, fn($t) => ($rlNow - (int) $t) < 60)) : [];
+if (count($rlData) >= 120) {
+    header('Retry-After: 60');
+    shopApiJson(429, ['error' => 'Rate limit exceeded. Try again shortly.']);
+}
+$rlData[] = $rlNow;
+@file_put_contents($rlFile, json_encode($rlData), LOCK_EX);
+
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $route = trim((string) ($_GET['route'] ?? ''), '/');
 if ($route === '') {

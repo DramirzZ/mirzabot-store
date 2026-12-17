@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
 $tab = $_GET['tab'] ?? 'appearance';
 
 $themes = [
+    'crimson' => ['name' => 'قرمز مشکی مینیمال (Crimson)', 'desc' => 'تم مدرن مشکی و قرمز تیره', 'c' => ['#070709', '#0F1014', '#E11D48', '#FB375F'], 'dark' => true],
     'navy' => ['name' => $textbotlang['panel']['settingsThemeBlueSea'], 'desc' => $textbotlang['panel']['settingsThemeBlueSeaDesc'], 'c' => ['#0F172A', '#1E293B', '#06B6D4', '#22C55E'], 'dark' => true],
     'purple' => ['name' => $textbotlang['panel']['settingsThemeDreamPurple'], 'desc' => $textbotlang['panel']['settingsThemeDreamPurpleDesc'], 'c' => ['#180D2E', '#231545', '#A855F7', '#F43F5E'], 'dark' => true],
     'emerald' => ['name' => $textbotlang['panel']['settingsThemeEmeraldGreen'], 'desc' => $textbotlang['panel']['settingsThemeEmeraldGreenDesc'], 'c' => ['#0A1F1C', '#132E2A', '#10B981', '#84CC16'], 'dark' => true],
@@ -251,14 +252,6 @@ include __DIR__ . '/inc/layout_head.php';
                     <span class="kv-val cm" style="font-size:.78rem"><?= htmlspecialchars($value) ?></span>
                 </div>
             <?php endforeach; ?>
-            <div class="kv">
-                <span class="kv-key"><?= $textbotlang['panel']['settingsReportIssue'] ?></span>
-                <a class="kv-val btn-link" style="font-size:.78rem" href="https://t.me/mirzapanel?direct" target="_blank" rel="noopener"><?= $textbotlang['panel']['settingsReportIssueLink'] ?></a>
-            </div>
-            <div class="kv">
-                <span class="kv-key"><?= $textbotlang['panel']['settingsDonate'] ?></span>
-                <a class="btn-glass" href="https://nowpayments.io/donation/mahdi" target="_blank" rel="noopener"><?= icon('heart', 14) ?> <?= $textbotlang['panel']['settingsDonateLink'] ?></a>
-            </div>
         </div>
     </div>
 

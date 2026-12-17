@@ -1,5 +1,10 @@
 <?php
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI access only');
+}
+
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../shop/schema.php';
 require_once __DIR__ . '/../shop/supplier_client.php';

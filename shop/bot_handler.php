@@ -318,7 +318,7 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
 
     if ($datain === 'shopadm_add_prod') {
         $cats = $pdo->query("SELECT id, name FROM shop_categories WHERE is_active = 1 ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        $catList = implode("\n", array_map(fn($c) => "• <code>{$c['id']}</code> — {$c['name']}", $cats));
+        $catList = implode("\n", array_map(fn($c) => "• <code>{$c['id']}</code> — " . htmlspecialchars((string) $c['name'], ENT_QUOTES, 'UTF-8'), $cats));
         step('shopadm_step_add_prod', $from_id);
         sendmessage(
             $from_id,
@@ -352,7 +352,7 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
 
     if ($datain === 'shopadm_add_stock') {
         $prods = $pdo->query("SELECT id, name FROM shop_products WHERE product_type = 'stock' ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
-        $list = implode("\n", array_map(fn($p) => "• <code>{$p['id']}</code> — {$p['name']}", $prods));
+        $list = implode("\n", array_map(fn($p) => "• <code>{$p['id']}</code> — " . htmlspecialchars((string) $p['name'], ENT_QUOTES, 'UTF-8'), $prods));
         step('shopadm_step_add_stock', $from_id);
         sendmessage(
             $from_id,
@@ -423,10 +423,11 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
         $report = "🔄 <b>نتیجه همگام‌سازی تأمین‌کننده‌ها:</b>\n\n";
         foreach ($sups as $s) {
             $res = supplierSyncProducts($pdo, (int) $s['id']);
+            $safeSupName = htmlspecialchars((string) $s['name'], ENT_QUOTES, 'UTF-8');
             if (!empty($res['ok'])) {
-                $report .= "✅ <b>{$s['name']}</b>: {$res['synced']} محصول به‌روزرسانی شد.\n";
+                $report .= "✅ <b>{$safeSupName}</b>: {$res['synced']} محصول به‌روزرسانی شد.\n";
             } else {
-                $report .= "❌ <b>{$s['name']}</b>: " . htmlspecialchars((string) ($res['error'] ?? ''), ENT_QUOTES, 'UTF-8') . "\n";
+                $report .= "❌ <b>{$safeSupName}</b>: " . htmlspecialchars((string) ($res['error'] ?? ''), ENT_QUOTES, 'UTF-8') . "\n";
             }
         }
         sendmessage($from_id, $report, shopAdminMenuKeyboard(), 'HTML');
