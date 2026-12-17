@@ -1839,7 +1839,7 @@ trojan://xyz',
                         'askDailyLimit' => "⏳ سقف مجموع پرداخت‌های <b>موفق</b> آبان گیت وی در یک روز را به تومان بفرستید.\n\nعدد <b>۰</b> یعنی بدون سقف.",
                         'intro' => '📌 از لیست زیر میتوانید درگاه ها را مدیریت کنید.
 
-⚠️ تیم میرزا هیچ تضمینی برای درگاه ها نخواهد داشت و استفاده  و تمامی مسئولیت ها به عهده شما می باشد',
+⚠️ مسئولیت استفاده از درگاه‌های پرداخت بر عهده مدیر ربات می‌باشد',
                         'askNowPaymentsApi' => '⚙️ لطفاً API Key درگاه NowPayments را ارسال نمایید.
 
 🔑 برای دریافت کلید API به سایت زیر مراجعه کنید:
@@ -2430,15 +2430,7 @@ f,n.n2',
 9 - جداول دیتابیس بهینه سازی خواهند شد
 ',
                         'aboutBot' => '💎 | Version Bot: %s
-📌 | Version Mini App: 0.1.1
-
-<blockquote>🔹 | این ربات کاملاً رایگان است و توسط تیم MirzaBot توسعه داده شده است</blockquote>
-
-<blockquote>🔹 | هرگونه فروش یا دریافت وجه بابت این ربات تخلف محسوب می‌شود.</blockquote>
-
-<blockquote>🔹 | در صورت مشاهدهٔ فروش یا دریافت وجه، لطفاً وجه خود را پیگیری کرده و بازپس‌گیری نمایید.</blockquote>
-
-<blockquote>🐞 | برای گزارش مشکل، با پشتیبانی سیستم تماس بگیرید.</blockquote>',
+📌 | Version Mini App: %s',
                         'gatewayRow' => '
 📌 نام درگاه : <code>%s</code>
  - تعداد پرداخت موفق : <code>%s</code>
@@ -4181,7 +4173,7 @@ f,n.n2',
                 'setEducationVariza' => 'آموزش واریزا',
                 'zeroBalance' => '0️⃣ صفر کردن موجودی',
                 'panelSetting' => '🎛 تنظیم پنل',
-                'mirzaAgentPanel' => 'نمایندگی میرزا',
+                'mirzaAgentPanel' => 'پنل نمایندگی',
                 'setGroupName' => '🎛 تنظیم نام گروه',
                 'subLinkDomain' => '🔗 دامنه لینک ساب',
                 'panelTypeSanaei' => '3x-ui',
@@ -4330,10 +4322,10 @@ f,n.n2',
                 'jsSidebarCollapsed' => 'منو جمع‌شده فعال شد',
                 'jsSidebarExpanded' => 'منو باز فعال شد',
                 'jsThemeActivated' => 'تم «{name}» فعال شد',
-                'keyboardManageTitle' => 'پنل مدیریت ربات میرزا',
+                'keyboardManageTitle' => 'پنل مدیریت ربات',
                 'keyboardSaveBtn' => 'بازگشت به حالت پیشفرض',
                 'keyboardSortHint' => 'بازگشت به پنل کاربری',
-                'layoutBrandName' => 'پنل مدیریت میرزا بات',
+                'layoutBrandName' => 'پنل مدیریت',
                 'layoutDefaultAdminName' => 'ادمین',
                 'layoutFooterCopyright' => 'داشبورد',
                 'layoutFooterLinkDocs' => 'تنظیمات',
@@ -4350,7 +4342,7 @@ f,n.n2',
                 'layoutNavLogout' => 'مدیریت',
                 'layoutNavOrders' => 'بله، ادامه',
                 'layoutNavPayments' => '· پنل',
-                'layoutNavProducts' => 'میرزا',
+                'layoutNavProducts' => 'پنل',
                 'layoutNavServices' => 'انصراف',
                 'layoutNavSettings' => 'داشبورد',
                 'layoutNavUsers' => 'آیا اطمینان دارید؟ این عملیات قابل بازگشت نیست.',
@@ -4363,7 +4355,7 @@ f,n.n2',
                 'layoutPageTitleProduct' => 'محصولات',
                 'layoutPageTitleService' => 'سرویس‌ها',
                 'layoutPageTitleSettings' => 'تنظیمات',
-                'layoutPageTitleSuffix' => 'میرزا',
+                'layoutPageTitleSuffix' => 'مدیریت',
                 'layoutPageTitleUsers' => 'کاربران',
                 'layoutProfileMenuLabel' => 'تنظیمات',
                 'layoutSearchBoxPlaceholder' => 'تراکنش‌ها',
@@ -4373,11 +4365,11 @@ f,n.n2',
                 'loginEnterCredentials' => 'نام کاربری و رمز عبور را وارد کنید.',
                 'loginErrorTitle' => 'رمز عبور',
                 'loginFooter' => 'نام کاربری',
-                'loginHeading' => 'پنل مدیریت میرزا',
+                'loginHeading' => 'پنل مدیریت',
                 'loginHidePassword' => 'دسترسی به این پنل فقط برای مدیران مجاز است.',
-                'loginPanelTitle' => 'ورود — پنل مدیریت میرزا',
-                'loginPasswordLabel' => 'پنل مدیریت میرزا',
-                'loginPasswordPlaceholder' => '· نسخه 1.0 میرزا',
+                'loginPanelTitle' => 'ورود — پنل مدیریت',
+                'loginPasswordLabel' => 'پنل مدیریت',
+                'loginPasswordPlaceholder' => '· نسخه 1.0',
                 'loginRememberMe' => 'برای مدیریت ربات، اطلاعات حساب خود را وارد کنید.',
                 'loginShowPassword' => 'ورود به پنل',
                 'loginSubtitle' => 'برای حمایت لطفا به',
@@ -4577,10 +4569,10 @@ f,n.n2',
                 'settingsPasswordStrengthLabel' => 'تغییر رمز',
                 'settingsPhpMemory' => 'حافظه PHP',
                 'settingsReportIssue' => 'گزارش مشکل',
-                'settingsReportIssueLink' => 'دایرکت کانال میرزا',
+                'settingsReportIssueLink' => 'پشتیبانی',
                 'settingsDonate' => 'حمایت مالی',
                 'settingsDonateLink' => 'دونیت',
-                'donatePopupTitle' => '💖 حمایت از میرزا',
+                'donatePopupTitle' => 'پشتیبانی',
                 'donatePopupText' => 'این ربات و پنل به‌صورت رایگان توسعه داده می‌شوند. اگر از آن راضی هستید، با یک دونیت کوچک به ادامه توسعه و پشتیبانی کمک کنید.',
                 'donatePopupLater' => 'بعداً',
                 'settingsSaveBtn' => 'رمز فعلی',
@@ -4867,7 +4859,7 @@ f,n.n2',
 
 تا زمان ارتقای PHP، ربات برای همه کاربران غیرفعال است.
 
-🖥 <b>سرور (VPS):</b> دستور <code>mirza update-php</code> را اجرا کنید یا در منوی <code>mirza</code> گزینه «Update PHP» را بزنید.
+🖥 <b>سرور (VPS):</b> نسخه PHP سرور را از طریق <code>apt</code> یا پنل هاست ارتقا دهید.
 🌐 <b>هاست:</b> از کنترل پنل هاست بخش Select PHP Version (یا MultiPHP Manager / PHP Version) نسخه 8.5 را برای دامنه ربات انتخاب کنید. اگر هاست نسخه %2$s یا بالاتر ندارد، از پشتیبانی هاست ارتقای PHP را بخواهید.',
         ],
 ];

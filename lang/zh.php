@@ -1848,7 +1848,7 @@ trojan://xyz',
                         'askDailyLimit' => "⏳ 请发送 AbanGateway <b>成功</b>支付的每日上限。\n\n<b>0</b> 表示无上限。",
                         'intro' => '📌 在下方列表中，您可以管理网关。
 
-⚠️ Mirza 团队不对网关提供任何保证，所有使用和责任由您承担',
+⚠️ 所有支付网关的使用与责任均由管理员自行承担',
                         'askNowPaymentsApi' => '⚙️ 请发送您的 NowPayments API 密钥。
 
 🔑 要获取 API 密钥，请访问以下网站：
@@ -2439,15 +2439,7 @@ f,n.n2',
 8 - 将删除超过 7 天的 API 日志
 9 - 将优化数据库表',
                         'aboutBot' => '💎 | Version Bot: %s
-📌 | Version Mini App: 0.1.1
-
-<blockquote>🔹 | 此机器人完全免费，由 MirzaBot 团队开发</blockquote>
-
-<blockquote>🔹 | 任何对此机器人的出售或收费均视为违规。</blockquote>
-
-<blockquote>🔹 | 如果您发现任何出售或收费行为，请追踪并追回您的款项。</blockquote>
-
-<blockquote>🐞 | 如需报告问题，请联系系统支持。</blockquote>',
+📌 | Version Mini App: %s',
                         'gatewayRow' => '
 📌 网关名称：<code>%s</code>
  - 成功支付次数：<code>%s</code>
@@ -4203,7 +4195,7 @@ f,n.n2',
                 'zarinPalMerchant' => 'ZarinPal 商户',
                 'zeroBalance' => '0️⃣ 余额清零',
                 'panelSetting' => '🎛 面板设置',
-                'mirzaAgentPanel' => 'Mirza 代理',
+                'mirzaAgentPanel' => '代理面板',
                 'setGroupName' => '🎛 设置群组名称',
                 'subLinkDomain' => '🔗 订阅链接域名',
                 'panelTypeSanaei' => 'Sanaei 单端口',
@@ -4599,10 +4591,10 @@ f,n.n2',
                 'settingsPasswordStrengthLabel' => '更改密码',
                 'settingsPhpMemory' => 'PHP 内存',
                 'settingsReportIssue' => '报告问题',
-                'settingsReportIssueLink' => 'Mirza 频道私信',
+                'settingsReportIssueLink' => '技术支持',
                 'settingsDonate' => '支持',
                 'settingsDonateLink' => '捐赠',
-                'donatePopupTitle' => '💖 支持 Mirza',
+                'donatePopupTitle' => '技术支持',
                 'donatePopupText' => '本机器人和面板是免费开发的。如果它们对您有帮助，一笔小额捐赠将有助于持续开发和支持。',
                 'donatePopupLater' => '稍后',
                 'settingsSaveBtn' => '当前密码',
@@ -4889,7 +4881,7 @@ f,n.n2',
 
 在升级 PHP 之前，机器人对所有用户停用。
 
-🖥 <b>服务器（VPS）：</b>运行 <code>mirza update-php</code>，或在 <code>mirza</code> 菜单中选择 “Update PHP”。
+🖥 <b>服务器（VPS）：</b>请通过服务器包管理器升级 PHP 版本。
 🌐 <b>虚拟主机：</b>在主机控制面板中打开 Select PHP Version（或 MultiPHP Manager / PHP Version），为机器人域名选择 PHP 8.5。如果主机不提供 %2$s 或更高版本，请联系主机客服升级 PHP。',
         ],
 ];

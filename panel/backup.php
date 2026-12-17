@@ -10,7 +10,7 @@ if (isset($_GET['download'])) {
     $kind = (string) $_GET['download'];
     if ($kind === 'sql') {
         $sql = backupExportSqlString($pdo);
-        $fname = 'mirzabot_backup_' . date('Ymd_His') . (function_exists('gzencode') ? '.sql.gz' : '.sql');
+        $fname = 'bot_backup_' . date('Ymd_His') . (function_exists('gzencode') ? '.sql.gz' : '.sql');
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . $fname . '"');
         echo function_exists('gzencode') ? gzencode($sql, 6) : $sql;
@@ -18,7 +18,7 @@ if (isset($_GET['download'])) {
     }
     if ($kind === 'json') {
         $json = backupExportJsonString($pdo);
-        $fname = 'mirzabot_backup_' . date('Ymd_His') . '.json';
+        $fname = 'bot_backup_' . date('Ymd_His') . '.json';
         header('Content-Type: application/json; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $fname . '"');
         echo $json;

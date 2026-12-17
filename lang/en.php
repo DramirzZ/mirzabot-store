@@ -1848,7 +1848,7 @@ Current value: %s Toman',
                         'askDailyLimit' => "⏳ Send the daily cap for <b>successful</b> AbanGateway payments.\n\n<b>0</b> means no cap.",
                         'intro' => '📌 From the list below you can manage the gateways.
 
-⚠️ The Mirza team gives no guarantee for the gateways, and all use and responsibility is on you',
+⚠️ All gateway usage and responsibility lies with the bot administrator',
                         'askNowPaymentsApi' => '⚙️ Please send your NowPayments API Key.
 
 🔑 To get your API key, visit the following site:
@@ -2439,15 +2439,7 @@ Current amount: %s',
 8 - API logs older than 7 days will be deleted
 9 - Database tables will be optimized',
                         'aboutBot' => '💎 | Version Bot: %s
-📌 | Version Mini App: 0.1.1
-
-<blockquote>🔹 | This bot is completely free and is developed by the MirzaBot team</blockquote>
-
-<blockquote>🔹 | Any sale or charging of money for this bot is considered a violation.</blockquote>
-
-<blockquote>🔹 | If you see any sale or charging of money, please track and reclaim your money.</blockquote>
-
-<blockquote>🐞 | To report a problem, contact system support.</blockquote>',
+📌 | Version Mini App: %s',
                         'gatewayRow' => '
 📌 Gateway name: <code>%s</code>
  - Number of successful payments: <code>%s</code>
@@ -4203,7 +4195,7 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'setEducationVariza' => 'Variza tutorial',
                 'zeroBalance' => '0️⃣ Reset balance to zero',
                 'panelSetting' => '🎛 Panel Settings',
-                'mirzaAgentPanel' => 'Mirza Agent',
+                'mirzaAgentPanel' => 'Agent Panel',
                 'setGroupName' => '🎛 Set group name',
                 'subLinkDomain' => '🔗 Subscription link domain',
                 'panelTypeSanaei' => 'Sanaei single port',
@@ -4352,10 +4344,10 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'jsSidebarCollapsed' => 'Collapsed menu enabled',
                 'jsSidebarExpanded' => 'Open menu enabled',
                 'jsThemeActivated' => 'Theme «{name}» enabled',
-                'keyboardManageTitle' => 'Mirza Bot Admin Panel',
+                'keyboardManageTitle' => 'Admin Panel',
                 'keyboardSaveBtn' => 'Back to default mode',
                 'keyboardSortHint' => 'Back to user panel',
-                'layoutBrandName' => 'Mirza Bot Admin Panel',
+                'layoutBrandName' => 'Admin Panel',
                 'layoutDefaultAdminName' => 'Admin',
                 'layoutFooterCopyright' => 'Dashboard',
                 'layoutFooterLinkDocs' => 'Settings',
@@ -4372,7 +4364,7 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'layoutNavLogout' => 'Management',
                 'layoutNavOrders' => 'Yes, continue',
                 'layoutNavPayments' => '· Panel',
-                'layoutNavProducts' => 'Mirza',
+                'layoutNavProducts' => 'Panel',
                 'layoutNavServices' => 'Cancel',
                 'layoutNavSettings' => 'Dashboard',
                 'layoutNavUsers' => 'Are you sure? This operation is irreversible.',
@@ -4385,7 +4377,7 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'layoutPageTitleProduct' => 'Products',
                 'layoutPageTitleService' => 'Services',
                 'layoutPageTitleSettings' => 'Settings',
-                'layoutPageTitleSuffix' => 'Mirza',
+                'layoutPageTitleSuffix' => 'Admin',
                 'layoutPageTitleUsers' => 'Users',
                 'layoutProfileMenuLabel' => 'Settings',
                 'layoutSearchBoxPlaceholder' => 'Transactions',
@@ -4395,11 +4387,11 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'loginEnterCredentials' => 'Enter your username and password.',
                 'loginErrorTitle' => 'Password',
                 'loginFooter' => 'Username',
-                'loginHeading' => 'Mirza Admin Panel',
+                'loginHeading' => 'Admin Panel',
                 'loginHidePassword' => 'Access to this panel is only allowed for authorized administrators.',
-                'loginPanelTitle' => 'Login — Mirza Admin Panel',
-                'loginPasswordLabel' => 'Mirza Admin Panel',
-                'loginPasswordPlaceholder' => '· Version 1.0 Mirza',
+                'loginPanelTitle' => 'Login — Admin Panel',
+                'loginPasswordLabel' => 'Admin Panel',
+                'loginPasswordPlaceholder' => '· Version 1.0',
                 'loginRememberMe' => 'To manage the bot, enter your account information.',
                 'loginShowPassword' => 'Login to panel',
                 'loginSubtitle' => 'To support, please ',
@@ -4599,10 +4591,10 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'settingsPasswordStrengthLabel' => 'Change password',
                 'settingsPhpMemory' => 'PHP memory',
                 'settingsReportIssue' => 'Report a problem',
-                'settingsReportIssueLink' => 'Mirza channel direct',
+                'settingsReportIssueLink' => 'Support',
                 'settingsDonate' => 'Support',
                 'settingsDonateLink' => 'Donate',
-                'donatePopupTitle' => '💖 Support Mirza',
+                'donatePopupTitle' => 'Support',
                 'donatePopupText' => 'This bot and panel are developed for free. If you find them useful, a small donation helps keep development and support going.',
                 'donatePopupLater' => 'Later',
                 'settingsSaveBtn' => 'Current password',
@@ -4889,7 +4881,7 @@ Minimum required: <code>%s</code>
 
 The bot is disabled for all users until PHP is upgraded.
 
-🖥 <b>Server (VPS):</b> run <code>mirza update-php</code> or choose "Update PHP" in the <code>mirza</code> menu.
+🖥 <b>Server (VPS):</b> upgrade PHP via your server package manager.
 🌐 <b>Shared hosting:</b> in the hosting control panel open Select PHP Version (or MultiPHP Manager / PHP Version) and choose PHP 8.5 for the bot domain. If the host does not offer %2$s or newer, ask the hosting support to upgrade PHP.',
         ],
 ];

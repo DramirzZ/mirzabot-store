@@ -1848,7 +1848,7 @@ trojan://xyz',
                         'askDailyLimit' => "⏳ Отправьте дневной лимит <b>успешных</b> платежей AbanGateway.\n\n<b>0</b> — без лимита.",
                         'intro' => '📌 В списке ниже вы можете управлять шлюзами.
 
-⚠️ Команда Mirza не даёт никаких гарантий по шлюзам, всё использование и ответственность лежат на вас',
+⚠️ Ответственность за использование платёжных шлюзов лежит на администраторе бота',
                         'askNowPaymentsApi' => '⚙️ Пожалуйста, отправьте ваш API Key для NowPayments.
 
 🔑 Чтобы получить API ключ, посетите следующий сайт:
@@ -2439,15 +2439,7 @@ f,n.n2',
 8 - Логи API старше 7 дней будут удалены
 9 - Таблицы базы данных будут оптимизированы',
                         'aboutBot' => '💎 | Version Bot: %s
-📌 | Version Mini App: 0.1.1
-
-<blockquote>🔹 | Этот бот полностью бесплатный и разработан командой MirzaBot</blockquote>
-
-<blockquote>🔹 | Любая продажа или взимание платы за этого бота считается нарушением.</blockquote>
-
-<blockquote>🔹 | Если вы заметили продажу или взимание платы, пожалуйста, отследите и верните свои деньги.</blockquote>
-
-<blockquote>🐞 | Чтобы сообщить о проблеме, свяжитесь с поддержкой.</blockquote>',
+📌 | Version Mini App: %s',
                         'gatewayRow' => '
 📌 Название шлюза: <code>%s</code>
  - Количество успешных платежей: <code>%s</code>
@@ -4203,7 +4195,7 @@ ID пользователя : %s
                 'zarinPalMerchant' => 'Продавец ZarinPal',
                 'zeroBalance' => '0️⃣ Обнулить баланс',
                 'panelSetting' => '🎛 Настройка панели',
-                'mirzaAgentPanel' => 'Агент Mirza',
+                'mirzaAgentPanel' => 'Панель агента',
                 'setGroupName' => '🎛 Настройка имени группы',
                 'subLinkDomain' => '🔗 Домен ссылки подписки',
                 'panelTypeSanaei' => 'Sanaei один порт',
@@ -4352,10 +4344,10 @@ ID пользователя : %s
                 'jsSidebarCollapsed' => 'Свёрнутое меню включено',
                 'jsSidebarExpanded' => 'Открытое меню включено',
                 'jsThemeActivated' => 'Тема «{name}» включена',
-                'keyboardManageTitle' => 'Панель администратора Mirza Bot',
+                'keyboardManageTitle' => 'Панель администратора',
                 'keyboardSaveBtn' => 'Вернуться в режим по умолчанию',
                 'keyboardSortHint' => 'Вернуться в панель пользователя',
-                'layoutBrandName' => 'Панель администратора Mirza Bot',
+                'layoutBrandName' => 'Панель администратора',
                 'layoutDefaultAdminName' => 'Администратор',
                 'layoutFooterCopyright' => 'Панель управления',
                 'layoutFooterLinkDocs' => 'Настройки',
@@ -4372,7 +4364,7 @@ ID пользователя : %s
                 'layoutNavLogout' => 'Управление',
                 'layoutNavOrders' => 'Да, продолжить',
                 'layoutNavPayments' => '· Панель',
-                'layoutNavProducts' => 'Mirza',
+                'layoutNavProducts' => 'Панель',
                 'layoutNavServices' => 'Отмена',
                 'layoutNavSettings' => 'Панель управления',
                 'layoutNavUsers' => 'Вы уверены? Эта операция необратима.',
@@ -4385,7 +4377,7 @@ ID пользователя : %s
                 'layoutPageTitleProduct' => 'Продукты',
                 'layoutPageTitleService' => 'Сервисы',
                 'layoutPageTitleSettings' => 'Настройки',
-                'layoutPageTitleSuffix' => 'Mirza',
+                'layoutPageTitleSuffix' => 'Админ',
                 'layoutPageTitleUsers' => 'Пользователи',
                 'layoutProfileMenuLabel' => 'Настройки',
                 'layoutSearchBoxPlaceholder' => 'Транзакции',
@@ -4395,11 +4387,11 @@ ID пользователя : %s
                 'loginEnterCredentials' => 'Введите имя пользователя и пароль.',
                 'loginErrorTitle' => 'Пароль',
                 'loginFooter' => 'Имя пользователя',
-                'loginHeading' => 'Панель администратора Mirza',
+                'loginHeading' => 'Панель администратора',
                 'loginHidePassword' => 'Доступ к этой панели разрешён только авторизованным администраторам.',
-                'loginPanelTitle' => 'Вход — Панель администратора Mirza',
-                'loginPasswordLabel' => 'Панель администратора Mirza',
-                'loginPasswordPlaceholder' => '· Версия 1.0 Mirza',
+                'loginPanelTitle' => 'Вход — Панель администратора',
+                'loginPasswordLabel' => 'Панель администратора',
+                'loginPasswordPlaceholder' => '· Версия 1.0',
                 'loginRememberMe' => 'Чтобы управлять ботом, введите данные вашего аккаунта.',
                 'loginShowPassword' => 'Вход в панель',
                 'loginSubtitle' => 'Для поддержки, пожалуйста ',
@@ -4599,10 +4591,10 @@ ID пользователя : %s
                 'settingsPasswordStrengthLabel' => 'Изменить пароль',
                 'settingsPhpMemory' => 'Память PHP',
                 'settingsReportIssue' => 'Сообщить о проблеме',
-                'settingsReportIssueLink' => 'Директ канала Mirza',
+                'settingsReportIssueLink' => 'Поддержка',
                 'settingsDonate' => 'Поддержка',
                 'settingsDonateLink' => 'Пожертвовать',
-                'donatePopupTitle' => '💖 Поддержите Mirza',
+                'donatePopupTitle' => 'Поддержка',
                 'donatePopupText' => 'Этот бот и панель разрабатываются бесплатно. Если они вам полезны, небольшое пожертвование поможет продолжать разработку и поддержку.',
                 'donatePopupLater' => 'Позже',
                 'settingsSaveBtn' => 'Текущий пароль',
@@ -4889,7 +4881,7 @@ ID пользователя : %s
 
 Бот отключён для всех пользователей до обновления PHP.
 
-🖥 <b>Сервер (VPS):</b> выполните <code>mirza update-php</code> или выберите «Update PHP» в меню <code>mirza</code>.
+🖥 <b>Сервер (VPS):</b> обновите PHP через пакетный менеджер сервера.
 🌐 <b>Хостинг:</b> в панели управления хостингом откройте Select PHP Version (или MultiPHP Manager / PHP Version) и выберите PHP 8.5 для домена бота. Если хостинг не предлагает %2$s или новее, попросите поддержку хостинга обновить PHP.',
         ],
 ];
