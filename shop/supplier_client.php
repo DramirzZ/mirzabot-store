@@ -101,6 +101,71 @@ function supplierFetchLiveUsdtToman(): array
     return $cached = ['ok' => false, 'error' => 'Unable to fetch live USDT/Toman rate'];
 }
 
+function supplierNotifyRateFailure(PDO $pdo, string $supplierName, float $keptRate, int $cooldownSec = 7200): void
+{
+    $lockFile = rtrim(sys_get_temp_dir(), '/\\') . '/shop_usdt_rate_alert.ts';
+    if (is_file($lockFile)) {
+        $lastSent = (int) @file_get_contents($lockFile);
+        if ($lastSent > 0 && (time() - $lastSent) < $cooldownSec) {
+            return;
+        }
+    }
+
+    $token = (string) ($GLOBALS['APIKEY'] ?? '');
+    if ($token === '') {
+        return;
+    }
+
+    $adminIds = [];
+    if (!empty($GLOBALS['adminnumber'])) {
+        $adminIds[(string) $GLOBALS['adminnumber']] = true;
+    }
+    try {
+        foreach ($pdo->query("SELECT id_admin FROM admin")->fetchAll(PDO::FETCH_COLUMN) as $aid) {
+            $aid = trim((string) $aid);
+            if ($aid !== '' && $aid !== '0') {
+                $adminIds[$aid] = true;
+            }
+        }
+    } catch (Throwable $e) {
+        // Fallback to $adminnumber only
+    }
+    if (empty($adminIds)) {
+        return;
+    }
+
+    $msg = "⚠️ <b>هشدار نرخ ارز آنلاین (تتر)</b>\n\n"
+        . "هر دو منبع دریافت نرخ لحظه‌ای تتر (Nobitex و Wallex) در دسترس نبودند.\n"
+        . "🔹 تأمین‌کننده: <code>" . htmlspecialchars($supplierName, ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "💰 آخرین نرخ معتبر حفظ شد: <b>" . number_format($keptRate) . " تومان</b>\n\n"
+        . "در صورت نیاز می‌توانید نرخ را موقتاً به صورت دستی در پنل وب تنظیم کنید.";
+
+    $sentAny = false;
+    foreach (array_keys($adminIds) as $chatId) {
+        $ch = curl_init("https://api.telegram.org/bot{$token}/sendMessage");
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_POSTFIELDS => [
+                'chat_id' => $chatId,
+                'text' => $msg,
+                'parse_mode' => 'HTML',
+            ],
+        ]);
+        $res = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($code === 200 && is_string($res) && str_contains($res, '"ok":true')) {
+            $sentAny = true;
+        }
+    }
+
+    if ($sentAny) {
+        @file_put_contents($lockFile, (string) time());
+    }
+}
+
 function supplierComputeSellPrice(float $basePrice, float $currencyRate, string $markupType, float $markupValue): int
 {
     $converted = $basePrice * max(0.0001, $currencyRate);
@@ -153,8 +218,10 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
             $currencyRate = (float) $live['rate'];
             $rateSource = (string) $live['source'];
             $pdo->prepare("UPDATE shop_suppliers SET currency_rate = ? WHERE id = ?")->execute([$currencyRate, $supplierId]);
+            @unlink(rtrim(sys_get_temp_dir(), '/\\') . '/shop_usdt_rate_alert.ts');
         } else {
             $rateSource = 'cached';
+            supplierNotifyRateFailure($pdo, (string) ($supplier['name'] ?? '#' . $supplierId), $currencyRate);
         }
     }
     $defaultMarkupType = (string) ($supplier['default_markup_type'] ?? 'percent');
