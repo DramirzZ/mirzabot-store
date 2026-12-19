@@ -1,7 +1,7 @@
 <?php
 /**
  * Cron Job: Auto-Renewal + Grace Period, Expired Split-Payment Release, Abandoned-Cart Nudge
- * Schedule: */15 * * * *
+ * Schedule: every 15 minutes (registered in cronbot/jobs.php)
  */
 ini_set('error_log', 'error_log');
 require_once __DIR__ . '/../config.php';
