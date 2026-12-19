@@ -22,7 +22,7 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
 };
 ?>
 <!DOCTYPE html>
-<html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
+<html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>" data-lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>">
 
 <head>
   <meta charset="UTF-8">
@@ -206,6 +206,11 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
             title="<?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Payment Gateways' ?>">
             <span class="nav-icon"><?= icon('card') ?></span><span
               class="nav-label"><?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Gateways' ?></span>
+          </a>
+          <a href="bot_control.php" class="nav-item <?= $activeNav === 'bot_control' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?>">
+            <span class="nav-icon"><?= icon('settings') ?></span><span
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
           <a href="keyboard.php" class="nav-item <?= $activeNav === 'keyboard' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['layoutPageTitleKeyboard'] ?>">
