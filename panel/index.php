@@ -9,6 +9,10 @@ $totalRevenue = 0;
 $activeNow = 0;
 $pendingPay = 0;
 $txToday = 0;
+$shopProductsCount = 0;
+$shopPendingOrders = 0;
+$shopRevenue = 0;
+$shopActiveKeys = 0;
 
 try {
     $totalUsers = db_count($pdo, "SELECT COUNT(*) FROM user");
@@ -26,6 +30,14 @@ try {
     $pendingPay = db_count($pdo, "SELECT COUNT(*) FROM payment_report WHERE payment_Status='waiting'");
     $txToday = db_count($pdo, "SELECT COUNT(*) FROM payment_report WHERE time LIKE ?", [date('Y/m/d') . '%']);
 } catch (Exception $e) {
+}
+
+try {
+    $shopProductsCount = db_count($pdo, "SELECT COUNT(*) FROM shop_products WHERE is_active = 1");
+    $shopPendingOrders = db_count($pdo, "SELECT COUNT(*) FROM shop_orders WHERE status IN ('manual_pending','pending')");
+    $shopRevenue = (int) db_query($pdo, "SELECT COALESCE(SUM(total_price), 0) FROM shop_orders WHERE status IN ('completed','manual_pending')")->fetchColumn();
+    $shopActiveKeys = db_count($pdo, "SELECT COUNT(*) FROM shop_api_keys WHERE is_active = 1");
+} catch (Throwable $e) {
 }
 
 $chartRanges = [
@@ -104,6 +116,15 @@ $showPageHead = false;
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
+<div class="quick-actions fade-up">
+    <a href="payment.php" class="qa-pill"><?= icon('card', 15) ?><span><?= $panelLang === 'fa' ? 'بررسی پرداخت‌ها' : ($panelLang === 'ar' ? 'مراجعة المدفوعات' : 'Payments') ?></span><?php if ($pendingPay > 0): ?><span class="qa-badge"><?= $pendingPay ?></span><?php endif; ?></a>
+    <a href="shop.php?tab=orders" class="qa-pill"><?= icon('layers', 15) ?><span><?= $panelLang === 'fa' ? 'سفارش‌های فروشگاه' : ($panelLang === 'ar' ? 'طلبات المتجر' : 'Shop Orders') ?></span><?php if ($shopPendingOrders > 0): ?><span class="qa-badge"><?= $shopPendingOrders ?></span><?php endif; ?></a>
+    <a href="shop.php?tab=products" class="qa-pill"><?= icon('store', 15) ?><span><?= $panelLang === 'fa' ? 'محصولات و موجودی' : ($panelLang === 'ar' ? 'المنتجات والمخزون' : 'Products & Stock') ?></span></a>
+    <a href="shop_keys.php" class="qa-pill"><?= icon('key', 15) ?><span><?= $panelLang === 'fa' ? 'کلیدهای API' : ($panelLang === 'ar' ? 'مفاتيح API' : 'API Keys') ?></span></a>
+    <a href="flow.php" class="qa-pill"><?= icon('layers', 15) ?><span><?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه' : 'Flow Studio' ?></span></a>
+    <a href="settings.php" class="qa-pill"><?= icon('settings', 15) ?><span><?= $panelLang === 'fa' ? 'تنظیمات' : ($panelLang === 'ar' ? 'الإعدادات' : 'Settings') ?></span></a>
+</div>
+
 <div class="stats fade-up">
     <div class="stat">
         <div class="stat-label"><?= $textbotlang['panel']['dashTotalUsers'] ?></div>
@@ -134,6 +155,27 @@ include __DIR__ . '/inc/layout_head.php';
         </div>
     </div>
 </div>
+
+<?php if ($shopProductsCount > 0 || $shopPendingOrders > 0 || $shopRevenue > 0 || $shopActiveKeys > 0): ?>
+<div class="stats fade-up">
+    <div class="stat">
+        <div class="stat-label"><?= $panelLang === 'fa' ? 'محصولات فعال فروشگاه' : ($panelLang === 'ar' ? 'منتجات المتجر النشطة' : 'Active Shop Products') ?></div>
+        <div class="stat-num"><?= number_format($shopProductsCount) ?></div>
+    </div>
+    <div class="stat ok">
+        <div class="stat-label"><?= $panelLang === 'fa' ? 'درآمد فروشگاه دیجیتال' : ($panelLang === 'ar' ? 'إيرادات المتجر الرقمي' : 'Shop Revenue') ?></div>
+        <div class="stat-num"><?= $shopRevenue >= 1_000_000 ? number_format($shopRevenue / 1_000_000, 1) . 'M' : number_format($shopRevenue) ?></div>
+    </div>
+    <div class="stat <?= $shopPendingOrders > 0 ? 'warn' : '' ?>">
+        <div class="stat-label"><?= $panelLang === 'fa' ? 'سفارش‌های فروشگاه در انتظار' : ($panelLang === 'ar' ? 'طلبات المتجر قيد الانتظار' : 'Pending Shop Orders') ?></div>
+        <div class="stat-num"><?= number_format($shopPendingOrders) ?></div>
+    </div>
+    <div class="stat">
+        <div class="stat-label"><?= $panelLang === 'fa' ? 'کلیدهای API فعال' : ($panelLang === 'ar' ? 'مفاتيح API النشطة' : 'Active API Keys') ?></div>
+        <div class="stat-num"><?= number_format($shopActiveKeys) ?></div>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="range-tabs fade-up" id="charts">
     <?php foreach (['today' => 'dashRangeToday', 'week' => 'dashRangeWeek', 'month' => 'dashRangeMonth', 'quarter' => 'dashRangeQuarter', 'year' => 'dashRangeYear'] as $rangeKey => $rangeText): ?>

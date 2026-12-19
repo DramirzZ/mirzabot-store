@@ -8,17 +8,18 @@ $initials = mb_strtoupper(mb_substr($currentUser, 0, 1, 'UTF-8'), 'UTF-8');
 $isRtl = in_array($panelLang, ['fa', 'ar'], true);
 ?>
 <!DOCTYPE html>
-<html lang="<?= $panelLang ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
+<html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#070709" id="mtc">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title><?= $textbotlang['panel']['layoutBrandName'] ?></title>
   <link rel="stylesheet" href="css/<?= $isRtl ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/../css/' . ($isRtl ? 'style' : 'style-ltr') . '.css') ?>">
+  <link rel="stylesheet" href="css/modern.css?v=<?= filemtime(__DIR__ . '/../css/modern.css') ?>">
   <link rel="stylesheet" href="css/crimson.css?v=<?= filemtime(__DIR__ . '/../css/crimson.css') ?>">
   <script>
     (function () {
@@ -139,8 +140,13 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
           </a>
           <a href="shop.php" class="nav-item <?= $activeNav === 'shop' ? 'active' : '' ?>"
             title="<?= $panelLang === 'fa' ? 'فروشگاه و تأمین‌کننده API' : 'Digital Shop & API' ?>">
-            <span class="nav-icon"><?= icon('package') ?></span><span
+            <span class="nav-icon"><?= icon('store') ?></span><span
               class="nav-label"><?= $panelLang === 'fa' ? 'فروشگاه و API' : 'Shop & API' ?></span>
+          </a>
+          <a href="shop_keys.php" class="nav-item <?= $activeNav === 'shop_keys' ? 'active' : '' ?>"
+            title="<?= $panelLang === 'fa' ? 'کلیدهای API فروشندگان' : ($panelLang === 'ar' ? 'مفاتيح API الموزعين' : 'Reseller API Keys') ?>">
+            <span class="nav-icon"><?= icon('key') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'کلیدهای API' : ($panelLang === 'ar' ? 'مفاتيح API' : 'API Keys') ?></span>
           </a>
           <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">

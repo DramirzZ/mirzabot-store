@@ -1,0 +1,157 @@
+/* Local Vazirmatn font, crisp focus states, quick-actions & touch polish (Crimson-compatible) */
+
+@font-face {
+  font-family: 'VazirmatnLocal';
+  src: url('../fonts/Vazirmatn-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'VazirmatnLocal';
+  src: url('../fonts/Vazirmatn-Medium.woff2') format('woff2');
+  font-weight: 500 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'VazirmatnLocal';
+  src: url('../fonts/Vazirmatn-ExtraBold.woff2') format('woff2');
+  font-weight: 700 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ui-font: 'VazirmatnLocal', 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --ui-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-focus: 0 0 0 3px color-mix(in srgb, var(--ac, #E11D48) 30%, transparent);
+}
+
+html, body {
+  font-family: var(--ui-font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+code, .cm, .mono {
+  font-family: var(--ui-mono);
+}
+
+.stat-num, .cn, .tnum, .chart-total {
+  font-variant-numeric: tabular-nums;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+/* Dashboard Quick-Action Bar */
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.qa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--sf, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--bd, rgba(148, 163, 184, 0.2));
+  color: var(--text, inherit);
+  font-size: 0.81rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 140ms var(--ui-ease), border-color 140ms var(--ui-ease), transform 140ms var(--ui-ease);
+}
+
+.qa-pill:hover {
+  border-color: var(--ac, #E11D48);
+  background: var(--sf2, rgba(255, 255, 255, 0.07));
+  transform: translateY(-1px);
+}
+
+.qa-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--no, #EF4444);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact Action Buttons */
+.ui-btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--bd, rgba(148, 163, 184, 0.26));
+  background: var(--sf2, transparent);
+  color: var(--text, inherit);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms var(--ui-ease), border-color 140ms var(--ui-ease), color 140ms var(--ui-ease);
+}
+
+.ui-btn-sm:hover {
+  border-color: var(--ac, #E11D48);
+  background: color-mix(in srgb, var(--ac, #E11D48) 12%, transparent);
+}
+
+.ui-btn-sm.danger:hover {
+  border-color: var(--no, #EF4444);
+  color: var(--no, #EF4444);
+  background: color-mix(in srgb, var(--no, #EF4444) 12%, transparent);
+}
+
+.ui-btn-sm.primary {
+  background: var(--grad, var(--ac, #E11D48));
+  border-color: transparent;
+  color: #fff;
+}
+
+/* Mobile & touch refinements */
+@media (max-width: 768px) {
+  .tbl-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .btn, .qa-pill, .ui-btn-sm {
+    min-height: 40px;
+  }
+  .quick-actions {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .quick-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .qa-pill {
+    flex: 0 0 auto;
+  }
+}
