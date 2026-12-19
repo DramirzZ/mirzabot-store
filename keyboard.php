@@ -133,6 +133,11 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
+    if (is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
+        require_once __DIR__ . '/core/UserBotHub.php';
+        $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
+        $keyboardcustom[] = [['text' => $hubBtnText, 'callback_data' => 'user_smart_hub']];
+    }
     if (!empty($temp_addtional_key)) {
         $keyboardcustom[] = $temp_addtional_key;
     }
@@ -142,6 +147,11 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
+    if (is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
+        require_once __DIR__ . '/core/UserBotHub.php';
+        $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
+        $keyboardcustom[] = [['text' => $hubBtnText]];
+    }
     if ($admin_idss != 0) {
         array_unshift($keyboardcustom, [['text' => $textbotlang['Admin']['panelAdmin']]]);
     }
