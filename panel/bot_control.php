@@ -3,9 +3,10 @@ require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
 require_auth();
 
-$tab = $_GET['tab'] ?? 'shop';
-if (!in_array($tab, ['shop', 'pay', 'channels', 'cron'], true)) {
-    $tab = 'shop';
+$validTabs = ['core', 'shop', 'pay', 'channels', 'discounts', 'admins', 'broadcast', 'cron'];
+$tab = (string) ($_GET['tab'] ?? 'core');
+if (!in_array($tab, $validTabs, true)) {
+    $tab = 'core';
 }
 
 $safeAudit = static function (string $action, string $targetType, string $targetId = '', array $meta = []) use ($pdo): void {
@@ -17,72 +18,177 @@ $safeAudit = static function (string $action, string $targetType, string $target
     }
 };
 
-$shopFields = [
-    ['key' => 'statusdirectpabuy', 'type' => 'text', 'lbl' => 'bc_f_directbuy'],
-    ['key' => 'statusdisorder', 'type' => 'text', 'lbl' => 'bc_f_disorder'],
-    ['key' => 'statusextra', 'type' => 'text', 'lbl' => 'bc_f_extra'],
-    ['key' => 'statustimeextra', 'type' => 'text', 'lbl' => 'bc_f_timeextra'],
-    ['key' => 'statuschangeservice', 'type' => 'text', 'lbl' => 'bc_f_changeservice'],
-    ['key' => 'statusshowprice', 'type' => 'text', 'lbl' => 'bc_f_showprice'],
-    ['key' => 'backserviecstatus', 'type' => 'text', 'lbl' => 'bc_f_backservice'],
-    ['key' => 'configshow', 'type' => 'text', 'lbl' => 'bc_f_configshow'],
-    ['key' => 'minbalancebuybulk', 'type' => 'number', 'lbl' => 'bc_f_minbulk'],
-    ['key' => 'chashbackextend_agent', 'type' => 'number', 'lbl' => 'bc_f_agentcb'],
+$decodeJsonAssoc = static function ($raw): array {
+    if (is_array($raw)) {
+        return $raw;
+    }
+    $dec = json_decode((string) $raw, true);
+    return is_array($dec) ? $dec : [];
+};
+
+// 1. Core Bot Switches (scope: setting) — exact bot constants
+$coreSwitches = [
+    ['key' => 'Bot_Status',             'on' => 'botstatuson',            'off' => 'botstatusoff',            'lbl' => 'bc_c_bot'],
+    ['key' => 'roll_Status',            'on' => 'rolleon',                'off' => 'rolleoff',                'lbl' => 'bc_c_rules'],
+    ['key' => 'statusnewuser',          'on' => 'onnewuser',              'off' => 'offnewuser',              'lbl' => 'bc_c_newuser'],
+    ['key' => 'NotUser',                'on' => 'onnotuser',              'off' => 'offnotuser',              'lbl' => 'bc_c_notuser'],
+    ['key' => 'inlinebtnmain',          'on' => 'oninline',               'off' => 'offinline',               'lbl' => 'bc_c_inline'],
+    ['key' => 'status_keyboard_config', 'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_keycfg'],
+    ['key' => 'statussupportpv',        'on' => 'onpvsupport',            'off' => 'offpvsupport',            'lbl' => 'bc_c_suppv'],
+    ['key' => 'categoryhelp',           'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_cathelp'],
+    ['key' => 'linkappstatus',          'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_linkapp'],
+    ['key' => 'get_number',             'on' => 'onAuthenticationphone',  'off' => 'offAuthenticationphone',  'lbl' => 'bc_c_phone'],
+    ['key' => 'iran_number',            'on' => 'onAuthenticationiran',   'off' => 'offAuthenticationiran',   'lbl' => 'bc_c_iranphone'],
+    ['key' => 'verifystart',            'on' => 'onverify',               'off' => 'offverify',               'lbl' => 'bc_c_verifystart'],
+    ['key' => 'verifybucodeuser',       'on' => 'onverify',               'off' => 'offverify',               'lbl' => 'bc_c_verifycode'],
+    ['key' => 'bulkbuy',                'on' => 'onbulk',                 'off' => 'offbulk',                 'lbl' => 'bc_c_bulkbuy'],
+    ['key' => 'statuscopycart',         'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_copycard'],
+    ['key' => 'Debtsettlement',         'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_debt'],
+    ['key' => 'alert_balance',          'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_alertbal'],
+    ['key' => 'statuslimitchangeloc',   'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_changeloc'],
+    ['key' => 'statusnamecustom',       'on' => 'onnamecustom',           'off' => 'offnamecustom',           'lbl' => 'bc_c_namecustom'],
+    ['key' => 'statusnoteforf',         'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_noteforf'],
+    ['key' => 'statuscategory',         'on' => 'oncategory',             'off' => 'offcategory',             'lbl' => 'bc_c_cat'],
+    ['key' => 'statuscategorygenral',   'on' => 'oncategorys',            'off' => 'offcategorys',            'lbl' => 'bc_c_catgen'],
+    ['key' => 'scorestatus',            'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_score'],
+    ['key' => 'showcard',               'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_showcard'],
+    ['key' => 'statusfirstwheel',       'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_firstwheel'],
+    ['key' => 'wheelagent',             'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_wheelagent'],
 ];
 
-$payFields = [
-    ['key' => 'minbalance', 'type' => 'number', 'secret' => false, 'lbl' => 'bc_p_minbal'],
-    ['key' => 'maxbalance', 'type' => 'number', 'secret' => false, 'lbl' => 'bc_p_maxbal'],
-    ['key' => 'chashbackcart', 'type' => 'number', 'secret' => false, 'lbl' => 'bc_p_cartcb'],
-    ['key' => 'autoconfirmcart', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_autocart'],
-    ['key' => 'CartDirect', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_cartdirect'],
-    ['key' => 'Cartstatuspv', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_cartpv'],
-    ['key' => 'checkpaycartfirst', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_firstcart'],
-    ['key' => 'tetrapay_sandbox', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_tetrasandbox'],
-    ['key' => 'walletaddress', 'type' => 'text', 'secret' => false, 'lbl' => 'bc_p_walletaddr'],
-    ['key' => 'merchant_zarinpal', 'type' => 'text', 'secret' => true, 'lbl' => 'bc_p_zarinpal'],
-    ['key' => 'merchant_id_aqayepardakht', 'type' => 'text', 'secret' => true, 'lbl' => 'bc_p_aqaye'],
-    ['key' => 'marchent_tronseller', 'type' => 'text', 'secret' => true, 'lbl' => 'bc_p_tronseller'],
-    ['key' => 'tetrapay_api_key', 'type' => 'text', 'secret' => true, 'lbl' => 'bc_p_tetrakey'],
-    ['key' => 'tetrapay_webhook_secret', 'type' => 'text', 'secret' => true, 'lbl' => 'bc_p_tetrasecret'],
+$coreValues = [
+    ['key' => 'Channel_Report',      'type' => 'text',   'lbl' => 'bc_n_chreport'],
+    ['key' => 'id_support',          'type' => 'text',   'lbl' => 'bc_n_idsupport'],
+    ['key' => 'limit_usertest_all',  'type' => 'number', 'lbl' => 'bc_n_testlimit'],
+    ['key' => 'daywarn',             'type' => 'number', 'lbl' => 'bc_n_daywarn'],
+    ['key' => 'volumewarn',          'type' => 'number', 'lbl' => 'bc_n_volwarn'],
+    ['key' => 'cronvolumere',        'type' => 'number', 'lbl' => 'bc_n_cronvol'],
+    ['key' => 'removedayc',          'type' => 'number', 'lbl' => 'bc_n_removeday'],
+    ['key' => 'on_hold_day',         'type' => 'number', 'lbl' => 'bc_n_onhold'],
+    ['key' => 'affiliatespercentage','type' => 'number', 'lbl' => 'bc_n_affpct'],
+    ['key' => 'agentreqprice',       'type' => 'number', 'lbl' => 'bc_n_agentprice'],
+    ['key' => 'balance_value_alert', 'type' => 'number', 'lbl' => 'bc_n_balalert'],
+    ['key' => 'wheelـluck_price',    'type' => 'number', 'lbl' => 'bc_n_wheelprice'],
+    ['key' => 'session_timeout_min', 'type' => 'number', 'lbl' => 'bc_n_session'],
 ];
+
+// 2. Sales & Service Switches (scope: shop) — exact bot constants
+$shopSwitches = [
+    ['key' => 'statusdirectpabuy',   'on' => 'ondirectbuy',  'off' => 'offdirectbuy',  'lbl' => 'bc_f_directbuy'],
+    ['key' => 'statusdisorder',      'on' => 'ondisorder',   'off' => 'offdisorder',   'lbl' => 'bc_f_disorder'],
+    ['key' => 'statusextra',         'on' => 'onextra',      'off' => 'offextra',      'lbl' => 'bc_f_extra'],
+    ['key' => 'statustimeextra',     'on' => 'ontimeextraa', 'off' => 'offtimeextraa', 'lbl' => 'bc_f_timeextra'],
+    ['key' => 'statuschangeservice', 'on' => 'onstatus',     'off' => 'offstatus',     'lbl' => 'bc_f_changeservice'],
+    ['key' => 'statusshowprice',     'on' => 'onshowprice',  'off' => 'offshowprice',  'lbl' => 'bc_f_showprice'],
+    ['key' => 'backserviecstatus',   'on' => 'on',           'off' => 'off',           'lbl' => 'bc_f_backservice'],
+    ['key' => 'configshow',          'on' => 'onconfig',     'off' => 'offconfig',     'lbl' => 'bc_f_configshow'],
+];
+
+// 3. Finance Switches & Fields (scope: pay)
+$paySwitches = [
+    ['key' => 'Cartstatus',        'on' => 'oncard',       'off' => 'offcard',       'lbl' => 'bc_p_cartstatus'],
+    ['key' => 'Cartstatuspv',      'on' => 'oncardpv',     'off' => 'offcardpv',     'lbl' => 'bc_p_cartpv'],
+    ['key' => 'autoconfirmcart',   'on' => 'onauto',       'off' => 'offauto',       'lbl' => 'bc_p_autocart'],
+    ['key' => 'checkpaycartfirst', 'on' => 'onpayverify',  'off' => 'offpayverify',  'lbl' => 'bc_p_firstcart'],
+    ['key' => 'tetrapay_sandbox',  'on' => '1',            'off' => '0',             'lbl' => 'bc_p_tetrasandbox'],
+];
+
+$paySecrets = [
+    ['key' => 'merchant_zarinpal',         'lbl' => 'bc_p_zarinpal'],
+    ['key' => 'merchant_id_aqayepardakht', 'lbl' => 'bc_p_aqaye'],
+    ['key' => 'marchent_tronseller',       'lbl' => 'bc_p_tronseller'],
+    ['key' => 'tetrapay_api_key',          'lbl' => 'bc_p_tetrakey'],
+    ['key' => 'tetrapay_webhook_secret',   'lbl' => 'bc_p_tetrasecret'],
+];
+
+// 4. Forum Report Topics (scope: topic)
+$topicKeys = ['buyreport', 'paymentreport', 'reporttest', 'otherservice', 'otherreport', 'errorreport', 'porsantreport', 'reportnight', 'reportcron', 'backupfile'];
+
+// 5. Cron status switches (scope: setting -> cron_status JSON)
+$cronSwitchKeys = [
+    'test'          => 'bc_cr_test',
+    'day'           => 'bc_cr_day',
+    'volume'        => 'bc_cr_volume',
+    'on_hold'       => 'bc_cr_onhold',
+    'remove'        => 'bc_cr_remove',
+    'remove_volume' => 'bc_cr_remove_vol',
+    'uptime_node'   => 'bc_cr_uptime_node',
+    'uptime_panel'  => 'bc_cr_uptime_panel',
+];
+
+$broadcastResult = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check_post();
     $action = (string) ($_POST['action'] ?? '');
 
     try {
-        if ($action === 'save_shop') {
-            $updated = [];
-            foreach ($shopFields as $f) {
-                $k = $f['key'];
-                if (array_key_exists($k, $_POST)) {
-                    $val = trim((string) $_POST[$k]);
-                    config_set('shop', $k, $val);
-                    $updated[] = $k;
+        if ($action === 'save_core') {
+            foreach ($coreSwitches as $sw) {
+                $isOn = !empty($_POST['sw_' . $sw['key']]);
+                config_set('setting', $sw['key'], $isOn ? $sw['on'] : $sw['off']);
+            }
+            foreach ($coreValues as $f) {
+                $postKey = 'val_' . md5($f['key']);
+                if (array_key_exists($postKey, $_POST)) {
+                    config_set('setting', $f['key'], trim((string) $_POST[$postKey]));
                 }
             }
-            $safeAudit('bot_control_shop', 'config', 'shop', ['keys' => $updated]);
+            $safeAudit('bot_control_core', 'config', 'setting');
+            flash('success', panelShopT('bc_saved_ok'));
+            header('Location: bot_control.php?tab=core');
+            exit;
+        }
+
+        if ($action === 'save_shop') {
+            foreach ($shopSwitches as $sw) {
+                $isOn = !empty($_POST['sw_' . $sw['key']]);
+                config_set('shop', $sw['key'], $isOn ? $sw['on'] : $sw['off']);
+            }
+            config_set('shop', 'minbalancebuybulk', (string) max(0, (int) ($_POST['minbalancebuybulk'] ?? 0)));
+            config_set('shop', 'chashbackextend', (string) max(0, min(100, (int) ($_POST['chashbackextend'] ?? 0))));
+            $agentCb = [
+                'n'  => max(0, min(100, (int) ($_POST['agent_cb_n'] ?? 0))),
+                'n2' => max(0, min(100, (int) ($_POST['agent_cb_n2'] ?? 0))),
+            ];
+            config_set('shop', 'chashbackextend_agent', json_encode($agentCb, JSON_UNESCAPED_UNICODE));
+            $safeAudit('bot_control_shop', 'config', 'shop');
             flash('success', panelShopT('bc_saved_ok'));
             header('Location: bot_control.php?tab=shop');
             exit;
         }
 
         if ($action === 'save_pay') {
-            $updated = [];
-            foreach ($payFields as $f) {
-                $k = $f['key'];
-                if (!array_key_exists($k, $_POST)) {
-                    continue;
-                }
-                $val = trim((string) $_POST[$k]);
-                if (!empty($f['secret']) && $val === '') {
-                    continue;
-                }
-                config_set('pay', $k, $val);
-                $updated[] = $k;
+            foreach ($paySwitches as $sw) {
+                $isOn = !empty($_POST['sw_' . $sw['key']]);
+                config_set('pay', $sw['key'], $isOn ? $sw['on'] : $sw['off']);
             }
-            $safeAudit('bot_control_pay', 'config', 'pay', ['keys' => $updated]);
+            $autoMode = ($_POST['autoconfirm_mode'] ?? 'blacklist') === 'whitelist' ? 'whitelist' : 'blacklist';
+            config_set('pay', 'autoconfirm_mode', $autoMode);
+            foreach (['cardnumber', 'namecard', 'CartDirect', 'chashbackcart', 'walletaddress'] as $pk) {
+                if (array_key_exists($pk, $_POST)) {
+                    config_set('pay', $pk, trim((string) $_POST[$pk]));
+                }
+            }
+            $minBal = [
+                'f'  => (string) max(0, (int) ($_POST['minbal_f'] ?? 20000)),
+                'n'  => (string) max(0, (int) ($_POST['minbal_n'] ?? 20000)),
+                'n2' => (string) max(0, (int) ($_POST['minbal_n2'] ?? 20000)),
+            ];
+            $maxBal = [
+                'f'  => (string) max(0, (int) ($_POST['maxbal_f'] ?? 1000000)),
+                'n'  => (string) max(0, (int) ($_POST['maxbal_n'] ?? 1000000)),
+                'n2' => (string) max(0, (int) ($_POST['maxbal_n2'] ?? 1000000)),
+            ];
+            config_set('pay', 'minbalance', json_encode($minBal, JSON_UNESCAPED_UNICODE));
+            config_set('pay', 'maxbalance', json_encode($maxBal, JSON_UNESCAPED_UNICODE));
+            foreach ($paySecrets as $sf) {
+                $val = trim((string) ($_POST[$sf['key']] ?? ''));
+                if ($val !== '') {
+                    config_set('pay', $sf['key'], $val);
+                }
+            }
+            $safeAudit('bot_control_pay', 'config', 'pay');
             flash('success', panelShopT('bc_saved_ok'));
             header('Location: bot_control.php?tab=pay');
             exit;
@@ -93,8 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $remark = trim((string) ($_POST['remark'] ?? ''));
             $linkjoin = trim((string) ($_POST['linkjoin'] ?? ''));
             if ($link !== '') {
-                $stmt = $pdo->prepare("INSERT INTO channels (link, remark, linkjoin) VALUES (?, ?, ?)");
-                $stmt->execute([$link, $remark, $linkjoin]);
+                $pdo->prepare("INSERT INTO channels (link, remark, linkjoin) VALUES (?, ?, ?)")->execute([$link, $remark, $linkjoin]);
                 $safeAudit('channel_add', 'channels', $link);
                 flash('success', panelShopT('bc_saved_ok'));
             }
@@ -105,12 +210,216 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'delete_channel') {
             $link = trim((string) ($_POST['link'] ?? ''));
             if ($link !== '') {
-                $stmt = $pdo->prepare("DELETE FROM channels WHERE link = ? LIMIT 1");
-                $stmt->execute([$link]);
+                $pdo->prepare("DELETE FROM channels WHERE link = ? LIMIT 1")->execute([$link]);
                 $safeAudit('channel_delete', 'channels', $link);
                 flash('success', panelShopT('bc_saved_ok'));
             }
             header('Location: bot_control.php?tab=channels');
+            exit;
+        }
+
+        if ($action === 'save_topics') {
+            foreach ($topicKeys as $tk) {
+                if (array_key_exists('topic_' . $tk, $_POST)) {
+                    config_set('topic', $tk, (string) max(0, (int) $_POST['topic_' . $tk]));
+                }
+            }
+            $safeAudit('bot_control_topics', 'config', 'topic');
+            flash('success', panelShopT('bc_saved_ok'));
+            header('Location: bot_control.php?tab=channels');
+            exit;
+        }
+
+        if ($action === 'add_gift_code') {
+            $code = trim((string) ($_POST['code'] ?? ''));
+            $price = max(1, (int) ($_POST['price'] ?? 0));
+            $limit = max(1, (int) ($_POST['limituse'] ?? 1));
+            if ($code !== '') {
+                $pdo->prepare("INSERT INTO discount (code, price, limituse, limitused) VALUES (?, ?, ?, 0)")->execute([$code, $price, $limit]);
+                $safeAudit('gift_code_add', 'discount', $code);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=discounts');
+            exit;
+        }
+
+        if ($action === 'delete_gift_code') {
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id > 0) {
+                $pdo->prepare("DELETE FROM discount WHERE id = ? LIMIT 1")->execute([$id]);
+                $safeAudit('gift_code_delete', 'discount', (string) $id);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=discounts');
+            exit;
+        }
+
+        if ($action === 'add_sell_discount') {
+            $code = trim((string) ($_POST['codeDiscount'] ?? ''));
+            $price = max(1, (int) ($_POST['price'] ?? 0));
+            $limit = max(1, (int) ($_POST['limitDiscount'] ?? 1));
+            $agent = in_array($_POST['agent'] ?? 'f', ['f', 'n', 'n2'], true) ? $_POST['agent'] : 'f';
+            $type = ($_POST['type'] ?? 'percent') === 'price' ? 'price' : 'percent';
+            if ($code !== '') {
+                $pdo->prepare("INSERT INTO discountsell (codeDiscount, price, limitDiscount, agent, usefirst, useuser, code_product, code_panel, time, type, usedDiscount) VALUES (?, ?, ?, ?, '0', '0', 'all', 'all', '0', ?, 0)")
+                    ->execute([$code, $price, $limit, $agent, $type]);
+                $safeAudit('sell_discount_add', 'discountsell', $code);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=discounts');
+            exit;
+        }
+
+        if ($action === 'delete_sell_discount') {
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id > 0) {
+                $pdo->prepare("DELETE FROM discountsell WHERE id = ? LIMIT 1")->execute([$id]);
+                $safeAudit('sell_discount_delete', 'discountsell', (string) $id);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=discounts');
+            exit;
+        }
+
+        if ($action === 'add_admin') {
+            $tgId = trim((string) ($_POST['id_admin'] ?? ''));
+            $uname = trim((string) ($_POST['username'] ?? ''));
+            $pass = (string) ($_POST['password'] ?? '');
+            $rule = in_array($_POST['rule'] ?? 'administrator', ['administrator', 'support', 'seller'], true) ? $_POST['rule'] : 'administrator';
+            if ($tgId !== '' && $uname !== '' && strlen($pass) >= 6) {
+                $hash = password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]);
+                $pdo->prepare("INSERT INTO admin (id_admin, username, password, rule) VALUES (?, ?, ?, ?)")->execute([$tgId, $uname, $hash, $rule]);
+                $safeAudit('admin_add', 'admin', $uname, ['rule' => $rule]);
+                flash('success', panelShopT('bc_saved_ok'));
+            } else {
+                flash('error', 'Invalid admin input (password >= 6 chars required).');
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'delete_admin') {
+            $uname = trim((string) ($_POST['username'] ?? ''));
+            $totalAdmins = (int) db_count($pdo, "SELECT COUNT(*) FROM admin WHERE rule = 'administrator'");
+            if ($uname !== '' && $uname !== ($_SESSION['admin_user'] ?? '') && $totalAdmins > 1) {
+                $pdo->prepare("DELETE FROM admin WHERE username = ? LIMIT 1")->execute([$uname]);
+                $safeAudit('admin_delete', 'admin', $uname);
+                flash('success', panelShopT('bc_saved_ok'));
+            } else {
+                flash('error', 'Cannot delete active session admin or last administrator.');
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'add_dept') {
+            $name = trim((string) ($_POST['name_departman'] ?? ''));
+            $supId = trim((string) ($_POST['idsupport'] ?? ''));
+            if ($name !== '' && $supId !== '') {
+                $pdo->prepare("INSERT INTO departman (idsupport, name_departman) VALUES (?, ?)")->execute([$supId, $name]);
+                $safeAudit('dept_add', 'departman', $name);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'delete_dept') {
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id > 0) {
+                $pdo->prepare("DELETE FROM departman WHERE id = ? LIMIT 1")->execute([$id]);
+                $safeAudit('dept_delete', 'departman', (string) $id);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'add_help') {
+            $osName = trim((string) ($_POST['name_os'] ?? ''));
+            $cat = trim((string) ($_POST['category'] ?? 'general'));
+            $desc = trim((string) ($_POST['Description_os'] ?? ''));
+            if ($osName !== '' && $desc !== '') {
+                $pdo->prepare("INSERT INTO help (name_os, Media_os, type_Media_os, category, Description_os) VALUES (?, '0', 'text', ?, ?)")->execute([$osName, $cat, $desc]);
+                $safeAudit('help_add', 'help', $osName);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'delete_help') {
+            $id = (int) ($_POST['id'] ?? 0);
+            if ($id > 0) {
+                $pdo->prepare("DELETE FROM help WHERE id = ? LIMIT 1")->execute([$id]);
+                $safeAudit('help_delete', 'help', (string) $id);
+                flash('success', panelShopT('bc_saved_ok'));
+            }
+            header('Location: bot_control.php?tab=admins');
+            exit;
+        }
+
+        if ($action === 'send_broadcast') {
+            $mode = ($_POST['mode'] ?? 'single') === 'batch' ? 'batch' : 'single';
+            $targetId = trim((string) ($_POST['target_id'] ?? ''));
+            $offset = max(0, (int) ($_POST['offset'] ?? 0));
+            $message = trim((string) ($_POST['message'] ?? ''));
+            $botToken = (string) ($APIKEY ?? '');
+            if ($botToken === '' || $message === '') {
+                flash('error', 'Missing bot token or message text.');
+            } else {
+                $targets = [];
+                if ($mode === 'single') {
+                    if ($targetId !== '' && ctype_digit($targetId)) {
+                        $targets[] = $targetId;
+                    }
+                } else {
+                    $stmt = $pdo->prepare("SELECT id FROM user WHERE User_Status != 'block' ORDER BY id ASC LIMIT 50 OFFSET ?");
+                    $stmt->bindValue(1, $offset, PDO::PARAM_INT);
+                    $stmt->execute();
+                    $targets = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                }
+                $okCnt = 0;
+                $failCnt = 0;
+                foreach ($targets as $chatId) {
+                    $ch = curl_init("https://api.telegram.org/bot{$botToken}/sendMessage");
+                    curl_setopt_array($ch, [
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_POST           => true,
+                        CURLOPT_TIMEOUT        => 8,
+                        CURLOPT_CONNECTTIMEOUT => 4,
+                        CURLOPT_POSTFIELDS     => [
+                            'chat_id'    => (string) $chatId,
+                            'text'       => $message,
+                            'parse_mode' => 'HTML',
+                        ],
+                    ]);
+                    $res = curl_exec($ch);
+                    $dec = json_decode((string) $res, true);
+                    curl_close($ch);
+                    if (!empty($dec['ok'])) {
+                        $okCnt++;
+                    } else {
+                        $failCnt++;
+                    }
+                    if ($mode === 'batch') {
+                        usleep(45000);
+                    }
+                }
+                $safeAudit('bot_broadcast', 'telegram', $mode, ['sent' => $okCnt, 'failed' => $failCnt, 'offset' => $offset]);
+                $broadcastResult = ['sent' => $okCnt, 'failed' => $failCnt, 'total' => count($targets), 'next_offset' => $offset + count($targets)];
+            }
+        }
+
+        if ($action === 'save_cron') {
+            $curCron = $decodeJsonAssoc(config_get('setting', 'cron_status', '{}'));
+            foreach ($cronSwitchKeys as $ck => $_) {
+                $curCron[$ck] = !empty($_POST['cron_' . $ck]);
+            }
+            config_set('setting', 'cron_status', json_encode($curCron, JSON_UNESCAPED_UNICODE));
+            $safeAudit('bot_control_cron', 'config', 'cron_status', $curCron);
+            flash('success', panelShopT('bc_saved_ok'));
+            header('Location: bot_control.php?tab=cron');
             exit;
         }
     } catch (Throwable $e) {
@@ -120,22 +429,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Fetch live data for active tab
 $channels = [];
 if ($tab === 'channels') {
-    try {
-        $channels = db_fetchAll($pdo, "SELECT link, remark, linkjoin FROM channels ORDER BY link ASC");
-    } catch (Throwable $e) {
-        $channels = [];
-    }
+    try { $channels = db_fetchAll($pdo, "SELECT link, remark, linkjoin FROM channels ORDER BY link ASC"); } catch (Throwable $e) {}
+}
+
+$giftCodes = $sellDiscounts = [];
+if ($tab === 'discounts') {
+    try { $giftCodes = db_fetchAll($pdo, "SELECT * FROM discount ORDER BY id DESC LIMIT 100"); } catch (Throwable $e) {}
+    try { $sellDiscounts = db_fetchAll($pdo, "SELECT * FROM discountsell ORDER BY id DESC LIMIT 100"); } catch (Throwable $e) {}
+}
+
+$adminsList = $deptsList = $helpList = [];
+if ($tab === 'admins') {
+    try { $adminsList = db_fetchAll($pdo, "SELECT id_admin, username, rule FROM admin ORDER BY rule ASC, username ASC"); } catch (Throwable $e) {}
+    try { $deptsList = db_fetchAll($pdo, "SELECT id, idsupport, name_departman FROM departman ORDER BY id DESC"); } catch (Throwable $e) {}
+    try { $helpList = db_fetchAll($pdo, "SELECT id, name_os, category, Description_os FROM help ORDER BY id DESC"); } catch (Throwable $e) {}
+}
+
+$activeUsersCount = 0;
+if ($tab === 'broadcast') {
+    try { $activeUsersCount = db_count($pdo, "SELECT COUNT(*) FROM user WHERE User_Status != 'block'"); } catch (Throwable $e) {}
 }
 
 $cronJobs = [];
-if ($tab === 'cron' && is_file(__DIR__ . '/../cronbot/jobs.php')) {
-    require_once __DIR__ . '/../cronbot/jobs.php';
-    if (function_exists('mirza_cron_jobs')) {
-        $cronJobs = mirza_cron_jobs();
+$cronStatus = [];
+if ($tab === 'cron') {
+    $cronStatus = $decodeJsonAssoc(config_get('setting', 'cron_status', '{}'));
+    if (is_file(__DIR__ . '/../cronbot/jobs.php')) {
+        require_once __DIR__ . '/../cronbot/jobs.php';
+        if (function_exists('mirza_cron_jobs')) {
+            $cronJobs = mirza_cron_jobs();
+        }
     }
 }
+
+$tabMeta = [
+    'core'      => ['lbl' => 'bc_tab_core',      'icon' => 'settings'],
+    'shop'      => ['lbl' => 'bc_tab_shop',      'icon' => 'store'],
+    'pay'       => ['lbl' => 'bc_tab_pay',       'icon' => 'card'],
+    'channels'  => ['lbl' => 'bc_tab_channels',  'icon' => 'layers'],
+    'discounts' => ['lbl' => 'bc_tab_discounts', 'icon' => 'wallet'],
+    'admins'    => ['lbl' => 'bc_tab_admins',    'icon' => 'users'],
+    'broadcast' => ['lbl' => 'bc_tab_broadcast', 'icon' => 'edit'],
+    'cron'      => ['lbl' => 'bc_tab_cron',      'icon' => 'chart'],
+];
 
 $pageTitle = panelShopT('bc_title');
 $pageLede = panelShopT('bc_lede');
@@ -144,106 +483,265 @@ include __DIR__ . '/inc/layout_head.php';
 ?>
 
 <div class="bc-tabs">
-    <?php foreach (['shop' => 'bc_tab_shop', 'pay' => 'bc_tab_pay', 'channels' => 'bc_tab_channels', 'cron' => 'bc_tab_cron'] as $tk => $tl): ?>
-        <a href="?tab=<?= $tk ?>" class="bc-tab <?= $tab === $tk ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT($tl), ENT_QUOTES, 'UTF-8') ?></a>
+    <?php foreach ($tabMeta as $tk => $tm): ?>
+        <a href="?tab=<?= $tk ?>" class="bc-tab <?= $tab === $tk ? 'active' : '' ?>">
+            <?= icon($tm['icon'], 14) ?>
+            <span><?= htmlspecialchars(panelShopT($tm['lbl']), ENT_QUOTES, 'UTF-8') ?></span>
+        </a>
     <?php endforeach; ?>
 </div>
 
-<?php if ($tab === 'shop'): ?>
-    <div class="card">
-        <div class="card-body">
-            <form method="POST">
-                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="action" value="save_shop">
-                <div class="bc-grid">
-                    <?php foreach ($shopFields as $f):
-                        $val = '';
-                        try { $val = (string) (config_get('shop', $f['key'], '') ?? ''); } catch (Throwable $e) {}
-                        $lbl = panelShopT($f['lbl']) . ' (' . $f['key'] . ')';
-                    ?>
-                        <div class="field">
-                            <label for="sf_<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></label>
-                            <input id="sf_<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>" name="<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>" type="<?= $f['type'] === 'number' ? 'number' : 'text' ?>" class="input mono" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>">
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-                <div style="margin-top:16px">
-                    <button type="submit" class="btn btn-primary"><?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
-                </div>
-            </form>
-        </div>
-    </div>
-<?php elseif ($tab === 'pay'): ?>
-    <div class="card">
-        <div class="card-body">
-            <p style="margin:0 0 14px;font-size:12.5px;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_secret_hint'), ENT_QUOTES, 'UTF-8') ?></p>
-            <form method="POST">
-                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="action" value="save_pay">
-                <div class="bc-grid">
-                    <?php foreach ($payFields as $f):
-                        $val = '';
-                        try { $val = (string) (config_get('pay', $f['key'], '') ?? ''); } catch (Throwable $e) {}
-                        $isSecret = !empty($f['secret']);
-                        $lbl = panelShopT($f['lbl']) . ' (' . $f['key'] . ')';
-                    ?>
-                        <div class="field">
-                            <label for="pf_<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>">
-                                <?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?>
-                                <?php if ($isSecret && $val !== ''): ?>
-                                    <span class="badge badge-ok" style="margin-inline-start:6px"><?= htmlspecialchars(panelShopT('bc_configured'), ENT_QUOTES, 'UTF-8') ?></span>
-                                <?php endif; ?>
-                            </label>
-                            <input id="pf_<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>" name="<?= htmlspecialchars($f['key'], ENT_QUOTES, 'UTF-8') ?>"
-                                type="<?= $isSecret ? 'password' : ($f['type'] === 'number' ? 'number' : 'text') ?>"
-                                class="input mono"
-                                placeholder="<?= $isSecret && $val !== '' ? '••••••••' : '' ?>"
-                                value="<?= $isSecret ? '' : htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-                <div style="margin-top:16px">
-                    <button type="submit" class="btn btn-primary"><?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
-                </div>
-            </form>
-        </div>
-    </div>
-<?php elseif ($tab === 'channels'): ?>
-    <div class="card">
-        <div class="card-body">
-            <form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px">
-                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="action" value="add_channel">
-                <div class="field" style="flex:1;min-width:180px;margin:0">
-                    <label><?= htmlspecialchars(panelShopT('bc_ch_link'), ENT_QUOTES, 'UTF-8') ?></label>
-                    <input type="text" name="link" class="input mono" placeholder="@mychannel" required>
-                </div>
-                <div class="field" style="flex:1;min-width:160px;margin:0">
-                    <label><?= htmlspecialchars(panelShopT('bc_ch_remark'), ENT_QUOTES, 'UTF-8') ?></label>
-                    <input type="text" name="remark" class="input" placeholder="Official Channel">
-                </div>
-                <div class="field" style="flex:1;min-width:180px;margin:0">
-                    <label><?= htmlspecialchars(panelShopT('bc_ch_join'), ENT_QUOTES, 'UTF-8') ?></label>
-                    <input type="text" name="linkjoin" class="input mono" placeholder="https://t.me/...">
-                </div>
-                <button type="submit" class="btn btn-primary"><?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
-            </form>
+<?php if ($tab === 'core'): ?>
+    <form method="POST" class="ui-stack">
+        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="action" value="save_core">
 
-            <div class="tbl-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th><?= htmlspecialchars(panelShopT('bc_ch_link'), ENT_QUOTES, 'UTF-8') ?></th>
-                            <th><?= htmlspecialchars(panelShopT('bc_ch_remark'), ENT_QUOTES, 'UTF-8') ?></th>
-                            <th><?= htmlspecialchars(panelShopT('bc_ch_join'), ENT_QUOTES, 'UTF-8') ?></th>
-                            <th style="width:90px"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($channels)): ?>
-                            <tr><td colspan="4" style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
-                        <?php else: ?>
-                            <?php foreach ($channels as $ch): ?>
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_sec_core_sw'), ENT_QUOTES, 'UTF-8') ?></div>
+                <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+            </div>
+            <div class="card-body">
+                <div class="sw-grid">
+                    <?php foreach ($coreSwitches as $sw):
+                        $cur = (string) (config_get('setting', $sw['key'], $sw['off']) ?? $sw['off']);
+                        $checked = ($cur === $sw['on']);
+                    ?>
+                        <label class="sw-row">
+                            <span class="sw-meta">
+                                <span class="sw-title"><?= htmlspecialchars(panelShopT($sw['lbl']), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="sw-key"><?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </span>
+                            <span class="sw-ctrl">
+                                <input type="checkbox" name="sw_<?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?>" value="1" <?= $checked ? 'checked' : '' ?>>
+                                <span class="sw-track"></span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_sec_core_num'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
+            <div class="card-body">
+                <div class="bc-grid">
+                    <?php foreach ($coreValues as $f):
+                        $val = (string) (config_get('setting', $f['key'], '') ?? '');
+                        $postKey = 'val_' . md5($f['key']);
+                    ?>
+                        <div class="field">
+                            <label for="<?= $postKey ?>"><?= htmlspecialchars(panelShopT($f['lbl']), ENT_QUOTES, 'UTF-8') ?></label>
+                            <input id="<?= $postKey ?>" name="<?= $postKey ?>" type="<?= $f['type'] === 'number' ? 'number' : 'text' ?>" class="input mono" dir="ltr" value="<?= htmlspecialchars($val, ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <div style="margin-top:16px">
+                    <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+<?php elseif ($tab === 'shop'):
+    $minBulk = (string) (config_get('shop', 'minbalancebuybulk', '0') ?? '0');
+    $cbExt = (string) (config_get('shop', 'chashbackextend', '0') ?? '0');
+    $agentCb = $decodeJsonAssoc(config_get('shop', 'chashbackextend_agent', '{"n":0,"n2":0}'));
+?>
+    <form method="POST" class="ui-stack">
+        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="action" value="save_shop">
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_tab_shop'), ENT_QUOTES, 'UTF-8') ?></div>
+                <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+            </div>
+            <div class="card-body">
+                <div class="sw-grid" style="margin-bottom:20px">
+                    <?php foreach ($shopSwitches as $sw):
+                        $cur = (string) (config_get('shop', $sw['key'], $sw['off']) ?? $sw['off']);
+                        $checked = ($cur === $sw['on']);
+                    ?>
+                        <label class="sw-row">
+                            <span class="sw-meta">
+                                <span class="sw-title"><?= htmlspecialchars(panelShopT($sw['lbl']), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="sw-key"><?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </span>
+                            <span class="sw-ctrl">
+                                <input type="checkbox" name="sw_<?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?>" value="1" <?= $checked ? 'checked' : '' ?>>
+                                <span class="sw-track"></span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="bc-grid">
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_f_minbulk'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" name="minbalancebuybulk" class="input mono" dir="ltr" value="<?= (int) $minBulk ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_f_cbextend'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" name="chashbackextend" min="0" max="100" class="input mono" dir="ltr" value="<?= (int) $cbExt ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_f_agentcb_n'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" name="agent_cb_n" min="0" max="100" class="input mono" dir="ltr" value="<?= (int) ($agentCb['n'] ?? 0) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_f_agentcb_n2'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" name="agent_cb_n2" min="0" max="100" class="input mono" dir="ltr" value="<?= (int) ($agentCb['n2'] ?? 0) ?>">
+                    </div>
+                </div>
+                <div style="margin-top:16px">
+                    <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+<?php elseif ($tab === 'pay'):
+    $minBal = $decodeJsonAssoc(config_get('pay', 'minbalance', '{"f":20000,"n":20000,"n2":20000}'));
+    $maxBal = $decodeJsonAssoc(config_get('pay', 'maxbalance', '{"f":1000000,"n":1000000,"n2":1000000}'));
+    $autoMode = (string) (config_get('pay', 'autoconfirm_mode', 'blacklist') ?? 'blacklist');
+?>
+    <form method="POST" class="ui-stack">
+        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="action" value="save_pay">
+
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <div class="card-title"><?= htmlspecialchars(panelShopT('bc_tab_pay'), ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="card-subtitle"><?= htmlspecialchars(panelShopT('bc_secret_hint'), ENT_QUOTES, 'UTF-8') ?></div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <a href="gateways.php" class="btn btn-ghost btn-sm"><?= icon('wallet', 14) ?> <?= htmlspecialchars(panelShopT('nav_gateways'), ENT_QUOTES, 'UTF-8') ?></a>
+                    <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="sw-grid" style="margin-bottom:20px">
+                    <?php foreach ($paySwitches as $sw):
+                        $cur = (string) (config_get('pay', $sw['key'], $sw['off']) ?? $sw['off']);
+                        $checked = ($cur === $sw['on']);
+                    ?>
+                        <label class="sw-row">
+                            <span class="sw-meta">
+                                <span class="sw-title"><?= htmlspecialchars(panelShopT($sw['lbl']), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="sw-key"><?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </span>
+                            <span class="sw-ctrl">
+                                <input type="checkbox" name="sw_<?= htmlspecialchars($sw['key'], ENT_QUOTES, 'UTF-8') ?>" value="1" <?= $checked ? 'checked' : '' ?>>
+                                <span class="sw-track"></span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="bc-grid" style="margin-bottom:20px">
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_cardnum'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="cardnumber" class="input mono" dir="ltr" value="<?= htmlspecialchars((string) (config_get('pay', 'cardnumber', '') ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_cardname'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="namecard" class="input" value="<?= htmlspecialchars((string) (config_get('pay', 'namecard', '') ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_cartdirect'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="CartDirect" class="input mono" dir="ltr" value="<?= htmlspecialchars((string) (config_get('pay', 'CartDirect', '') ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_cartcb'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" name="chashbackcart" min="0" max="100" class="input mono" dir="ltr" value="<?= (int) (config_get('pay', 'chashbackcart', 0) ?? 0) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_automode'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <select name="autoconfirm_mode" class="select">
+                            <option value="blacklist" <?= $autoMode !== 'whitelist' ? 'selected' : '' ?>>blacklist</option>
+                            <option value="whitelist" <?= $autoMode === 'whitelist' ? 'selected' : '' ?>>whitelist</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label><?= htmlspecialchars(panelShopT('bc_p_walletaddr'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="walletaddress" class="input mono" dir="ltr" value="<?= htmlspecialchars((string) (config_get('pay', 'walletaddress', '') ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                </div>
+
+                <div class="bc-grid" style="margin-bottom:20px">
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_minbal_f'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="minbal_f" class="input mono" dir="ltr" value="<?= (int) ($minBal['f'] ?? 20000) ?>"></div>
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_minbal_n'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="minbal_n" class="input mono" dir="ltr" value="<?= (int) ($minBal['n'] ?? 20000) ?>"></div>
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_minbal_n2'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="minbal_n2" class="input mono" dir="ltr" value="<?= (int) ($minBal['n2'] ?? 20000) ?>"></div>
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_maxbal_f'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="maxbal_f" class="input mono" dir="ltr" value="<?= (int) ($maxBal['f'] ?? 1000000) ?>"></div>
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_maxbal_n'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="maxbal_n" class="input mono" dir="ltr" value="<?= (int) ($maxBal['n'] ?? 1000000) ?>"></div>
+                    <div class="field"><label><?= htmlspecialchars(panelShopT('bc_p_maxbal_n2'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="maxbal_n2" class="input mono" dir="ltr" value="<?= (int) ($maxBal['n2'] ?? 1000000) ?>"></div>
+                </div>
+
+                <div class="bc-grid">
+                    <?php foreach ($paySecrets as $sf):
+                        $cur = (string) (config_get('pay', $sf['key'], '') ?? '');
+                        $hasVal = ($cur !== '' && $cur !== '0');
+                    ?>
+                        <div class="field">
+                            <label>
+                                <?= htmlspecialchars(panelShopT($sf['lbl']), ENT_QUOTES, 'UTF-8') ?>
+                                <?php if ($hasVal): ?><span class="badge badge-ok" style="margin-inline-start:6px"><?= htmlspecialchars(panelShopT('bc_configured'), ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
+                            </label>
+                            <input type="password" name="<?= htmlspecialchars($sf['key'], ENT_QUOTES, 'UTF-8') ?>" class="input mono" dir="ltr" placeholder="<?= $hasVal ? '••••••••' : '' ?>" autocomplete="new-password">
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <div style="margin-top:16px">
+                    <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+<?php elseif ($tab === 'channels'): ?>
+    <div class="ui-stack">
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_tab_channels'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
+            <div class="card-body">
+                <form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="add_channel">
+                    <div class="field" style="flex:1;min-width:180px;margin:0">
+                        <label><?= htmlspecialchars(panelShopT('bc_ch_link'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="link" class="input mono" dir="ltr" placeholder="@mychannel" required>
+                    </div>
+                    <div class="field" style="flex:1;min-width:160px;margin:0">
+                        <label><?= htmlspecialchars(panelShopT('bc_ch_remark'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="remark" class="input" placeholder="Official Channel">
+                    </div>
+                    <div class="field" style="flex:1;min-width:180px;margin:0">
+                        <label><?= htmlspecialchars(panelShopT('bc_ch_join'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="linkjoin" class="input mono" dir="ltr" placeholder="https://t.me/...">
+                    </div>
+                    <button type="submit" class="btn btn-primary"><?= icon('plus', 14) ?> <?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
+                </form>
+
+                <div class="tbl-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th><?= htmlspecialchars(panelShopT('bc_ch_link'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th><?= htmlspecialchars(panelShopT('bc_ch_remark'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th><?= htmlspecialchars(panelShopT('bc_ch_join'), ENT_QUOTES, 'UTF-8') ?></th>
+                                <th style="width:90px"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($channels)): ?>
+                                <tr><td colspan="4" style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                            <?php else: foreach ($channels as $ch): ?>
                                 <tr>
                                     <td class="mono"><?= htmlspecialchars((string) ($ch['link'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars((string) ($ch['remark'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
@@ -257,16 +755,313 @@ include __DIR__ . '/inc/layout_head.php';
                                         </form>
                                     </td>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+                            <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_topics_title'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="save_topics">
+                    <div class="bc-grid">
+                        <?php foreach ($topicKeys as $tk):
+                            $tv = (string) (config_get('topic', $tk, '0') ?? '0');
+                        ?>
+                            <div class="field">
+                                <label class="mono"><?= htmlspecialchars($tk, ENT_QUOTES, 'UTF-8') ?></label>
+                                <input type="number" name="topic_<?= htmlspecialchars($tk, ENT_QUOTES, 'UTF-8') ?>" class="input mono" dir="ltr" value="<?= (int) $tv ?>">
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <div style="margin-top:16px">
+                        <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
-<?php elseif ($tab === 'cron'): ?>
+
+<?php elseif ($tab === 'discounts'): ?>
+    <div class="two-col">
+        <div class="card">
+            <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('bc_gift_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="card-body">
+                <form method="POST" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="add_gift_code">
+                    <div class="field" style="flex:1;min-width:110px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_code'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="code" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="flex:1;min-width:110px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_amount_pct'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="price" min="1" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="width:90px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_limit'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="limituse" min="1" value="1" class="input mono" dir="ltr"></div>
+                    <button type="submit" class="btn btn-primary"><?= icon('plus', 14) ?> <?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
+                </form>
+                <div class="tbl-wrap">
+                    <table>
+                        <thead><tr><th><?= htmlspecialchars(panelShopT('bc_code'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('bc_amount_pct'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('bc_used'), ENT_QUOTES, 'UTF-8') ?></th><th></th></tr></thead>
+                        <tbody>
+                            <?php if (empty($giftCodes)): ?>
+                                <tr><td colspan="4" style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                            <?php else: foreach ($giftCodes as $gc): ?>
+                                <tr>
+                                    <td class="mono"><strong><?= htmlspecialchars((string) $gc['code'], ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                    <td class="mono"><?= number_format((int) $gc['price']) ?></td>
+                                    <td class="mono"><?= (int) ($gc['limitused'] ?? 0) ?> / <?= (int) ($gc['limituse'] ?? 0) ?></td>
+                                    <td>
+                                        <form method="POST" style="margin:0">
+                                            <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="delete_gift_code">
+                                            <input type="hidden" name="id" value="<?= (int) $gc['id'] ?>">
+                                            <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--no)"><?= htmlspecialchars(panelShopT('bc_delete'), ENT_QUOTES, 'UTF-8') ?></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('bc_sell_disc_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="card-body">
+                <form method="POST" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="add_sell_discount">
+                    <div class="field" style="flex:1;min-width:110px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_code'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="codeDiscount" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="width:95px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_amount_pct'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="price" min="1" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="width:95px;margin:0">
+                        <label>Type</label>
+                        <select name="type" class="select"><option value="percent">%</option><option value="price">Fixed</option></select>
+                    </div>
+                    <div class="field" style="width:80px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_limit'), ENT_QUOTES, 'UTF-8') ?></label><input type="number" name="limitDiscount" min="1" value="10" class="input mono" dir="ltr"></div>
+                    <button type="submit" class="btn btn-primary"><?= icon('plus', 14) ?> <?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
+                </form>
+                <div class="tbl-wrap">
+                    <table>
+                        <thead><tr><th><?= htmlspecialchars(panelShopT('bc_code'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('bc_amount_pct'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('bc_used'), ENT_QUOTES, 'UTF-8') ?></th><th></th></tr></thead>
+                        <tbody>
+                            <?php if (empty($sellDiscounts)): ?>
+                                <tr><td colspan="4" style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                            <?php else: foreach ($sellDiscounts as $sd): ?>
+                                <tr>
+                                    <td class="mono"><strong><?= htmlspecialchars((string) $sd['codeDiscount'], ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                    <td class="mono"><?= number_format((int) $sd['price']) ?><?= ($sd['type'] ?? '') === 'percent' ? '%' : '' ?></td>
+                                    <td class="mono"><?= (int) ($sd['usedDiscount'] ?? 0) ?> / <?= (int) ($sd['limitDiscount'] ?? 0) ?></td>
+                                    <td>
+                                        <form method="POST" style="margin:0">
+                                            <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="delete_sell_discount">
+                                            <input type="hidden" name="id" value="<?= (int) $sd['id'] ?>">
+                                            <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--no)"><?= htmlspecialchars(panelShopT('bc_delete'), ENT_QUOTES, 'UTF-8') ?></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<?php elseif ($tab === 'admins'): ?>
+    <div class="ui-stack">
+        <div class="card">
+            <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('bc_admins_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="card-body">
+                <form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="add_admin">
+                    <div class="field" style="flex:1;min-width:140px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_admin_tgid'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="id_admin" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="flex:1;min-width:140px;margin:0"><label><?= htmlspecialchars(panelShopT('login_username'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="username" class="input mono" dir="ltr" required></div>
+                    <div class="field" style="flex:1;min-width:150px;margin:0"><label><?= htmlspecialchars(panelShopT('login_password'), ENT_QUOTES, 'UTF-8') ?></label><input type="password" name="password" class="input" minlength="6" required autocomplete="new-password"></div>
+                    <div class="field" style="width:150px;margin:0">
+                        <label><?= htmlspecialchars(panelShopT('bc_admin_role'), ENT_QUOTES, 'UTF-8') ?></label>
+                        <select name="rule" class="select">
+                            <option value="administrator">administrator</option>
+                            <option value="support">support</option>
+                            <option value="seller">seller</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><?= icon('plus', 14) ?> <?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
+                </form>
+                <div class="tbl-wrap">
+                    <table>
+                        <thead><tr><th><?= htmlspecialchars(panelShopT('bc_admin_tgid'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('login_username'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('bc_admin_role'), ENT_QUOTES, 'UTF-8') ?></th><th style="width:90px"></th></tr></thead>
+                        <tbody>
+                            <?php foreach ($adminsList as $ad): ?>
+                                <tr>
+                                    <td class="mono"><?= htmlspecialchars((string) $ad['id_admin'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="mono"><strong><?= htmlspecialchars((string) $ad['username'], ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                    <td><span class="badge <?= ($ad['rule'] ?? '') === 'administrator' ? 'badge-ok' : '' ?>"><?= htmlspecialchars((string) $ad['rule'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                                    <td>
+                                        <?php if ($ad['username'] !== ($_SESSION['admin_user'] ?? '')): ?>
+                                            <form method="POST" style="margin:0">
+                                                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                                                <input type="hidden" name="action" value="delete_admin">
+                                                <input type="hidden" name="username" value="<?= htmlspecialchars((string) $ad['username'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--no)"><?= htmlspecialchars(panelShopT('bc_delete'), ENT_QUOTES, 'UTF-8') ?></button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="two-col">
+            <div class="card">
+                <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('bc_dept_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
+                <div class="card-body">
+                    <form method="POST" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
+                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="action" value="add_dept">
+                        <div class="field" style="flex:1;min-width:130px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_ch_remark'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="name_departman" class="input" required></div>
+                        <div class="field" style="flex:1;min-width:130px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_admin_tgid'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="idsupport" class="input mono" dir="ltr" required></div>
+                        <button type="submit" class="btn btn-primary"><?= icon('plus', 14) ?></button>
+                    </form>
+                    <div class="tbl-wrap">
+                        <table>
+                            <tbody>
+                                <?php if (empty($deptsList)): ?>
+                                    <tr><td style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                                <?php else: foreach ($deptsList as $dp): ?>
+                                    <tr>
+                                        <td><strong><?= htmlspecialchars((string) $dp['name_departman'], ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                        <td class="mono"><?= htmlspecialchars((string) $dp['idsupport'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td style="text-align:end">
+                                            <form method="POST" style="margin:0"><input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="action" value="delete_dept"><input type="hidden" name="id" value="<?= (int) $dp['id'] ?>"><button type="submit" class="btn btn-ghost btn-sm" style="color:var(--no)"><?= htmlspecialchars(panelShopT('bc_delete'), ENT_QUOTES, 'UTF-8') ?></button></form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('bc_help_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
+                <div class="card-body">
+                    <form method="POST" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="action" value="add_help">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap">
+                            <div class="field" style="flex:1;min-width:130px;margin:0"><label><?= htmlspecialchars(panelShopT('bc_os_name'), ENT_QUOTES, 'UTF-8') ?></label><input type="text" name="name_os" class="input" placeholder="iOS / Android / Windows" required></div>
+                            <div class="field" style="width:130px;margin:0"><label>Category</label><input type="text" name="category" class="input" value="general"></div>
+                        </div>
+                        <div class="field" style="margin:0"><label><?= htmlspecialchars(panelShopT('bc_desc'), ENT_QUOTES, 'UTF-8') ?></label><textarea name="Description_os" rows="2" class="textarea" required></textarea></div>
+                        <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start"><?= icon('plus', 14) ?> <?= htmlspecialchars(panelShopT('bc_add'), ENT_QUOTES, 'UTF-8') ?></button>
+                    </form>
+                    <div class="tbl-wrap">
+                        <table>
+                            <tbody>
+                                <?php if (empty($helpList)): ?>
+                                    <tr><td style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                                <?php else: foreach ($helpList as $hp): ?>
+                                    <tr>
+                                        <td><strong><?= htmlspecialchars((string) $hp['name_os'], ENT_QUOTES, 'UTF-8') ?></strong><div style="font-size:.75rem;color:var(--mute)"><?= htmlspecialchars(mb_substr((string) $hp['Description_os'], 0, 80), ENT_QUOTES, 'UTF-8') ?></div></td>
+                                        <td style="text-align:end">
+                                            <form method="POST" style="margin:0"><input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>"><input type="hidden" name="action" value="delete_help"><input type="hidden" name="id" value="<?= (int) $hp['id'] ?>"><button type="submit" class="btn btn-ghost btn-sm" style="color:var(--no)"><?= htmlspecialchars(panelShopT('bc_delete'), ENT_QUOTES, 'UTF-8') ?></button></form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<?php elseif ($tab === 'broadcast'): ?>
     <div class="card">
+        <div class="card-head">
+            <div>
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_bcast_title'), ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="card-subtitle">Active bot users: <strong class="mono"><?= number_format($activeUsersCount) ?></strong></div>
+            </div>
+        </div>
         <div class="card-body">
+            <?php if (is_array($broadcastResult)): ?>
+                <div class="notice notice-ok" style="margin-bottom:16px">
+                    Sent: <strong><?= (int) $broadcastResult['sent'] ?></strong> · Failed: <strong><?= (int) $broadcastResult['failed'] ?></strong> · Next offset: <strong class="mono"><?= (int) $broadcastResult['next_offset'] ?></strong>
+                </div>
+            <?php endif; ?>
+            <form method="POST" style="display:flex;flex-direction:column;gap:14px;max-width:720px">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="send_broadcast">
+                <div class="field">
+                    <label><?= htmlspecialchars(panelShopT('bc_bcast_target'), ENT_QUOTES, 'UTF-8') ?></label>
+                    <select name="mode" id="bcastMode" class="select" onchange="document.getElementById('bcastSingleWrap').style.display=this.value==='single'?'':'none';document.getElementById('bcastOffsetWrap').style.display=this.value==='batch'?'':'none'">
+                        <option value="single"><?= htmlspecialchars(panelShopT('bc_bcast_single'), ENT_QUOTES, 'UTF-8') ?></option>
+                        <option value="batch"><?= htmlspecialchars(panelShopT('bc_bcast_all'), ENT_QUOTES, 'UTF-8') ?></option>
+                    </select>
+                </div>
+                <div class="field" id="bcastSingleWrap">
+                    <label><?= htmlspecialchars(panelShopT('bc_admin_tgid'), ENT_QUOTES, 'UTF-8') ?></label>
+                    <input type="text" name="target_id" class="input mono" dir="ltr" placeholder="7062392497">
+                </div>
+                <div class="field" id="bcastOffsetWrap" style="display:none">
+                    <label>Batch Offset</label>
+                    <input type="number" name="offset" min="0" value="<?= (int) ($broadcastResult['next_offset'] ?? 0) ?>" class="input mono" dir="ltr">
+                </div>
+                <div class="field">
+                    <label><?= htmlspecialchars(panelShopT('bc_bcast_msg'), ENT_QUOTES, 'UTF-8') ?></label>
+                    <textarea name="message" rows="5" class="textarea" required></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary" style="align-self:flex-start"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_bcast_send'), ENT_QUOTES, 'UTF-8') ?></button>
+            </form>
+        </div>
+    </div>
+
+<?php elseif ($tab === 'cron'): ?>
+    <div class="ui-stack">
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_cron_sw_title'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="save_cron">
+                    <div class="sw-grid">
+                        <?php foreach ($cronSwitchKeys as $ck => $clbl):
+                            $checked = !empty($cronStatus[$ck]);
+                        ?>
+                            <label class="sw-row">
+                                <span class="sw-meta">
+                                    <span class="sw-title"><?= htmlspecialchars(panelShopT($clbl), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="sw-key">cron_status.<?= htmlspecialchars($ck, ENT_QUOTES, 'UTF-8') ?></span>
+                                </span>
+                                <span class="sw-ctrl">
+                                    <input type="checkbox" name="cron_<?= htmlspecialchars($ck, ENT_QUOTES, 'UTF-8') ?>" value="1" <?= $checked ? 'checked' : '' ?>>
+                                    <span class="sw-track"></span>
+                                </span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                    <div style="margin-top:16px">
+                        <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bc_cron_list_title'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
             <div class="tbl-wrap">
                 <table>
                     <thead>
@@ -279,15 +1074,13 @@ include __DIR__ . '/inc/layout_head.php';
                     <tbody>
                         <?php if (empty($cronJobs)): ?>
                             <tr><td colspan="3" style="text-align:center;color:var(--dim)"><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></td></tr>
-                        <?php else: ?>
-                            <?php foreach ($cronJobs as $j): ?>
-                                <tr>
-                                    <td class="mono"><strong><?= htmlspecialchars((string) ($j['job'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></td>
-                                    <td class="mono"><span class="badge"><?= htmlspecialchars((string) ($j['schedule'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span></td>
-                                    <td><?= htmlspecialchars((string) ($j['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
+                        <?php else: foreach ($cronJobs as $j): ?>
+                            <tr>
+                                <td class="mono"><strong><?= htmlspecialchars((string) ($j['job'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                <td class="mono"><span class="badge"><?= htmlspecialchars((string) ($j['schedule'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span></td>
+                                <td><?= htmlspecialchars((string) ($j['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                            </tr>
+                        <?php endforeach; endif; ?>
                     </tbody>
                 </table>
             </div>

@@ -184,7 +184,7 @@ foreach ($payDefs as $pk => [$pDef, $pSt]) {
     $paymentItems[$pk] = ['label' => $cfg['text'], 'style' => $cfg['style']];
 }
 
-$pageTitle = $panelLang === 'fa' ? 'مدیریت چیدمان و رنگ منوها' : 'Visual Menus & Colors Editor';
+$pageTitle = panelShopT('nav_keyboard');
 $pageLede = $panelLang === 'fa'
     ? 'چیدمان سطرها، متن و رنگ تلگرامی تک‌تک دکمه‌ها را برای منوی اصلی، فروشگاه، کیف پول و درگاه‌ها به صورت بصری ویرایش کنید.'
     : 'Visually edit row layout, labels, and Telegram button colors for Main, Shop, Wallet, and Payment menus.';

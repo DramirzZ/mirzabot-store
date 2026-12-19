@@ -78,19 +78,17 @@ foreach (glob($dir . '/*.{sql,gz,json}', GLOB_BRACE) ?: [] as $fp) {
 usort($snapshots, fn($a, $b) => $b['time'] <=> $a['time']);
 $snapshots = array_slice($snapshots, 0, 15);
 
-$pageTitle = $panelLang === 'fa' ? 'بکاپ و بازیابی جامع' : 'Universal Backup & Restore';
-$pageLede = $panelLang === 'fa'
-    ? 'دریافت بکاپ کامل و ایمپورت انواع فایل‌های بکاپ (.sql, .sql.gz, .zip, .json, .csv) با اسنپ‌شات امنیتی خودکار'
-    : 'Export full backups or import any backup format (.sql, .sql.gz, .zip, .json, .csv) with automatic pre-import safety snapshot.';
+$pageTitle = panelShopT('bk_title');
+$pageLede = panelShopT('bk_lede');
 $activeNav = 'backup';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
-<div class="two-col fade-up">
+<div class="two-col">
     <div class="card">
         <div class="card-head">
             <div>
-                <div class="card-title"><?= $panelLang === 'fa' ? '📥 ایمپورت هر نوع بکاپ' : '📥 Import Any Backup' ?></div>
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bk_import_title'), ENT_QUOTES, 'UTF-8') ?></div>
                 <div class="card-subtitle">.sql · .sql.gz · .zip · .json · .csv · .txt</div>
             </div>
         </div>
@@ -100,47 +98,48 @@ include __DIR__ . '/inc/layout_head.php';
                 <input type="hidden" name="action" value="import_backup">
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'فایل بکاپ (حداکثر ۶۴ مگابایت)' : 'Backup File (Max 64MB)' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('bk_file_lbl'), ENT_QUOTES, 'UTF-8') ?></label>
                     <input type="file" name="backup_file" class="input" accept=".sql,.gz,.zip,.json,.csv,.txt" required>
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'حالت ایمپورت' : 'Import Mode' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('bk_mode_lbl'), ENT_QUOTES, 'UTF-8') ?></label>
                     <select name="mode" class="select">
-                        <option value="merge"><?= $panelLang === 'fa' ? 'ادغام امن (Safe Merge — بدون حذف داده‌های فعلی)' : 'Safe Merge (Keep existing data, add missing rows)' ?></option>
-                        <option value="replace"><?= $panelLang === 'fa' ? 'جایگزینی کامل (Full Restore — بازگردانی کامل جداول)' : 'Full Restore (Replace tables & rows from backup)' ?></option>
+                        <option value="merge"><?= htmlspecialchars(panelShopT('bk_mode_merge'), ENT_QUOTES, 'UTF-8') ?></option>
+                        <option value="replace"><?= htmlspecialchars(panelShopT('bk_mode_replace'), ENT_QUOTES, 'UTF-8') ?></option>
                     </select>
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'رمز فایل ZIP (اختیاری — فقط برای بکاپ‌های رمزدار)' : 'ZIP Password (optional — for encrypted .zip backups)' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('bk_zip_pw'), ENT_QUOTES, 'UTF-8') ?></label>
                     <input type="password" name="zip_password" class="input" placeholder="••••••••" autocomplete="off">
                 </div>
 
-                <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2);cursor:pointer">
-                    <input type="checkbox" name="preserve_admin" value="1" checked>
-                    <span><?= $panelLang === 'fa' ? 'حفظ نام کاربری و رمز ادمین فعلی پس از ایمپورت' : 'Preserve current web admin credentials after import' ?></span>
+                <label class="sw-row">
+                    <span class="sw-title"><?= htmlspecialchars(panelShopT('bk_keep_admin'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="sw-ctrl">
+                        <input type="checkbox" name="preserve_admin" value="1" checked>
+                        <span class="sw-track"></span>
+                    </span>
                 </label>
 
                 <button type="submit" class="btn btn-primary" style="justify-content:center">
-                    <?= $panelLang === 'fa' ? '⚡ شروع ایمپورت و ارتقای خودکار دیتابیس' : '⚡ Import & Auto-Upgrade Schema' ?>
+                    <?= htmlspecialchars(panelShopT('bk_import_btn'), ENT_QUOTES, 'UTF-8') ?>
                 </button>
             </form>
 
             <?php if (is_array($importResult)): ?>
                 <div style="margin-top:18px;padding:14px;border-radius:10px;background:var(--sf2);border:1px solid var(--bd);font-size:.82rem">
-                    <div style="font-weight:700;margin-bottom:8px;color:var(--text)">
-                        <?= $panelLang === 'fa' ? 'گزارش عملیات ایمپورت:' : 'Import Summary:' ?>
-                    </div>
+                    <div style="font-weight:700;margin-bottom:8px;color:var(--text)">Import Summary:</div>
                     <?php if (!empty($importResult['snapshot'])): ?>
-                        <div style="color:var(--ok);margin-bottom:6px">🛡 Snapshot: <code><?= htmlspecialchars($importResult['snapshot']) ?></code></div>
+                        <div style="color:var(--ok);margin-bottom:6px">Snapshot: <code><?= htmlspecialchars($importResult['snapshot']) ?></code></div>
                     <?php endif; ?>
                     <?php foreach ($importResult['files'] ?? [] as $finfo): ?>
                         <div>• <?= htmlspecialchars($finfo) ?></div>
                     <?php endforeach; ?>
                     <?php if (!empty($importResult['errors'])): ?>
                         <div style="margin-top:8px;color:var(--warn)">
-                            ⚠️ <?= count($importResult['errors']) ?> warnings:<br>
+                            <?= count($importResult['errors']) ?> warnings:<br>
                             <small><?= htmlspecialchars(implode(' | ', array_slice($importResult['errors'], 0, 5))) ?></small>
                         </div>
                     <?php endif; ?>
@@ -152,25 +151,25 @@ include __DIR__ . '/inc/layout_head.php';
     <div class="card">
         <div class="card-head">
             <div>
-                <div class="card-title"><?= $panelLang === 'fa' ? '📤 دریافت بکاپ کامل و اسنپ‌شات‌ها' : '📤 Export Backup & Safety Snapshots' ?></div>
-                <div class="card-subtitle"><?= $panelLang === 'fa' ? 'شامل کل جداول VPN و فروشگاه' : 'Includes all VPN & Digital Shop tables' ?></div>
+                <div class="card-title"><?= htmlspecialchars(panelShopT('bk_export_title'), ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="card-subtitle"><?= htmlspecialchars(panelShopT('bk_export_sub'), ENT_QUOTES, 'UTF-8') ?></div>
             </div>
         </div>
         <div class="card-body">
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
                 <a class="btn btn-primary" href="?download=sql&_csrf=<?= csrf_token() ?>">
-                    <?= $panelLang === 'fa' ? '⬇️ دانلود بکاپ کامل SQL (.sql.gz)' : '⬇️ Download SQL (.sql.gz)' ?>
+                    <?= htmlspecialchars(panelShopT('bk_dl_sql'), ENT_QUOTES, 'UTF-8') ?>
                 </a>
                 <a class="btn btn-ghost" href="?download=json&_csrf=<?= csrf_token() ?>">
-                    <?= $panelLang === 'fa' ? '⬇️ دانلود بکاپ JSON' : '⬇️ Download JSON' ?>
+                    <?= htmlspecialchars(panelShopT('bk_dl_json'), ENT_QUOTES, 'UTF-8') ?>
                 </a>
             </div>
 
             <div style="font-size:.76rem;font-weight:700;color:var(--mute);margin-bottom:10px">
-                <?= $panelLang === 'fa' ? 'اسنپ‌شات‌های خودکار اخیر (storage/backups):' : 'Recent Automatic Snapshots:' ?>
+                <?= htmlspecialchars(panelShopT('bk_snaps_lbl'), ENT_QUOTES, 'UTF-8') ?>
             </div>
             <?php if (empty($snapshots)): ?>
-                <div style="font-size:.82rem;color:var(--dim)"><?= $panelLang === 'fa' ? 'هنوز اسنپ‌شاتی ذخیره نشده است.' : 'No snapshots saved yet.' ?></div>
+                <div style="font-size:.82rem;color:var(--dim)"><?= htmlspecialchars(panelShopT('bk_no_snaps'), ENT_QUOTES, 'UTF-8') ?></div>
             <?php else: ?>
                 <div class="kv-list">
                     <?php foreach ($snapshots as $snap): ?>
@@ -178,7 +177,7 @@ include __DIR__ . '/inc/layout_head.php';
                             <span class="kv-key cm"><?= htmlspecialchars($snap['name']) ?></span>
                             <span class="kv-val">
                                 <small style="color:var(--dim);margin-inline-end:8px"><?= number_format($snap['size'] / 1024, 1) ?> KB</small>
-                                <a class="btn-link" href="?download=snapshot&file=<?= urlencode($snap['name']) ?>&_csrf=<?= csrf_token() ?>">⬇️</a>
+                                <a class="btn-link" href="?download=snapshot&file=<?= urlencode($snap['name']) ?>&_csrf=<?= csrf_token() ?>">⬇</a>
                             </span>
                         </div>
                     <?php endforeach; ?>

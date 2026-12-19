@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
 $tab = $_GET['tab'] ?? 'appearance';
 
 $themes = [
-    'crimson' => ['name' => 'قرمز مشکی مینیمال (Crimson)', 'desc' => 'تم مدرن مشکی و قرمز تیره', 'c' => ['#070709', '#0F1014', '#E11D48', '#FB375F'], 'dark' => true],
+    'crimson' => ['name' => panelShopT('set_theme_crimson'), 'desc' => panelShopT('set_theme_crimson_d'), 'c' => ['#090A0D', '#111318', '#E11D48', '#F43F5E'], 'dark' => true],
     'navy' => ['name' => $textbotlang['panel']['settingsThemeBlueSea'], 'desc' => $textbotlang['panel']['settingsThemeBlueSeaDesc'], 'c' => ['#0F172A', '#1E293B', '#06B6D4', '#22C55E'], 'dark' => true],
     'purple' => ['name' => $textbotlang['panel']['settingsThemeDreamPurple'], 'desc' => $textbotlang['panel']['settingsThemeDreamPurpleDesc'], 'c' => ['#180D2E', '#231545', '#A855F7', '#F43F5E'], 'dark' => true],
     'emerald' => ['name' => $textbotlang['panel']['settingsThemeEmeraldGreen'], 'desc' => $textbotlang['panel']['settingsThemeEmeraldGreenDesc'], 'c' => ['#0A1F1C', '#132E2A', '#10B981', '#84CC16'], 'dark' => true],
@@ -75,9 +75,8 @@ include __DIR__ . '/inc/layout_head.php';
             </div>
         </div>
         <div class="card-body">
-            <div
-                style="font-size:.75rem;font-weight:700;color:var(--mute);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px">
-                <?= $textbotlang['panel']['settingsThemeLabel'] ?></div>
+            <div style="font-size:.76rem;font-weight:700;color:var(--mute);margin-bottom:10px">
+                <?= htmlspecialchars(panelShopT('set_dark_themes'), ENT_QUOTES, 'UTF-8') ?></div>
             <div class="theme-grid" style="margin-bottom:20px">
                 <?php foreach ($themes as $key => $theme):
                     if (!$theme['dark'])
@@ -93,9 +92,8 @@ include __DIR__ . '/inc/layout_head.php';
                     </div>
                 <?php endforeach; ?>
             </div>
-            <div
-                style="font-size:.75rem;font-weight:700;color:var(--mute);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px">
-                <?= $textbotlang['panel']['settingsSecuritySection'] ?></div>
+            <div style="font-size:.76rem;font-weight:700;color:var(--mute);margin-bottom:10px">
+                <?= htmlspecialchars(panelShopT('set_light_themes'), ENT_QUOTES, 'UTF-8') ?></div>
             <div class="theme-grid">
                 <?php foreach ($themes as $key => $theme):
                     if ($theme['dark'])
@@ -117,7 +115,7 @@ include __DIR__ . '/inc/layout_head.php';
     <div class="card fade-up d1" style="margin-top:14px">
         <div class="card-head">
             <div>
-                <div class="card-title"><?= $textbotlang['panel']['settingsCurrentPasswordLabel'] ?></div>
+                <div class="card-title"><?= htmlspecialchars(panelShopT('set_sidebar_mode'), ENT_QUOTES, 'UTF-8') ?></div>
             </div>
         </div>
         <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap">
@@ -129,7 +127,7 @@ include __DIR__ . '/inc/layout_head.php';
                     <rect x="2" y="10" width="9" height="2" rx="1" fill="var(--bd)" />
                     <rect x="15" y="0" width="29" height="32" rx="3" fill="var(--sf3)" />
                 </svg>
-                <span style="font-size:.78rem;font-weight:600"><?= $textbotlang['panel']['settingsNewPasswordLabel'] ?></span>
+                <span style="font-size:.78rem;font-weight:600"><?= htmlspecialchars(panelShopT('set_sb_expanded'), ENT_QUOTES, 'UTF-8') ?></span>
             </button>
             <button onclick="setSidebarMode(true)" class="btn btn-ghost" id="modeCollapsed"
                 style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 20px;flex:1;min-width:120px">
@@ -139,7 +137,7 @@ include __DIR__ . '/inc/layout_head.php';
                     <rect x="2" y="10" width="3" height="2" rx="1" fill="var(--bd)" />
                     <rect x="9" y="0" width="35" height="32" rx="3" fill="var(--sf3)" />
                 </svg>
-                <span style="font-size:.78rem;font-weight:600"><?= $textbotlang['panel']['settingsConfirmPasswordLabel'] ?></span>
+                <span style="font-size:.78rem;font-weight:600"><?= htmlspecialchars(panelShopT('set_sb_collapsed'), ENT_QUOTES, 'UTF-8') ?></span>
             </button>
         </div>
     </div>
@@ -150,8 +148,8 @@ include __DIR__ . '/inc/layout_head.php';
         <div class="card fade-up">
             <div class="card-head">
                 <div>
-                    <div class="card-title"><?= $textbotlang['panel']['settingsChangePasswordBtn'] ?></div>
-                    <div class="card-subtitle"><?= $textbotlang['panel']['settingsSystemSection'] ?></div>
+                    <div class="card-title"><?= htmlspecialchars(panelShopT('set_sec_title'), ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="card-subtitle"><?= htmlspecialchars(panelShopT('set_sec_sub'), ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
             </div>
             <form method="POST" class="card-body">
@@ -159,23 +157,23 @@ include __DIR__ . '/inc/layout_head.php';
                 <input type="hidden" name="action" value="change_password">
                 <div style="display:flex;flex-direction:column;gap:14px">
                     <div class="field">
-                        <label><?= $textbotlang['panel']['settingsSaveBtn'] ?></label>
+                        <label><?= htmlspecialchars(panelShopT('set_cur_pw'), ENT_QUOTES, 'UTF-8') ?></label>
                         <div style="position:relative">
                             <input type="password" name="current_password" id="pw1" class="input" required
-                                autocomplete="current-password" style="padding-left:40px">
+                                autocomplete="current-password" style="padding-inline-end:40px">
                             <button type="button" onclick="togglePw('pw1', this)"
-                                style="position:absolute;left:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--dim);cursor:pointer">
+                                style="position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--dim);cursor:pointer">
                                 <?= icon('eye', 16) ?>
                             </button>
                         </div>
                     </div>
                     <div class="field">
-                        <label><?= $textbotlang['panel']['settingsCurrentPasswordPlaceholder'] ?></label>
+                        <label><?= htmlspecialchars(panelShopT('set_new_pw'), ENT_QUOTES, 'UTF-8') ?></label>
                         <div style="position:relative">
                             <input type="password" name="new_password" id="pw2" class="input" minlength="6" required
-                                autocomplete="new-password" style="padding-left:40px" oninput="checkPwStr(this.value)">
+                                autocomplete="new-password" style="padding-inline-end:40px" oninput="checkPwStr(this.value)">
                             <button type="button" onclick="togglePw('pw2', this)"
-                                style="position:absolute;left:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--dim);cursor:pointer">
+                                style="position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);border:none;background:none;color:var(--dim);cursor:pointer">
                                 <?= icon('eye', 16) ?>
                             </button>
                         </div>
@@ -184,13 +182,13 @@ include __DIR__ . '/inc/layout_head.php';
                                 style="height:100%;width:0;border-radius:99px;transition:all .3s;background:var(--no)">
                             </div>
                         </div>
-                        <span id="pwHint" class="field-hint"><?= $textbotlang['panel']['settingsNewPasswordPlaceholder'] ?></span>
+                        <span id="pwHint" class="field-hint"><?= htmlspecialchars(panelShopT('set_new_pw'), ENT_QUOTES, 'UTF-8') ?></span>
                     </div>
                     <div class="field">
-                        <label><?= $textbotlang['panel']['settingsConfirmPasswordPlaceholder'] ?></label>
+                        <label><?= htmlspecialchars(panelShopT('set_cfm_pw'), ENT_QUOTES, 'UTF-8') ?></label>
                         <input type="password" name="confirm_password" class="input" required autocomplete="new-password">
                     </div>
-                    <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= $textbotlang['panel']['settingsPasswordStrengthLabel'] ?></button>
+                    <button type="submit" class="btn btn-primary"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('set_save_pw'), ENT_QUOTES, 'UTF-8') ?></button>
                 </div>
             </form>
         </div>

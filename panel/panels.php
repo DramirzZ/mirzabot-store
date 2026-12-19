@@ -186,37 +186,35 @@ $activePanels = count(array_filter($panels, fn($p) => ($p['status'] ?? '') === '
 
 $panelTypes = ['guard', 'marzban', 'marzneshin', 'pasarguard', 'x-ui_single', 'hiddify', 'rebecca', 'nexora', 'wg_mate', 'WGDashboard', 'mikrotik', 'ibsng', 'mirza_agent', 'Manualsale'];
 
-$pageTitle = $panelLang === 'fa' ? 'مدیریت و وضعیت پنل‌ها' : 'VPN Panels & Health Status';
-$pageLede = $panelLang === 'fa'
-    ? 'مشاهده تمام پنل‌های متصل، بررسی زنده وضعیت اتصال و نمایش دقیق خطاها به همراه ویرایش سریع'
-    : 'Monitor all connected VPN panels, test live API connectivity, inspect errors, and edit credentials.';
+$pageTitle = panelShopT('pnl_title');
+$pageLede = panelShopT('pnl_lede');
 $activeNav = 'panels';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
-<div class="stats fade-up" style="grid-template-columns:repeat(3,1fr)">
+<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
     <div class="stat">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'کل پنل‌ها' : 'Total Panels' ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('pnl_total'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= $totalPanels ?></div>
     </div>
     <div class="stat ok">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'پنل‌های فعال' : 'Active Panels' ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('pnl_active'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= $activePanels ?></div>
     </div>
     <div class="stat warn">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'پنل‌های متصل (تست زنده)' : 'Online (Live Probe)' ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('pnl_online'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num" id="onlineCount">—</div>
     </div>
 </div>
 
-<div class="card fade-up">
+<div class="card">
     <div class="card-head">
         <div>
-            <div class="card-title"><?= $panelLang === 'fa' ? 'لیست پنل‌های سرور' : 'Server Panels' ?></div>
-            <div class="card-subtitle"><?= $panelLang === 'fa' ? 'تست اتصال به صورت غیرهمگام و بدون فشار به سرور انجام می‌شود' : 'Non-blocking async health checks' ?></div>
+            <div class="card-title"><?= htmlspecialchars(panelShopT('pnl_list_title'), ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="card-subtitle"><?= htmlspecialchars(panelShopT('pnl_list_sub'), ENT_QUOTES, 'UTF-8') ?></div>
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="probeAll()">
-            <?= $panelLang === 'fa' ? '🔄 تست اتصال همه پنل‌ها' : '🔄 Test All Connections' ?>
+            <?= htmlspecialchars(panelShopT('pnl_test_all'), ENT_QUOTES, 'UTF-8') ?>
         </button>
     </div>
 
@@ -224,18 +222,18 @@ include __DIR__ . '/inc/layout_head.php';
         <table class="tbl-lg">
             <thead>
                 <tr>
-                    <th><?= $panelLang === 'fa' ? 'نام پنل' : 'Name' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'نوع' : 'Type' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'آدرس سرور' : 'URL' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'وضعیت پنل' : 'Status' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'اتصال و خطا' : 'Connection & Errors' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'محصول / سرویس' : 'Products / Active' ?></th>
-                    <th><?= $panelLang === 'fa' ? 'عملیات' : 'Actions' ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_name'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_type'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_url'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_status'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_conn'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_counts'), ENT_QUOTES, 'UTF-8') ?></th>
+                    <th><?= htmlspecialchars(panelShopT('pnl_col_actions'), ENT_QUOTES, 'UTF-8') ?></th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($panels)): ?>
-                    <tr><td colspan="7" class="empty"><p><?= $panelLang === 'fa' ? 'هنوز هیچ پنلی ثبت نشده است.' : 'No panels configured yet.' ?></p></td></tr>
+                    <tr><td colspan="7" class="empty"><p><?= htmlspecialchars(panelShopT('bc_no_data'), ENT_QUOTES, 'UTF-8') ?></p></td></tr>
                 <?php else: foreach ($panels as $p): ?>
                     <tr data-panel-row="<?= (int) $p['id'] ?>">
                         <td class="cs"><?= htmlspecialchars((string) $p['name_panel']) ?></td>
@@ -249,12 +247,12 @@ include __DIR__ . '/inc/layout_head.php';
                                 <input type="hidden" name="action" value="toggle_status">
                                 <input type="hidden" name="panel_id" value="<?= (int) $p['id'] ?>">
                                 <button type="submit" class="tag <?= ($p['status'] === 'active') ? 'tag-ok' : 'tag-plain' ?>" style="border:0;cursor:pointer">
-                                    <?= ($p['status'] === 'active') ? ($panelLang === 'fa' ? 'فعال' : 'Active') : ($panelLang === 'fa' ? 'غیرفعال' : 'Inactive') ?>
+                                    <?= htmlspecialchars(($p['status'] === 'active') ? panelShopT('ui_active') : panelShopT('ui_inactive'), ENT_QUOTES, 'UTF-8') ?>
                                 </button>
                             </form>
                         </td>
                         <td id="probe-cell-<?= (int) $p['id'] ?>" style="min-width:210px">
-                            <span class="tag tag-plain">⏳ <?= $panelLang === 'fa' ? 'در حال بررسی...' : 'Checking...' ?></span>
+                            <span class="tag tag-plain"><?= htmlspecialchars(panelShopT('pnl_checking'), ENT_QUOTES, 'UTF-8') ?></span>
                         </td>
                         <td class="cn">
                             <?= (int) $p['prod_count'] ?> / <?= (int) $p['active_inv'] ?>
@@ -283,7 +281,7 @@ include __DIR__ . '/inc/layout_head.php';
 <div class="modal-veil" id="editPanelModal">
     <div class="modal">
         <div class="modal-head">
-            <h3 id="epTitle"><?= $panelLang === 'fa' ? 'ویرایش پنل' : 'Edit Panel' ?></h3>
+            <h3 id="epTitle"><?= htmlspecialchars(panelShopT('pnl_edit'), ENT_QUOTES, 'UTF-8') ?></h3>
             <button class="modal-x" onclick="closeModal('editPanelModal')"><?= icon('close', 14) ?></button>
         </div>
         <form method="POST">
@@ -293,7 +291,7 @@ include __DIR__ . '/inc/layout_head.php';
                 <input type="hidden" name="panel_id" id="epId">
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'نوع پنل' : 'Panel Type' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('pnl_col_type'), ENT_QUOTES, 'UTF-8') ?></label>
                     <select name="type" id="epType" class="select">
                         <?php foreach ($panelTypes as $pt): ?>
                             <option value="<?= $pt ?>"><?= $pt ?></option>
@@ -302,31 +300,31 @@ include __DIR__ . '/inc/layout_head.php';
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'آدرس پنل (URL)' : 'Panel URL' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('pnl_col_url'), ENT_QUOTES, 'UTF-8') ?></label>
                     <input type="url" name="url_panel" id="epUrl" class="input" dir="ltr" required>
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'نام کاربری ادمین پنل' : 'Admin Username' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('login_username'), ENT_QUOTES, 'UTF-8') ?></label>
                     <input type="text" name="username_panel" id="epUser" class="input" dir="ltr">
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'رمز عبور / توکن جدید (خالی بگذارید تا تغییر نکند)' : 'New Password / Token (leave blank to keep current)' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('pnl_pw_hint'), ENT_QUOTES, 'UTF-8') ?></label>
                     <input type="password" name="password_panel" class="input" dir="ltr" placeholder="••••••••" autocomplete="new-password">
                 </div>
 
                 <div class="field">
-                    <label><?= $panelLang === 'fa' ? 'وضعیت' : 'Status' ?></label>
+                    <label><?= htmlspecialchars(panelShopT('pnl_col_status'), ENT_QUOTES, 'UTF-8') ?></label>
                     <select name="status" id="epStatus" class="select">
-                        <option value="active"><?= $panelLang === 'fa' ? 'فعال' : 'Active' ?></option>
-                        <option value="inactive"><?= $panelLang === 'fa' ? 'غیرفعال' : 'Inactive' ?></option>
+                        <option value="active"><?= htmlspecialchars(panelShopT('ui_active'), ENT_QUOTES, 'UTF-8') ?></option>
+                        <option value="inactive"><?= htmlspecialchars(panelShopT('ui_inactive'), ENT_QUOTES, 'UTF-8') ?></option>
                     </select>
                 </div>
             </div>
             <div class="modal-foot">
-                <button type="submit" class="btn btn-primary"><?= $panelLang === 'fa' ? '💾 ذخیره تغییرات' : '💾 Save Changes' ?></button>
-                <button type="button" class="btn btn-ghost" onclick="closeModal('editPanelModal')"><?= $panelLang === 'fa' ? 'انصراف' : 'Cancel' ?></button>
+                <button type="submit" class="btn btn-primary"><?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                <button type="button" class="btn btn-ghost" onclick="closeModal('editPanelModal')"><?= htmlspecialchars(panelShopT('ui_cancel'), ENT_QUOTES, 'UTF-8') ?></button>
             </div>
         </form>
     </div>

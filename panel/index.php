@@ -125,48 +125,32 @@ $dashRadarColor = match ($dashRadar['status'] ?? 'unknown') {
     default => '#3B82F6',
 };
 
-$pageTitle = $textbotlang['panel']['dashboardTitle'];
+$pageTitle = panelShopT('nav_dashboard');
 $activeNav = 'dashboard';
 $showPageHead = false;
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
-<div class="quick-actions fade-up">
-    <a href="command_center.php" class="qa-pill"><?= icon('chart', 15) ?><span><?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="payment.php" class="qa-pill"><?= icon('card', 15) ?><span><?= htmlspecialchars(panelShopT('qa_payments'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($pendingPay > 0): ?><span class="qa-badge"><?= $pendingPay ?></span><?php endif; ?></a>
-    <a href="shop.php?tab=orders" class="qa-pill"><?= icon('layers', 15) ?><span><?= htmlspecialchars(panelShopT('qa_shop_orders'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($shopPendingOrders > 0): ?><span class="qa-badge"><?= $shopPendingOrders ?></span><?php endif; ?></a>
-    <a href="shop.php?tab=products" class="qa-pill"><?= icon('store', 15) ?><span><?= htmlspecialchars(panelShopT('qa_products_stock'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="shop_keys.php" class="qa-pill"><?= icon('key', 15) ?><span><?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="user_diagnostics.php" class="qa-pill"><?= icon('search', 15) ?><span><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="outage_radar.php" class="qa-pill"><?= icon('server', 15) ?><span><?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="flow.php" class="qa-pill"><?= icon('layers', 15) ?><span><?= htmlspecialchars(panelShopT('nav_flow'), ENT_QUOTES, 'UTF-8') ?></span></a>
-    <a href="settings.php" class="qa-pill"><?= icon('settings', 15) ?><span><?= htmlspecialchars(panelShopT('qa_settings'), ENT_QUOTES, 'UTF-8') ?></span></a>
-</div>
-
-<div class="card dash-radar-strip fade-up" style="--radar-color:<?= htmlspecialchars($dashRadarColor, ENT_QUOTES, 'UTF-8') ?>">
-    <div style="display:flex;align-items:center;gap:14px">
-        <svg viewBox="0 0 120 120" style="width:46px;height:46px;flex-shrink:0" aria-hidden="true">
-            <circle cx="60" cy="60" r="50" class="radar-ring"/>
-            <circle cx="60" cy="60" r="28" class="radar-ring"/>
-            <g class="radar-sweep">
-                <path d="M60 60 L60 10 A50 50 0 0 1 103 35 Z" fill="var(--radar-color)" fill-opacity="0.26"/>
-                <line x1="60" y1="60" x2="103" y2="35" stroke="var(--radar-color)" stroke-width="2.5"/>
-            </g>
-            <circle cx="60" cy="60" r="5" fill="var(--radar-color)"/>
-        </svg>
+<section class="dash-hero">
+    <div class="dash-hero-left">
         <div>
-            <div style="font-size:.76rem;color:var(--mute,#8B8E9F)"><span class="pulse-dot" style="--dot-color:<?= htmlspecialchars($dashRadarColor, ENT_QUOTES, 'UTF-8') ?>"></span><?= htmlspecialchars(panelShopT('rd_title'), ENT_QUOTES, 'UTF-8') ?></div>
-            <div style="font-size:.98rem;font-weight:800;margin-top:2px">
-                <?= htmlspecialchars((string) ($dashRadar['label'] ?: '—'), ENT_QUOTES, 'UTF-8') ?>
-                <?php if ($dashRadar['score'] !== null): ?><span class="mono" style="font-size:.82rem;color:var(--mute,#8B8E9F);margin-inline-start:6px">IR · <?= (int) $dashRadar['score'] ?>/100</span><?php endif; ?>
+            <h1 class="dash-hero-title"><?= htmlspecialchars(panelShopT('ui_live_pulse'), ENT_QUOTES, 'UTF-8') ?></h1>
+            <div class="dash-hero-sub">
+                <a href="outage_radar.php" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--text2)">
+                    <span class="pulse-dot" style="--dot-color:<?= htmlspecialchars($dashRadarColor, ENT_QUOTES, 'UTF-8') ?>"></span>
+                    <span><?= htmlspecialchars((string) ($dashRadar['label'] ?: panelShopT('nav_outage_radar')), ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php if ($dashRadar['score'] !== null): ?><span class="mono" style="color:var(--mute)">IR · <?= (int) $dashRadar['score'] ?>/100</span><?php endif; ?>
+                </a>
             </div>
         </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a href="outage_radar.php" class="btn btn-ghost" style="font-size:.8rem"><?= htmlspecialchars(panelShopT('ud_btn_view_radar'), ENT_QUOTES, 'UTF-8') ?></a>
-        <a href="user_diagnostics.php" class="btn btn-ghost" style="font-size:.8rem"><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></a>
+    <div class="dash-hero-actions">
+        <a href="bot_control.php" class="btn btn-primary btn-sm"><?= icon('settings', 14) ?><span><?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?></span></a>
+        <a href="payment.php" class="btn btn-ghost btn-sm"><?= icon('card', 14) ?><span><?= htmlspecialchars(panelShopT('nav_payments'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($pendingPay > 0): ?><span class="qa-badge"><?= (int) $pendingPay ?></span><?php endif; ?></a>
+        <a href="shop.php?tab=orders" class="btn btn-ghost btn-sm"><?= icon('store', 14) ?><span><?= htmlspecialchars(panelShopT('qa_shop_orders'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($shopPendingOrders > 0): ?><span class="qa-badge"><?= (int) $shopPendingOrders ?></span><?php endif; ?></a>
+        <a href="user_diagnostics.php" class="btn btn-ghost btn-sm"><?= icon('search', 14) ?><span><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></span></a>
     </div>
-</div>
+</section>
 
 <div class="stats fade-up">
     <div class="stat">

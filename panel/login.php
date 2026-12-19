@@ -60,16 +60,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $isRtl = in_array($panelLang, ['fa', 'ar'], true);
 ?>
 <!DOCTYPE html>
-<html lang="<?= $panelLang ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
+<html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>" data-lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-  <meta name="theme-color" content="#070709" id="mtc">
-  <title><?= $textbotlang['panel']['loginPanelTitle'] ?></title>
+  <meta name="theme-color" content="#090A0D" id="mtc">
+  <title><?= htmlspecialchars(panelShopT('login_title'), ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars(panelShopT('brand_title'), ENT_QUOTES, 'UTF-8') ?></title>
   <link rel="stylesheet" href="css/<?= $isRtl ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/css/' . ($isRtl ? 'style' : 'style-ltr') . '.css') ?>">
+  <link rel="stylesheet" href="css/modern.css?v=<?= filemtime(__DIR__ . '/css/modern.css') ?>">
   <link rel="stylesheet" href="css/crimson.css?v=<?= filemtime(__DIR__ . '/css/crimson.css') ?>">
-  <script>(function () { var t = localStorage.getItem('panel-theme') || 'crimson'; document.documentElement.setAttribute('data-theme', t); var c = { crimson: '#070709', navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C', sunset: '#1A0D0D', slate: '#080808', light: '#F1F5F9', linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF' }; document.documentElement.style.backgroundColor = c[t] || '#070709'; var m = document.getElementById('mtc'); if (m && c[t]) m.content = c[t]; })();</script>
+  <script>(function () { var t = localStorage.getItem('panel-theme') || 'crimson'; document.documentElement.setAttribute('data-theme', t); var c = { crimson: '#090A0D', navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C', sunset: '#1A0D0D', slate: '#080808', light: '#F7F8FA', linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF' }; document.documentElement.style.backgroundColor = c[t] || '#090A0D'; var m = document.getElementById('mtc'); if (m && c[t]) m.content = c[t]; })();</script>
 </head>
 
 <body>
@@ -77,42 +78,41 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
     <aside class="auth-aside">
       <div class="auth-mark">
         <div class="dot">S</div>
-        <span><?= $textbotlang['panel']['loginHeading'] ?></span>
+        <span><?= htmlspecialchars(panelShopT('login_brand'), ENT_QUOTES, 'UTF-8') ?></span>
       </div>
       <div class="auth-quote">
-        <h2><?= $textbotlang['panel']['loginSubtitle'] ?></h2>
-        <cite><?= $textbotlang['panel']['loginPasswordLabel'] ?></cite>
+        <h2><?= htmlspecialchars(panelShopT('login_headline'), ENT_QUOTES, 'UTF-8') ?></h2>
+        <cite><?= htmlspecialchars(panelShopT('login_subquote'), ENT_QUOTES, 'UTF-8') ?></cite>
       </div>
-      <div class="auth-foot">© <?= date('Y') ?> Control Panel</div>
+      <div class="auth-foot">© <?= date('Y') ?> <?= htmlspecialchars(panelShopT('brand_title'), ENT_QUOTES, 'UTF-8') ?></div>
     </aside>
     <main class="auth-main">
-      <div class="auth-box" style="animation:fadeUp .5s ease-out">
-        <h1><?= $textbotlang['panel']['loginButton'] ?></h1>
-        <p class="lede"><?= $textbotlang['panel']['loginRememberMe'] ?></p>
+      <div class="auth-box">
+        <h1><?= htmlspecialchars(panelShopT('login_title'), ENT_QUOTES, 'UTF-8') ?></h1>
+        <p class="lede"><?= htmlspecialchars(panelShopT('login_lede'), ENT_QUOTES, 'UTF-8') ?></p>
         <?php if ($error): ?>
-          <div class="notice notice-no" style="margin-bottom:20px"><?= htmlspecialchars($error) ?></div>
+          <div class="notice notice-no" style="margin-bottom:20px"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
         <form class="auth-form" method="POST" autocomplete="on">
-          <?php ?>
-          <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
+          <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
           <div class="field">
-            <label for="username"><?= $textbotlang['panel']['loginFooter'] ?></label>
-            <input type="text" id="username" name="username" class="input" placeholder="admin"
-              value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" autocomplete="username" required autofocus
+            <label for="username"><?= htmlspecialchars(panelShopT('login_username'), ENT_QUOTES, 'UTF-8') ?></label>
+            <input type="text" id="username" name="username" class="input" dir="ltr" placeholder="admin"
+              value="<?= htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8') ?>" autocomplete="username" required autofocus
               maxlength="100">
           </div>
           <div class="field">
-            <label for="password"><?= $textbotlang['panel']['loginErrorTitle'] ?></label>
-            <input type="password" id="password" name="password" class="input" placeholder="••••••••"
+            <label for="password"><?= htmlspecialchars(panelShopT('login_password'), ENT_QUOTES, 'UTF-8') ?></label>
+            <input type="password" id="password" name="password" class="input" dir="ltr" placeholder="••••••••"
               autocomplete="current-password" required maxlength="200">
           </div>
-          <button type="submit" class="btn btn-primary" id="loginBtn">
-            <span id="loginText"><?= $textbotlang['panel']['loginShowPassword'] ?></span>
+          <button type="submit" class="btn btn-primary" id="loginBtn" style="width:100%">
+            <span id="loginText"><?= htmlspecialchars(panelShopT('login_submit'), ENT_QUOTES, 'UTF-8') ?></span>
             <span id="loginSpin"
               style="display:none;width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite"></span>
           </button>
         </form>
-        <div class="auth-bottom"><?= $textbotlang['panel']['loginHidePassword'] ?></div>
+        <div class="auth-bottom"><?= htmlspecialchars(panelShopT('login_note'), ENT_QUOTES, 'UTF-8') ?></div>
         <div style="margin-top:16px;display:flex;justify-content:center"><?php include __DIR__ . '/inc/lang_menu.php'; ?></div>
       </div>
     </main>

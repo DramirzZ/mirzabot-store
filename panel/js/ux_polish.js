@@ -18,17 +18,17 @@
     }, 3500);
   });
 
-  // 1-click Obsidian & Crimson <-> Light theme toggle
+  // 1-click Obsidian & Crimson <-> Alabaster Light theme toggle
   window.toggleQuickTheme = function () {
     var root = document.documentElement;
     var cur = root.getAttribute('data-theme') || 'crimson';
     var isLight = (cur === 'light' || cur === 'linen' || cur === 'mint' || cur === 'lavender');
     var next = isLight ? 'crimson' : 'light';
     root.setAttribute('data-theme', next);
-    root.style.backgroundColor = next === 'light' ? '#F1F5F9' : '#070709';
+    root.style.backgroundColor = next === 'light' ? '#F7F8FA' : '#090A0D';
     root.style.colorScheme = next === 'light' ? 'light' : 'dark';
     var mtc = document.getElementById('mtc');
-    if (mtc) mtc.content = next === 'light' ? '#F1F5F9' : '#070709';
+    if (mtc) mtc.content = next === 'light' ? '#F7F8FA' : '#090A0D';
     try { localStorage.setItem('panel-theme', next); } catch (e) {}
   };
 })();

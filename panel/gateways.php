@@ -116,15 +116,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$pageTitle = $panelLang === 'fa' ? 'مدیریت درگاه‌های پرداخت' : 'Payment Gateways';
-$pageLede = $panelLang === 'fa'
-    ? 'فعال‌سازی و تنظیم کلیدهای API، وبهوک، کش‌بک و سقف مبلغ تمام درگاه‌ها (همگام با ربات تلگرام)'
-    : 'Enable and configure API keys, webhooks, cashback, and min/max limits for all gateways.';
+$pageTitle = panelShopT('gw_title');
+$pageLede = panelShopT('gw_lede');
 $activeNav = 'gateways';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
-<div class="two-col fade-up">
+<div class="two-col">
     <?php foreach ($gatewayDefs as $gwKey => $def):
         $isOn = ((string) getPaySettingValue($def['status_key'], $def['off'])) === $def['on'];
     ?>
@@ -139,7 +137,7 @@ include __DIR__ . '/inc/layout_head.php';
                     <input type="hidden" name="gateway" value="<?= $gwKey ?>">
                     <input type="hidden" name="action" value="toggle">
                     <button type="submit" class="tag <?= $isOn ? 'tag-ok' : 'tag-plain' ?>" style="border:0;cursor:pointer">
-                        <?= $isOn ? ($panelLang === 'fa' ? 'فعال' : 'Enabled') : ($panelLang === 'fa' ? 'غیرفعال' : 'Disabled') ?>
+                        <?= htmlspecialchars($isOn ? panelShopT('ui_enabled') : panelShopT('ui_disabled'), ENT_QUOTES, 'UTF-8') ?>
                     </button>
                 </form>
             </div>
@@ -156,9 +154,12 @@ include __DIR__ . '/inc/layout_head.php';
                     <input type="hidden" name="gateway" value="<?= $gwKey ?>">
                     <input type="hidden" name="action" value="save">
 
-                    <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2);cursor:pointer">
-                        <input type="checkbox" name="enabled" value="1" <?= $isOn ? 'checked' : '' ?>>
-                        <span><?= $panelLang === 'fa' ? 'درگاه فعال باشد' : 'Gateway enabled' ?></span>
+                    <label class="sw-row" style="margin-bottom:4px">
+                        <span class="sw-title"><?= htmlspecialchars(panelShopT('gw_enable_lbl'), ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="sw-ctrl">
+                            <input type="checkbox" name="enabled" value="1" <?= $isOn ? 'checked' : '' ?>>
+                            <span class="sw-track"></span>
+                        </span>
                     </label>
 
                     <div class="form-grid">
@@ -187,7 +188,7 @@ include __DIR__ . '/inc/layout_head.php';
                     </div>
 
                     <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start">
-                        💾 <?= $panelLang === 'fa' ? 'ذخیره تنظیمات' : 'Save Settings' ?>
+                        <?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('ui_save_settings'), ENT_QUOTES, 'UTF-8') ?>
                     </button>
                 </form>
             </div>

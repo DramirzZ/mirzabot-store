@@ -611,7 +611,7 @@ $treeData = [
     'shopProds' => $shopProds,
 ];
 
-$pageTitle = $panelLang === 'fa' ? 'استودیو معماری و ویرایش زنده فروشگاه' : 'Visual Store Architect & Flow Studio';
+$pageTitle = panelShopT('nav_flow');
 $pageLede = $panelLang === 'fa'
     ? 'طراحی، شخصی‌سازی رنگ و کنترل نمایش/عدم‌نمایش تمام منوها، دسته‌ها و بسته‌ها به صورت آنی و بدون رفرش صفحه'
     : 'Design, recolor in real-time, and toggle visibility across every menu, category, subcategory, and package.';

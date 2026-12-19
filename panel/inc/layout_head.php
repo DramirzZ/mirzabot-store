@@ -1,11 +1,13 @@
 <?php
 require_once __DIR__ . '/icons.php';
 $pageLede = $pageLede ?? '';
+$pageTitle = $pageTitle ?? panelShopT('nav_dashboard');
 $activeNav = $activeNav ?? '';
 $showPageHead = $showPageHead ?? true;
-$currentUser = $_SESSION['admin_user'] ?? $textbotlang['panel']['layoutDefaultAdminName'];
+$currentUser = $_SESSION['admin_user'] ?? panelShopT('role_admin');
 $initials = mb_strtoupper(mb_substr($currentUser, 0, 1, 'UTF-8'), 'UTF-8');
 $isRtl = in_array($panelLang, ['fa', 'ar'], true);
+
 $railRadar = ['status' => 'unknown', 'label' => '', 'score' => null, 'is_disrupted' => false];
 if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../../panels/OutageRadar.php')) {
   try {
@@ -17,9 +19,47 @@ if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../../panels/Outag
 $railDot = match ($railRadar['status'] ?? 'unknown') {
   'normal' => '#22C55E',
   'degraded' => '#F59E0B',
-  'major_outage' => '#FB375F',
-  default => '#3B82F6',
+  'major_outage' => '#F43F5E',
+  default => '#38BDF8',
 };
+
+$navGroups = [
+  'grp_overview' => [
+    ['id' => 'dashboard', 'href' => 'index.php', 'icon' => 'dashboard', 'key' => 'nav_dashboard'],
+    ['id' => 'command_center', 'href' => 'command_center.php', 'icon' => 'chart', 'key' => 'nav_command_center'],
+    ['id' => 'outage_radar', 'href' => 'outage_radar.php', 'icon' => 'server', 'key' => 'nav_outage_radar'],
+  ],
+  'grp_vpn' => [
+    ['id' => 'users', 'href' => 'users.php', 'icon' => 'users', 'key' => 'nav_users'],
+    ['id' => 'user_diagnostics', 'href' => 'user_diagnostics.php', 'icon' => 'search', 'key' => 'nav_user_diagnostics'],
+    ['id' => 'invoice', 'href' => 'invoice.php', 'icon' => 'invoice', 'key' => 'nav_invoices'],
+    ['id' => 'service', 'href' => 'service.php', 'icon' => 'layers', 'key' => 'nav_services'],
+    ['id' => 'panels', 'href' => 'panels.php', 'icon' => 'server', 'key' => 'nav_panels'],
+    ['id' => 'product', 'href' => 'product.php', 'icon' => 'package', 'key' => 'nav_products'],
+    ['id' => 'category', 'href' => 'category.php', 'icon' => 'folder', 'key' => 'nav_categories'],
+  ],
+  'grp_shop' => [
+    ['id' => 'shop', 'href' => 'shop.php', 'icon' => 'store', 'key' => 'nav_shop_api'],
+    ['id' => 'shop_coupons', 'href' => 'shop_coupons.php', 'icon' => 'chart', 'key' => 'nav_coupons'],
+    ['id' => 'shop_vouchers', 'href' => 'shop_vouchers.php', 'icon' => 'wallet', 'key' => 'nav_vouchers'],
+    ['id' => 'shop_keys', 'href' => 'shop_keys.php', 'icon' => 'key', 'key' => 'nav_api_keys'],
+  ],
+  'grp_bot' => [
+    ['id' => 'bot_control', 'href' => 'bot_control.php', 'icon' => 'settings', 'key' => 'nav_bot_control'],
+    ['id' => 'flow', 'href' => 'flow.php', 'icon' => 'layers', 'key' => 'nav_flow'],
+    ['id' => 'keyboard', 'href' => 'keyboard.php', 'icon' => 'edit', 'key' => 'nav_keyboard'],
+    ['id' => 'bottext', 'href' => 'bottext.php', 'icon' => 'invoice', 'key' => 'nav_bottext'],
+  ],
+  'grp_finance' => [
+    ['id' => 'payment', 'href' => 'payment.php', 'icon' => 'card', 'key' => 'nav_payments'],
+    ['id' => 'gateways', 'href' => 'gateways.php', 'icon' => 'wallet', 'key' => 'nav_gateways'],
+  ],
+  'grp_system' => [
+    ['id' => 'backup', 'href' => 'backup.php', 'icon' => 'server', 'key' => 'nav_backup'],
+    ['id' => 'audit_log', 'href' => 'audit_log.php', 'icon' => 'invoice', 'key' => 'nav_audit_log'],
+    ['id' => 'settings', 'href' => 'settings.php', 'icon' => 'settings', 'key' => 'nav_settings'],
+  ],
+];
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>" data-lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>">
@@ -27,11 +67,11 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#070709" id="mtc">
+  <meta name="theme-color" content="#090A0D" id="mtc">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title><?= $textbotlang['panel']['layoutBrandName'] ?></title>
+  <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars(panelShopT('brand_title'), ENT_QUOTES, 'UTF-8') ?></title>
   <link rel="stylesheet" href="css/<?= $isRtl ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/../css/' . ($isRtl ? 'style' : 'style-ltr') . '.css') ?>">
   <link rel="stylesheet" href="css/modern.css?v=<?= filemtime(__DIR__ . '/../css/modern.css') ?>">
   <link rel="stylesheet" href="css/crimson.css?v=<?= filemtime(__DIR__ . '/../css/crimson.css') ?>">
@@ -39,15 +79,13 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
     (function () {
       var t = localStorage.getItem('panel-theme') || 'crimson';
       var bg = {
-        crimson: '#070709', navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C',
-        sunset: '#1A0D0D', slate: '#080808', light: '#F1F5F9',
+        crimson: '#090A0D', navy: '#0F172A', purple: '#180D2E', emerald: '#0A1F1C',
+        sunset: '#1A0D0D', slate: '#080808', light: '#F7F8FA',
         linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF'
       };
-
       var root = document.documentElement;
-      root.style.backgroundColor = bg[t] || '#070709';
+      root.style.backgroundColor = bg[t] || '#090A0D';
       root.setAttribute('data-theme', t);
-
       root.style.colorScheme = (t === 'light' || t === 'linen' || t === 'mint' || t === 'lavender') ? 'light' : 'dark';
       var mtc = document.getElementById('mtc');
       if (mtc && bg[t]) mtc.content = bg[t];
@@ -87,7 +125,7 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
     <div class="cmd-box">
       <div class="cmd-input-wrap">
         <span style="color:var(--ac);font-weight:800">⌘</span>
-        <input type="text" id="cmdInput" placeholder="<?= $panelLang === 'fa' ? 'جستجوی بخش‌ها (پنل‌ها، فروشگاه، درگاه، بکاپ، کاربران...)' : 'Jump to page (panels, shop, gateways, backup, users...)' ?>" autocomplete="off">
+        <input type="text" id="cmdInput" placeholder="<?= htmlspecialchars(panelShopT('ui_quick_jump_ph'), ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
         <kbd style="font-size:.66rem;color:var(--dim);border:1px solid var(--bd);padding:2px 6px;border-radius:5px">ESC</kbd>
       </div>
       <div class="cmd-list" id="cmdList"></div>
@@ -97,12 +135,11 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
   <div class="confirm-veil" id="confirm-veil">
     <div class="confirm-box">
       <div class="confirm-icon"><?= icon('block', 26) ?></div>
-      <h4 id="confirm-title"><?= $textbotlang['panel']['layoutNavDashboard'] ?></h4>
-      <p id="confirm-msg"><?= $textbotlang['panel']['layoutNavUsers'] ?></p>
+      <h4 id="confirm-title"><?= htmlspecialchars(panelShopT('ui_confirm_title'), ENT_QUOTES, 'UTF-8') ?></h4>
+      <p id="confirm-msg"><?= htmlspecialchars(panelShopT('ui_confirm_msg'), ENT_QUOTES, 'UTF-8') ?></p>
       <div class="confirm-btns">
-        <button class="btn btn-no" id="confirm-ok"><?= $textbotlang['panel']['layoutNavOrders'] ?></button>
-        <button class="btn btn-ghost"
-          onclick="closeConfirm()"><?= $textbotlang['panel']['layoutNavServices'] ?></button>
+        <button class="btn btn-no" id="confirm-ok"><?= htmlspecialchars(panelShopT('ui_confirm_ok'), ENT_QUOTES, 'UTF-8') ?></button>
+        <button class="btn btn-ghost" onclick="closeConfirm()"><?= htmlspecialchars(panelShopT('ui_cancel'), ENT_QUOTES, 'UTF-8') ?></button>
       </div>
     </div>
   </div>
@@ -113,139 +150,28 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-mark">S</div>
-        <div class="brand-name"><?= $textbotlang['panel']['layoutNavProducts'] ?><span>
-            <?= $textbotlang['panel']['layoutNavPayments'] ?></span></div>
+        <div class="brand-name">
+          <?= htmlspecialchars(panelShopT('brand_title'), ENT_QUOTES, 'UTF-8') ?>
+          <span><?= htmlspecialchars(panelShopT('brand_sub'), ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
       </div>
-      <nav class="sidebar-nav">
-        <div class="nav-section">
-          <div class="nav-heading"><?= $textbotlang['panel']['layoutNavKeyboard'] ?></div>
-          <a href="index.php" class="nav-item <?= $activeNav === 'dashboard' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleDashboard'] ?>">
-            <span class="nav-icon"><?= icon('dashboard') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutNavSettings'] ?></span>
-          </a>
-        </div>
-        <div class="nav-section">
-          <div class="nav-heading"><?= $textbotlang['panel']['layoutNavLogout'] ?></div>
-          <a href="users.php" class="nav-item <?= $activeNav === 'users' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleUsers'] ?>">
-            <span class="nav-icon"><?= icon('users') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionMain'] ?></span>
-          </a>
-          <a href="invoice.php" class="nav-item <?= $activeNav === 'invoice' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleInvoice'] ?>">
-            <span class="nav-icon"><?= icon('invoice') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionManagement'] ?></span>
-          </a>
-          <a href="service.php" class="nav-item <?= $activeNav === 'service' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleService'] ?>">
-            <span class="nav-icon"><?= icon('server') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionFinancial'] ?></span>
-          </a>
-          <a href="panels.php" class="nav-item <?= $activeNav === 'panels' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'پنل‌ها و وضعیت اتصال' : 'Panels & Status' ?>">
-            <span class="nav-icon"><?= icon('server') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'پنل‌ها و اتصال' : 'Panels & Status' ?></span>
-          </a>
-          <a href="product.php" class="nav-item <?= $activeNav === 'product' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleProduct'] ?>">
-            <span class="nav-icon"><?= icon('package') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionSystem'] ?></span>
-          </a>
-          <a href="command_center.php" class="nav-item <?= $activeNav === 'command_center' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('chart') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="shop.php" class="nav-item <?= $activeNav === 'shop' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_shop_api'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('store') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_shop_api'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="shop_keys.php" class="nav-item <?= $activeNav === 'shop_keys' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('key') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="shop_coupons.php" class="nav-item <?= $activeNav === 'shop_coupons' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_coupons'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('chart') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_coupons'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="shop_vouchers.php" class="nav-item <?= $activeNav === 'shop_vouchers' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('wallet') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="outage_radar.php" class="nav-item <?= $activeNav === 'outage_radar' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('chart') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="user_diagnostics.php" class="nav-item <?= $activeNav === 'user_diagnostics' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('search') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="audit_log.php" class="nav-item <?= $activeNav === 'audit_log' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_audit_log'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('invoice') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_audit_log'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">
-            <span class="nav-icon"><?= icon('folder') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['categoryPageTitle'] ?></span>
-          </a>
-          <a href="payment.php" class="nav-item <?= $activeNav === 'payment' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitlePayment'] ?>">
-            <span class="nav-icon"><?= icon('card') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutSearchBoxPlaceholder'] ?></span>
-          </a>
-          <a href="gateways.php" class="nav-item <?= $activeNav === 'gateways' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Payment Gateways' ?>">
-            <span class="nav-icon"><?= icon('card') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'درگاه‌های پرداخت' : 'Gateways' ?></span>
-          </a>
-          <a href="bot_control.php" class="nav-item <?= $activeNav === 'bot_control' ? 'active' : '' ?>"
-            title="<?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?>">
-            <span class="nav-icon"><?= icon('settings') ?></span><span
-              class="nav-label"><?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?></span>
-          </a>
-          <a href="keyboard.php" class="nav-item <?= $activeNav === 'keyboard' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleKeyboard'] ?>">
-            <span class="nav-icon">
-              <?= icon('settings') ?>
-            </span><span class="nav-label"><?= $textbotlang['panel']['layoutThemeToggleLabel'] ?></span>
-          </a>
-          <a href="flow.php" class="nav-item <?= $activeNav === 'flow' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه و منوها' : 'Visual Store Flow' ?>">
-            <span class="nav-icon"><?= icon('layers') ?></span><span class="nav-label"><?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه' : 'Store Flow Tree' ?></span>
-          </a>
-          <a href="bottext.php" class="nav-item <?= $activeNav === 'bottext' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['bottextPageTitle'] ?>">
-            <span class="nav-icon"><?= icon('edit') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['bottextPageTitle'] ?></span>
-          </a>
-        </div>
-        <div class="nav-section">
-          <div class="nav-heading"><?= $textbotlang['panel']['layoutSidebarToggleLabel'] ?></div>
-          <a href="backup.php" class="nav-item <?= $activeNav === 'backup' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'بکاپ و ایمپورت' : 'Backup & Import' ?>">
-            <span class="nav-icon"><?= icon('server') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'بکاپ و ایمپورت' : 'Backup & Import' ?></span>
-          </a>
-          <a href="settings.php" class="nav-item <?= $activeNav === 'settings' ? 'active' : '' ?>"
-            title="<?= $textbotlang['panel']['layoutPageTitleSettings'] ?>">
-            <span class="nav-icon"><?= icon('settings') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutProfileMenuLabel'] ?></span>
-          </a>
-          <a href="logout.php" class="nav-item" title="<?= $textbotlang['panel']['layoutPageTitleLogout'] ?>">
-            <span class="nav-icon"><?= icon('logout') ?></span><span
-              class="nav-label"><?= $textbotlang['panel']['layoutNotificationsLabel'] ?></span>
-          </a>
-        </div>
+
+      <nav class="sidebar-nav" aria-label="Primary">
+        <?php foreach ($navGroups as $grpKey => $items): ?>
+          <div class="nav-section">
+            <div class="nav-heading"><?= htmlspecialchars(panelShopT($grpKey), ENT_QUOTES, 'UTF-8') ?></div>
+            <?php foreach ($items as $item):
+              $lbl = panelShopT($item['key']);
+            ?>
+              <a href="<?= $item['href'] ?>" class="nav-item <?= $activeNav === $item['id'] ? 'active' : '' ?>" title="<?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?>">
+                <span class="nav-icon"><?= icon($item['icon'], 16) ?></span>
+                <span class="nav-label"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
+              </a>
+            <?php endforeach; ?>
+          </div>
+        <?php endforeach; ?>
       </nav>
+
       <div class="sidebar-foot">
         <a href="outage_radar.php" class="rail-radar" title="<?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?>">
           <span class="pulse-dot" style="--dot-color:<?= htmlspecialchars($railDot, ENT_QUOTES, 'UTF-8') ?>"></span>
@@ -255,10 +181,10 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
           </span>
         </a>
         <div class="user-pill">
-          <div class="user-mono"><?= htmlspecialchars($initials) ?></div>
+          <div class="user-mono"><?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?></div>
           <div class="user-info">
-            <div class="uname"><?= htmlspecialchars($currentUser) ?></div>
-            <div class="urole"><?= $textbotlang['panel']['layoutMobileMenuLabel'] ?></div>
+            <div class="uname"><?= htmlspecialchars($currentUser, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="urole"><?= htmlspecialchars(panelShopT('role_admin'), ENT_QUOTES, 'UTF-8') ?></div>
           </div>
         </div>
       </div>
@@ -267,26 +193,27 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn menu-toggle" onclick="openSidebar()"><?= icon('menu', 18) ?></button>
-          <button class="icon-btn sb-toggle" onclick="toggleSidebar()"><?= icon('menu', 17) ?></button>
-          <div>
-            <div class="topbar-title"><?= htmlspecialchars($pageTitle) ?></div>
-            <div class="crumb"><span><?= $textbotlang['panel']['layoutPageTitleSuffix'] ?></span><span
-                style="opacity:.4;margin:0 3px">/</span><span><?= htmlspecialchars($pageTitle) ?></span></div>
+          <button type="button" class="icon-btn menu-toggle" onclick="openSidebar()" aria-label="Menu"><?= icon('menu', 17) ?></button>
+          <button type="button" class="icon-btn sb-toggle" onclick="toggleSidebar()" aria-label="Sidebar"><?= icon('menu', 16) ?></button>
+          <div style="min-width:0">
+            <div class="topbar-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="crumb">
+              <span><?= htmlspecialchars(panelShopT('brand_title'), ENT_QUOTES, 'UTF-8') ?></span>
+              <span style="opacity:.4">/</span>
+              <span><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
           </div>
         </div>
         <div class="topbar-tools">
-          <button type="button" class="cmd-trigger" onclick="openCmdPalette()" title="جستجوی سریع (Ctrl+K)">
+          <button type="button" class="cmd-trigger" onclick="openCmdPalette()" title="<?= htmlspecialchars(panelShopT('ui_quick_jump'), ENT_QUOTES, 'UTF-8') ?> (Ctrl+K)">
             <span>⌘</span>
-            <span class="cmd-lbl"><?= $panelLang === 'fa' ? 'دسترسی سریع...' : 'Quick jump...' ?></span>
+            <span class="cmd-lbl"><?= htmlspecialchars(panelShopT('ui_quick_jump'), ENT_QUOTES, 'UTF-8') ?></span>
             <kbd>Ctrl K</kbd>
           </button>
           <?php include __DIR__ . '/lang_menu.php'; ?>
-          <button type="button" class="icon-btn" onclick="window.toggleQuickTheme && window.toggleQuickTheme()" title="Theme (Dark / Light)"><?= icon('moon', 15) ?></button>
-          <a href="settings.php" class="icon-btn"
-            title="<?= $textbotlang['panel']['layoutPageTitleSettings'] ?>"><?= icon('settings', 16) ?></a>
-          <a href="logout.php" class="icon-btn"
-            title="<?= $textbotlang['panel']['layoutPageTitleLogout'] ?>"><?= icon('logout', 16) ?></a>
+          <button type="button" class="icon-btn" onclick="window.toggleQuickTheme && window.toggleQuickTheme()" title="<?= htmlspecialchars(panelShopT('ui_theme_toggle'), ENT_QUOTES, 'UTF-8') ?>"><?= icon('moon', 15) ?></button>
+          <a href="bot_control.php" class="icon-btn" title="<?= htmlspecialchars(panelShopT('nav_bot_control'), ENT_QUOTES, 'UTF-8') ?>"><?= icon('settings', 16) ?></a>
+          <a href="logout.php" class="icon-btn" title="<?= htmlspecialchars(panelShopT('nav_logout'), ENT_QUOTES, 'UTF-8') ?>"><?= icon('logout', 16) ?></a>
         </div>
       </header>
       <main class="content">
@@ -295,15 +222,15 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
         $e = get_flash('error');
         $w = get_flash('warning');
         if ($s): ?>
-          <div class="notice notice-ok"><?= htmlspecialchars($s) ?></div><?php endif;
+          <div class="notice notice-ok"><?= htmlspecialchars($s, ENT_QUOTES, 'UTF-8') ?></div><?php endif;
         if ($e): ?>
-          <div class="notice notice-no"><?= htmlspecialchars($e) ?></div><?php endif;
+          <div class="notice notice-no"><?= htmlspecialchars($e, ENT_QUOTES, 'UTF-8') ?></div><?php endif;
         if ($w): ?>
-          <div class="notice notice-warn"><?= htmlspecialchars($w) ?></div><?php endif;
+          <div class="notice notice-warn"><?= htmlspecialchars($w, ENT_QUOTES, 'UTF-8') ?></div><?php endif;
         if ($showPageHead): ?>
-          <div class="page-head fade-up">
-            <h1><?= htmlspecialchars($pageTitle) ?></h1>
+          <div class="page-head">
+            <h1><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
             <?php if ($pageLede): ?>
-              <p><?= htmlspecialchars($pageLede) ?></p><?php endif; ?>
+              <p><?= htmlspecialchars($pageLede, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
           </div>
         <?php endif; ?>
