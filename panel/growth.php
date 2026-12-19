@@ -136,7 +136,7 @@ $inactivePreview = $tab === 'hygiene' ? growth_preview_inactive_users($pdo, $ina
 
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
 $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-$smsHookUrl = $scheme . '://' . $host . '/api/sms_hook.php';
+$smsHookUrl = $scheme . '://' . $host . '/api/sms_hook';
 
 $pageTitle = panelShopT('gr_title');
 $pageLede = panelShopT('gr_lede');
