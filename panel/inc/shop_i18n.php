@@ -209,6 +209,15 @@ function panelShopT(string $key, ?string $lang = null): string
         'ud_panel_native_src' => ['fa' => 'پنل', 'en' => 'Panel', 'ar' => 'اللوحة', 'ru' => 'Панель', 'zh' => '面板原生'],
         'ud_sub_proxy_src'    => ['fa' => 'تله‌متری ساب', 'en' => 'Sub Proxy', 'ar' => 'رابط الاشتراك', 'ru' => 'Прокси подписки', 'zh' => '订阅遥测'],
         'ud_direct_panel'     => ['fa' => 'دریافت مستقیم از پنل (بدون فاکتور در ربات)', 'en' => 'Fetched directly from panel (no local bot invoice)', 'ar' => 'تم الجلب مباشرة من اللوحة (بدون فاتورة محلية)', 'ru' => 'Загружено напрямую из панели (без заказа в боте)', 'zh' => '直接从面板获取（机器人无本地订单）'],
+        'ud_search_ph_full'   => ['fa' => 'نام کاربری پنل، آیدی عددی تلگرام یا @username...', 'en' => 'Panel username, Telegram numeric ID, or @username...', 'ar' => 'اسم مستخدم اللوحة، معرف تيليجرام أو @username...', 'ru' => 'Имя в панели, Telegram ID или @username...', 'zh' => '面板用户名、Telegram ID 或 @username...'],
+        'ud_schema_warn'      => ['fa' => 'جدول‌های اختیاری تحلیل کاربر (migration 022) هنوز ایجاد نشده‌اند. جستجوی اصلی کاربر همچنان فعال است.', 'en' => 'Optional diagnostics tables (migration 022) are not created yet. Primary user lookup remains active.', 'ar' => 'جداول التشخيص الاختيارية (migration 022) غير منشأة بعد. البحث الأساسي لا يزال فعالاً.', 'ru' => 'Опциональные таблицы диагностики (migration 022) не созданы. Основной поиск работает.', 'zh' => '可选诊断数据表（migration 022）尚未创建，主用户查询功能仍正常可用。'],
+        'ud_recent_title'     => ['fa' => 'آخرین اشتراک‌های ربات (انتخاب سریع)', 'en' => 'Recent Bot Subscriptions (Quick Select)', 'ar' => 'أحدث اشتراكات البوت (اختيار سريع)', 'ru' => 'Последние подписки бота (быстрый выбор)', 'zh' => '最近机器人订阅（快速选择）'],
+        'ud_candidates_title' => ['fa' => 'اشتراک‌های مطابق با جستجو', 'en' => 'Matching Subscriptions', 'ar' => 'الاشتراكات المطابقة للبحث', 'ru' => 'Найденные подписки', 'zh' => '匹配的订阅列表'],
+        'ud_pick_one'         => ['fa' => 'یک مورد را انتخاب کنید', 'en' => 'Select one to inspect', 'ar' => 'اختر واحداً للتحليل', 'ru' => 'Выберите для анализа', 'zh' => '请选择一项进行诊断'],
+        'ud_col_panel_user'   => ['fa' => 'نام کاربری پنل', 'en' => 'Panel Username', 'ar' => 'مستخدم اللوحة', 'ru' => 'Логин в панели', 'zh' => '面板用户名'],
+        'ud_col_telegram'     => ['fa' => 'تلگرام', 'en' => 'Telegram', 'ar' => 'تيليجرام', 'ru' => 'Telegram', 'zh' => 'Telegram'],
+        'ud_col_panel'        => ['fa' => 'پنل', 'en' => 'Panel', 'ar' => 'اللوحة', 'ru' => 'Панель', 'zh' => '面板'],
+        'ud_btn_inspect'      => ['fa' => 'تحلیل', 'en' => 'Inspect', 'ar' => 'تحليل', 'ru' => 'Анализ', 'zh' => '诊断'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;

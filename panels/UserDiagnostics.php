@@ -189,38 +189,48 @@ function diag_record_sub_fetch(PDO $pdo, array $invoice, string $userAgent, ?str
 
 function diag_get_user_telemetry(PDO $pdo, string $username): array
 {
-    diag_ensure_schema($pdo);
-    $stmt = $pdo->prepare("
-        SELECT client_app, client_version, client_update_status, os_class, isp_label,
-               fetch_count, first_fetch_at, last_fetch_at, panel_name
-        FROM sub_fetch_telemetry
-        WHERE username = ?
-        ORDER BY last_fetch_at DESC
-        LIMIT 20
-    ");
-    $stmt->execute([$username]);
-    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    try {
+        diag_ensure_schema($pdo);
+        $stmt = $pdo->prepare("
+            SELECT client_app, client_version, client_update_status, os_class, isp_label,
+                   fetch_count, first_fetch_at, last_fetch_at, panel_name
+            FROM sub_fetch_telemetry
+            WHERE username = ?
+            ORDER BY last_fetch_at DESC
+            LIMIT 20
+        ");
+        $stmt->execute([$username]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        error_log('diag_get_user_telemetry skipped: ' . $e->getMessage());
+        return [];
+    }
 }
 
 function diag_get_latest_xray_summary(PDO $pdo, string $username): ?array
 {
-    diag_ensure_schema($pdo);
-    diag_purge_expired($pdo);
-    $stmt = $pdo->prepare("
-        SELECT source_mode, categories_json, connectivity_json, sample_lines, created_by, created_at, expires_at
-        FROM xray_diag_summaries
-        WHERE username = ? AND expires_at > UTC_TIMESTAMP()
-        ORDER BY created_at DESC
-        LIMIT 1
-    ");
-    $stmt->execute([$username]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$row) {
+    try {
+        diag_ensure_schema($pdo);
+        diag_purge_expired($pdo);
+        $stmt = $pdo->prepare("
+            SELECT source_mode, categories_json, connectivity_json, sample_lines, created_by, created_at, expires_at
+            FROM xray_diag_summaries
+            WHERE username = ? AND expires_at > UTC_TIMESTAMP()
+            ORDER BY created_at DESC
+            LIMIT 1
+        ");
+        $stmt->execute([$username]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $row['categories'] = json_decode((string) $row['categories_json'], true) ?: [];
+        $row['connectivity'] = json_decode((string) $row['connectivity_json'], true) ?: [];
+        return $row;
+    } catch (Throwable $e) {
+        error_log('diag_get_latest_xray_summary skipped: ' . $e->getMessage());
         return null;
     }
-    $row['categories'] = json_decode((string) $row['categories_json'], true) ?: [];
-    $row['connectivity'] = json_decode((string) $row['connectivity_json'], true) ?: [];
-    return $row;
 }
 
 /**
@@ -671,4 +681,93 @@ function diag_purge_expired(PDO $pdo): int
     $stmt = $pdo->prepare("DELETE FROM xray_diag_summaries WHERE expires_at <= UTC_TIMESTAMP()");
     $stmt->execute();
     return $stmt->rowCount();
+}
+
+function diag_normalize_query(string $raw): string
+{
+    $q = trim($raw);
+    if (str_starts_with($q, '@')) {
+        $q = ltrim($q, '@');
+    }
+    return trim($q);
+}
+
+/**
+ * Search local invoices across panel username, invoice token, Telegram ID, @username, and custom name.
+ */
+function diag_search_candidates(PDO $pdo, string $rawQuery, int $limit = 15): array
+{
+    $q = diag_normalize_query($rawQuery);
+    if ($q === '') {
+        return [];
+    }
+    $limit = max(1, min(50, $limit));
+    $like = '%' . $q . '%';
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT i.id_invoice, i.username AS panel_username, i.id_user, i.Service_location,
+                   i.Status, i.name_product, i.price_product, i.time_sell,
+                   u.username AS tg_username, u.namecustom AS tg_name
+            FROM invoice i
+            LEFT JOIN `user` u ON CAST(u.id AS CHAR) = CAST(i.id_user AS CHAR)
+            WHERE LOWER(COALESCE(i.username, '')) LIKE LOWER(?)
+               OR LOWER(COALESCE(i.id_invoice, '')) = LOWER(?)
+               OR CAST(i.id_user AS CHAR) = ?
+               OR CAST(i.id_user AS CHAR) LIKE ?
+               OR LOWER(COALESCE(u.username, '')) LIKE LOWER(?)
+               OR LOWER(COALESCE(u.namecustom, '')) LIKE LOWER(?)
+            ORDER BY
+                CASE
+                    WHEN LOWER(COALESCE(i.username, '')) = LOWER(?) THEN 0
+                    WHEN LOWER(COALESCE(i.id_invoice, '')) = LOWER(?) THEN 1
+                    WHEN CAST(i.id_user AS CHAR) = ? THEN 2
+                    WHEN LOWER(COALESCE(u.username, '')) = LOWER(?) THEN 3
+                    ELSE 4
+                END,
+                CAST(i.time_sell AS UNSIGNED) DESC
+            LIMIT " . (int) $limit
+        );
+        $stmt->execute([$like, $q, $q, $like, $like, $like, $q, $q, $q, $q]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        error_log('diag_search_candidates invoice join error: ' . $e->getMessage());
+        try {
+            $stmt = $pdo->prepare("
+                SELECT i.id_invoice, i.username AS panel_username, i.id_user, i.Service_location,
+                       i.Status, i.name_product, i.price_product, i.time_sell,
+                       NULL AS tg_username, NULL AS tg_name
+                FROM invoice i
+                WHERE LOWER(COALESCE(i.username, '')) LIKE LOWER(?)
+                   OR LOWER(COALESCE(i.id_invoice, '')) = LOWER(?)
+                   OR CAST(i.id_user AS CHAR) LIKE ?
+                ORDER BY CAST(i.time_sell AS UNSIGNED) DESC
+                LIMIT " . (int) $limit
+            );
+            $stmt->execute([$like, $q, $like]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e2) {
+            error_log('diag_search_candidates fallback error: ' . $e2->getMessage());
+            return [];
+        }
+    }
+}
+
+function diag_recent_candidates(PDO $pdo, int $limit = 8): array
+{
+    $limit = max(1, min(30, $limit));
+    try {
+        $stmt = $pdo->query("
+            SELECT i.id_invoice, i.username AS panel_username, i.id_user, i.Service_location,
+                   i.Status, i.name_product, i.price_product, i.time_sell,
+                   u.username AS tg_username, u.namecustom AS tg_name
+            FROM invoice i
+            LEFT JOIN `user` u ON CAST(u.id AS CHAR) = CAST(i.id_user AS CHAR)
+            ORDER BY CAST(i.time_sell AS UNSIGNED) DESC
+            LIMIT " . (int) $limit
+        );
+        return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    } catch (Throwable $e) {
+        return [];
+    }
 }
