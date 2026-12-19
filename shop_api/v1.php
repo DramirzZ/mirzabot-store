@@ -61,6 +61,18 @@ if (!$user) {
     shopApiRateLimit('badkey:' . $clientIp, 15, 60);
     shopApiJson(401, ['error' => 'Invalid or revoked API key']);
 }
+if (is_file(__DIR__ . '/../core/ApiTokenGuard.php')) {
+    require_once __DIR__ . '/../core/ApiTokenGuard.php';
+    $kRow = $pdo->prepare("SELECT is_active, scopes, expires_at FROM shop_api_keys WHERE api_key_hash = ? LIMIT 1");
+    $kRow->execute([hash('sha256', $apiKey)]);
+    $keyMeta = $kRow->fetch(PDO::FETCH_ASSOC);
+    if ($keyMeta && !api_token_is_valid($keyMeta)) {
+        shopApiJson(401, ['error' => 'API key expired or inactive']);
+    }
+    if (blacklist_is_blocked($pdo, $clientIp, 'ip') || blacklist_is_blocked($pdo, (string) $user['id'], 'telegram_id')) {
+        shopApiJson(403, ['error' => 'Access denied by security blacklist']);
+    }
+}
 shopApiRateLimit('user:' . (string) $user['id'], 60, 60);
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');

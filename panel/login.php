@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
+if (is_file(__DIR__ . '/../core/SecurityAuth.php')) {
+  require_once __DIR__ . '/../core/SecurityAuth.php';
+}
 session_start();
 
 if (!empty($_SESSION['admin_user'])) {
@@ -8,11 +11,18 @@ if (!empty($_SESSION['admin_user'])) {
   exit;
 }
 
+$clientIp = function_exists('security_client_ip') ? security_client_ip() : ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+if (function_exists('security_is_ip_allowed') && !security_is_ip_allowed($pdo, $clientIp)) {
+  http_response_code(403);
+  echo 'Access denied from this IP.';
+  exit;
+}
+
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $username = trim($_POST['username'] ?? '');
   $password = $_POST['password'] ?? '';
-  $ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+  $ip = $clientIp;
 
   if (!csrf_check_value($_POST['_csrf'] ?? '')) {
     $error = $textbotlang['panel']['loginWrongCredentials'];
@@ -48,12 +58,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $_SESSION['admin_user'] = $admin['username'];
       $_SESSION['login_time'] = time();
       $_SESSION['last_activity'] = time();
+      if (function_exists('security_alert_admin_login') && !empty($APIKEY) && !empty($admin['id_admin'])) {
+        security_alert_admin_login((string) $APIKEY, (string) $admin['id_admin'], 'login_success', $username, $ip, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+      }
       flash('success', $textbotlang['panel']['loginWelcomeBack'] . $admin['username']);
       header('Location: index.php');
       exit;
     } else {
       $error = $textbotlang['panel']['loginWrongCredentials'];
       error_log("Failed login for username: $username from IP: $ip");
+      if (function_exists('security_alert_admin_login') && !empty($APIKEY) && !empty($adminnumber)) {
+        security_alert_admin_login((string) $APIKEY, (string) $adminnumber, 'failed', $username, $ip, (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+      }
     }
   }
 }

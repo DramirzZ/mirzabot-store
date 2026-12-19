@@ -60,6 +60,7 @@ $navGroups = [
   ],
   'grp_system' => [
     ['id' => 'backup', 'href' => 'backup.php', 'icon' => 'server', 'key' => 'nav_backup'],
+    ['id' => 'security', 'href' => 'security.php', 'icon' => 'key', 'key' => 'nav_security'],
     ['id' => 'audit_log', 'href' => 'audit_log.php', 'icon' => 'invoice', 'key' => 'nav_audit_log'],
     ['id' => 'settings', 'href' => 'settings.php', 'icon' => 'settings', 'key' => 'nav_settings'],
   ],

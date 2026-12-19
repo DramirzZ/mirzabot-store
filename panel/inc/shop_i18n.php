@@ -531,6 +531,16 @@ function panelShopT(string $key, ?string $lang = null): string
         'op_cal_title'        => ['fa' => 'ریست ترافیک تقویمی ماهانه پلن‌ها (روز ۱ تا ۲۸، ۰=غیرفعال)', 'en' => 'Monthly Calendar Traffic Reset Day (1–28, 0=off)', 'ar' => 'يوم إعادة تعيين الترافيك الشهري (1–28، 0=معطل)', 'ru' => 'День месячного сброса трафика (1–28, 0=выкл)', 'zh' => '套餐每月固定重置日（1-28，0=关闭）'],
         'wiz_title'           => ['fa' => 'ویزارد ۵ دقیقه‌ای راه‌اندازی اولیه', 'en' => '5-Minute First-Run Setup Wizard', 'ar' => 'معالج الإعداد الأولي السريع', 'ru' => '5-минутный мастер первичной настройки', 'zh' => '5 分钟快速初始化向导'],
         'wiz_lede'            => ['fa' => 'چک‌لیست زنده آمادگی سیستم برای جلوگیری از خطاهای رایج راه‌اندازی اولیه', 'en' => 'Live readiness checklist ensuring panels, gateways, channels, products, and health probes are configured cleanly.', 'ar' => 'قائمة فحص مباشرة لضمان جاهزية اللوحات وبوابات الدفع والقنوات والمنتجات.', 'ru' => 'Живой чек-лист готовности панелей, шлюзов, каналов, тарифов и мониторинга.', 'zh' => '实时检查面板、支付网关、频道、商品与健康探针是否全部就绪。'],
+
+        // Wave 4: Security & Governance Hub (5-Lang)
+        'nav_security'        => ['fa' => 'امنیت، RBAC و بکاپ ابری', 'en' => 'Security & Governance', 'ar' => 'الأمان والصلاحيات والنسخ السحابي', 'ru' => 'Безопасность и RBAC', 'zh' => '安全、权限与云备份'],
+        'sec_title'           => ['fa' => 'مرکز امنیت، حاکمیت دسترسی و بکاپ ابری', 'en' => 'Security, RBAC & Encrypted Cloud Backups', 'ar' => 'مركز الأمان والصلاحيات والنسخ السحابي المشفر', 'ru' => 'Безопасность, RBAC и зашифрованные бэкапы', 'zh' => '安全中心、权限矩阵与加密云备份'],
+        'sec_lede'            => ['fa' => 'ماتریس دسترسی none/own/all، فهرست IP مجاز و هشدار ورود، Passkey، محدودیت همزمانی دستگاه، بکاپ رمزنگاری‌شده S3/R2 و بلک‌لیست مشترک', 'en' => 'Granular none/own/all RBAC, IP/CIDR allowlist & login alerts, Passkey WebAuthn, multi-node device limiter, AES-256-GCM S3/R2 backups, and blacklist sync.', 'ar' => 'مصفوفة صلاحيات none/own/all، قائمة IP المسموحة وتنبيهات الدخول، Passkey، حد الأجهزة، نسخ S3/R2 المشفرة ومزامنة القائمة السوداء.', 'ru' => 'Матрица прав none/own/all, IP Allowlist и оповещения о входе, Passkey, лимит устройств, шифрованные бэкапы S3/R2 и чёрный список.', 'zh' => '细粒度 none/own/all 权限矩阵、IP 白名单与登录告警、Passkey、多节点设备限流、AES-256-GCM 云备份及黑名单同步。'],
+        'sec_tab_rbac'        => ['fa' => 'ماتریس دسترسی (RBAC)', 'en' => 'RBAC Matrix', 'ar' => 'مصفوفة الصلاحيات', 'ru' => 'Матрица RBAC', 'zh' => '权限矩阵 (RBAC)'],
+        'sec_tab_auth'        => ['fa' => 'IP مجاز، Passkey و هشدار', 'en' => 'IP Allowlist & Alerts', 'ar' => 'IP المسموحة والتنبيهات', 'ru' => 'IP-фильтр и входы', 'zh' => 'IP 白名单与登录告警'],
+        'sec_tab_devices'     => ['fa' => 'محدودیت دستگاه (HWID)', 'en' => 'Device Guard', 'ar' => 'حد الأجهزة (HWID)', 'ru' => 'Лимит устройств', 'zh' => '设备并发限制'],
+        'sec_tab_cloud'       => ['fa' => 'بکاپ رمزنگاری‌شده S3/R2', 'en' => 'Encrypted S3/R2 Backup', 'ar' => 'النسخ السحابي المشفر', 'ru' => 'Облачный бэкап S3/R2', 'zh' => '加密云备份 (S3/R2)'],
+        'sec_tab_tokens'      => ['fa' => 'چرخش API و بلک‌لیست', 'en' => 'API Rotation & Blacklist', 'ar' => 'تدوير API والقائمة السوداء', 'ru' => 'Ротация API и ЧС', 'zh' => 'API 轮换与黑名单'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;
