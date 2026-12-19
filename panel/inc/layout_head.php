@@ -138,27 +138,35 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <span class="nav-icon"><?= icon('package') ?></span><span
               class="nav-label"><?= $textbotlang['panel']['layoutMenuSectionSystem'] ?></span>
           </a>
+          <a href="command_center.php" class="nav-item <?= $activeNav === 'command_center' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?>">
+            <span class="nav-icon"><?= icon('chart') ?></span><span
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?></span>
+          </a>
           <a href="shop.php" class="nav-item <?= $activeNav === 'shop' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'فروشگاه و تأمین‌کننده API' : 'Digital Shop & API' ?>">
+            title="<?= htmlspecialchars(panelShopT('nav_shop_api'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('store') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'فروشگاه و API' : 'Shop & API' ?></span>
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_shop_api'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
           <a href="shop_keys.php" class="nav-item <?= $activeNav === 'shop_keys' ? 'active' : '' ?>"
-            title="<?= $panelLang === 'fa' ? 'کلیدهای API فروشندگان' : ($panelLang === 'ar' ? 'مفاتيح API الموزعين' : 'Reseller API Keys') ?>">
+            title="<?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('key') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'کلیدهای API' : ($panelLang === 'ar' ? 'مفاتيح API' : 'API Keys') ?></span>
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
-          <a href="shop_coupons.php" class="nav-item <?= $activeNav === 'shop_coupons' ? 'active' : '' ?>">
+          <a href="shop_coupons.php" class="nav-item <?= $activeNav === 'shop_coupons' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_coupons'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('chart') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'تخفیف و فروش ویژه' : ($panelLang === 'ar' ? 'القسائم والعروض' : 'Coupons & Sales') ?></span>
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_coupons'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
-          <a href="shop_vouchers.php" class="nav-item <?= $activeNav === 'shop_vouchers' ? 'active' : '' ?>">
+          <a href="shop_vouchers.php" class="nav-item <?= $activeNav === 'shop_vouchers' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('wallet') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'ووچر هدیه' : ($panelLang === 'ar' ? 'قسائم الهدايا' : 'Gift Vouchers') ?></span>
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
-          <a href="audit_log.php" class="nav-item <?= $activeNav === 'audit_log' ? 'active' : '' ?>">
+          <a href="audit_log.php" class="nav-item <?= $activeNav === 'audit_log' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_audit_log'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('invoice') ?></span><span
-              class="nav-label"><?= $panelLang === 'fa' ? 'گزارش عملیات' : ($panelLang === 'ar' ? 'سجل التدقيق' : 'Audit Log') ?></span>
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_audit_log'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
           <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">

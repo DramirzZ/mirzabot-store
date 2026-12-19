@@ -27,25 +27,25 @@ if (($_GET['export'] ?? '') === 'csv') {
 }
 
 $logs = db_fetchAll($pdo, "SELECT * FROM admin_audit_log {$where} ORDER BY id DESC LIMIT 200", $params);
-$pageTitle = $panelLang === 'fa' ? 'گزارش عملیات مدیران' : ($panelLang === 'ar' ? 'سجل تدقيق الإدارة' : 'Admin Audit Log');
+$pageTitle = panelShopT('al_title');
 $activeNav = 'audit_log';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 <div class="ui-filter-bar fade-up">
-    <a href="audit_log.php" class="ui-filter-chip <?= $actionFilter === '' ? 'active' : '' ?>"><?= $panelLang === 'fa' ? 'همه' : 'All' ?></a>
-    <a href="audit_log.php?action=order_fulfill" class="ui-filter-chip <?= $actionFilter === 'order_fulfill' ? 'active' : '' ?>"><?= $panelLang === 'fa' ? 'تحویل سفارش' : 'Fulfillments' ?></a>
-    <a href="audit_log.php?action=order_refund" class="ui-filter-chip <?= $actionFilter === 'order_refund' ? 'active' : '' ?>"><?= $panelLang === 'fa' ? 'استرداد وجه' : 'Refunds' ?></a>
-    <a href="audit_log.php?action=coupon_create" class="ui-filter-chip <?= $actionFilter === 'coupon_create' ? 'active' : '' ?>"><?= $panelLang === 'fa' ? 'کد تخفیف' : 'Coupons' ?></a>
-    <a href="audit_log.php?action=voucher_create" class="ui-filter-chip <?= $actionFilter === 'voucher_create' ? 'active' : '' ?>"><?= $panelLang === 'fa' ? 'ووچر' : 'Vouchers' ?></a>
-    <a href="audit_log.php?export=csv<?= $actionFilter !== '' ? '&action=' . rawurlencode($actionFilter) : '' ?>" class="ui-btn-sm" style="margin-inline-start:auto">Export CSV</a>
+    <a href="audit_log.php" class="ui-filter-chip <?= $actionFilter === '' ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT('all'), ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="audit_log.php?action=order_fulfill" class="ui-filter-chip <?= $actionFilter === 'order_fulfill' ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT('al_fulfill'), ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="audit_log.php?action=order_refund" class="ui-filter-chip <?= $actionFilter === 'order_refund' ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT('al_refund'), ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="audit_log.php?action=coupon_create" class="ui-filter-chip <?= $actionFilter === 'coupon_create' ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT('nav_coupons'), ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="audit_log.php?action=voucher_create" class="ui-filter-chip <?= $actionFilter === 'voucher_create' ? 'active' : '' ?>"><?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?></a>
+    <a href="audit_log.php?export=csv<?= $actionFilter !== '' ? '&action=' . rawurlencode($actionFilter) : '' ?>" class="ui-btn-sm" style="margin-inline-start:auto"><?= htmlspecialchars(panelShopT('export_csv'), ENT_QUOTES, 'UTF-8') ?></a>
 </div>
 
 <div class="card fade-up">
     <div class="tbl-wrap">
         <table>
-            <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Target</th><th>IP</th><th>Details</th></tr></thead>
+            <thead><tr><th><?= htmlspecialchars(panelShopT('al_time'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('al_admin'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('action'), ENT_QUOTES, 'UTF-8') ?></th><th><?= htmlspecialchars(panelShopT('al_target'), ENT_QUOTES, 'UTF-8') ?></th><th>IP</th><th><?= htmlspecialchars(panelShopT('al_details'), ENT_QUOTES, 'UTF-8') ?></th></tr></thead>
             <tbody>
-            <?php if (empty($logs)): ?><tr><td colspan="6"><div class="empty" style="padding:20px"><p><?= $panelLang === 'fa' ? 'هنوز عملیاتی ثبت نشده است.' : 'No audit records yet.' ?></p></div></td></tr>
+            <?php if (empty($logs)): ?><tr><td colspan="6"><div class="empty" style="padding:20px"><p><?= htmlspecialchars(panelShopT('al_empty'), ENT_QUOTES, 'UTF-8') ?></p></div></td></tr>
             <?php else: foreach ($logs as $row): ?>
                 <tr>
                     <td class="cf"><?= htmlspecialchars((string) $row['created_at'], ENT_QUOTES, 'UTF-8') ?></td>

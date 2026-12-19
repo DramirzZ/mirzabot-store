@@ -117,12 +117,13 @@ include __DIR__ . '/inc/layout_head.php';
 ?>
 
 <div class="quick-actions fade-up">
-    <a href="payment.php" class="qa-pill"><?= icon('card', 15) ?><span><?= $panelLang === 'fa' ? 'بررسی پرداخت‌ها' : ($panelLang === 'ar' ? 'مراجعة المدفوعات' : 'Payments') ?></span><?php if ($pendingPay > 0): ?><span class="qa-badge"><?= $pendingPay ?></span><?php endif; ?></a>
-    <a href="shop.php?tab=orders" class="qa-pill"><?= icon('layers', 15) ?><span><?= $panelLang === 'fa' ? 'سفارش‌های فروشگاه' : ($panelLang === 'ar' ? 'طلبات المتجر' : 'Shop Orders') ?></span><?php if ($shopPendingOrders > 0): ?><span class="qa-badge"><?= $shopPendingOrders ?></span><?php endif; ?></a>
-    <a href="shop.php?tab=products" class="qa-pill"><?= icon('store', 15) ?><span><?= $panelLang === 'fa' ? 'محصولات و موجودی' : ($panelLang === 'ar' ? 'المنتجات والمخزون' : 'Products & Stock') ?></span></a>
-    <a href="shop_keys.php" class="qa-pill"><?= icon('key', 15) ?><span><?= $panelLang === 'fa' ? 'کلیدهای API' : ($panelLang === 'ar' ? 'مفاتيح API' : 'API Keys') ?></span></a>
-    <a href="flow.php" class="qa-pill"><?= icon('layers', 15) ?><span><?= $panelLang === 'fa' ? 'نقشه درختی فروشگاه' : 'Flow Studio' ?></span></a>
-    <a href="settings.php" class="qa-pill"><?= icon('settings', 15) ?><span><?= $panelLang === 'fa' ? 'تنظیمات' : ($panelLang === 'ar' ? 'الإعدادات' : 'Settings') ?></span></a>
+    <a href="command_center.php" class="qa-pill"><?= icon('chart', 15) ?><span><?= htmlspecialchars(panelShopT('nav_command_center'), ENT_QUOTES, 'UTF-8') ?></span></a>
+    <a href="payment.php" class="qa-pill"><?= icon('card', 15) ?><span><?= htmlspecialchars(panelShopT('qa_payments'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($pendingPay > 0): ?><span class="qa-badge"><?= $pendingPay ?></span><?php endif; ?></a>
+    <a href="shop.php?tab=orders" class="qa-pill"><?= icon('layers', 15) ?><span><?= htmlspecialchars(panelShopT('qa_shop_orders'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($shopPendingOrders > 0): ?><span class="qa-badge"><?= $shopPendingOrders ?></span><?php endif; ?></a>
+    <a href="shop.php?tab=products" class="qa-pill"><?= icon('store', 15) ?><span><?= htmlspecialchars(panelShopT('qa_products_stock'), ENT_QUOTES, 'UTF-8') ?></span></a>
+    <a href="shop_keys.php" class="qa-pill"><?= icon('key', 15) ?><span><?= htmlspecialchars(panelShopT('nav_api_keys'), ENT_QUOTES, 'UTF-8') ?></span></a>
+    <a href="flow.php" class="qa-pill"><?= icon('layers', 15) ?><span><?= htmlspecialchars(panelShopT('nav_flow'), ENT_QUOTES, 'UTF-8') ?></span></a>
+    <a href="settings.php" class="qa-pill"><?= icon('settings', 15) ?><span><?= htmlspecialchars(panelShopT('qa_settings'), ENT_QUOTES, 'UTF-8') ?></span></a>
 </div>
 
 <div class="stats fade-up">
@@ -159,19 +160,19 @@ include __DIR__ . '/inc/layout_head.php';
 <?php if ($shopProductsCount > 0 || $shopPendingOrders > 0 || $shopRevenue > 0 || $shopActiveKeys > 0): ?>
 <div class="stats fade-up">
     <div class="stat">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'محصولات فعال فروشگاه' : ($panelLang === 'ar' ? 'منتجات المتجر النشطة' : 'Active Shop Products') ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('kpi_shop_products'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= number_format($shopProductsCount) ?></div>
     </div>
     <div class="stat ok">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'درآمد فروشگاه دیجیتال' : ($panelLang === 'ar' ? 'إيرادات المتجر الرقمي' : 'Shop Revenue') ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('kpi_shop_revenue'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= $shopRevenue >= 1_000_000 ? number_format($shopRevenue / 1_000_000, 1) . 'M' : number_format($shopRevenue) ?></div>
     </div>
     <div class="stat <?= $shopPendingOrders > 0 ? 'warn' : '' ?>">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'سفارش‌های فروشگاه در انتظار' : ($panelLang === 'ar' ? 'طلبات المتجر قيد الانتظار' : 'Pending Shop Orders') ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('kpi_shop_pending'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= number_format($shopPendingOrders) ?></div>
     </div>
     <div class="stat">
-        <div class="stat-label"><?= $panelLang === 'fa' ? 'کلیدهای API فعال' : ($panelLang === 'ar' ? 'مفاتيح API النشطة' : 'Active API Keys') ?></div>
+        <div class="stat-label"><?= htmlspecialchars(panelShopT('kpi_shop_keys'), ENT_QUOTES, 'UTF-8') ?></div>
         <div class="stat-num"><?= number_format($shopActiveKeys) ?></div>
     </div>
 </div>

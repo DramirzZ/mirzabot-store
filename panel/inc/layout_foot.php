@@ -15,5 +15,6 @@
 </div>
 
 <script src="js/app.js?v=<?= filemtime(__DIR__ . '/../js/app.js') ?>"></script>
+<script src="js/ux_polish.js?v=<?= filemtime(__DIR__ . '/../js/ux_polish.js') ?>"></script>
 </body>
 </html>

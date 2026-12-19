@@ -54,6 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($lines as $line) {
                 $ins->execute([$prodId, $line]);
             }
+            require_once __DIR__ . '/../shop/features.php';
+            panel_audit_log($pdo, (string) ($_SESSION['admin_user'] ?? 'admin'), 'stock_upload', 'shop_product', (string) $prodId, ['count' => count($lines)]);
             flash('success', count($lines) . ' آیتم به انبار اضافه شد.');
         }
         header('Location: shop.php?tab=products');

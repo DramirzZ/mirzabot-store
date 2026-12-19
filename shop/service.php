@@ -3,6 +3,7 @@
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/supplier_client.php';
 require_once __DIR__ . '/features.php';
+require_once __DIR__ . '/pricing_engine.php';
 
 function shopProductStockCount(PDO $pdo, array $product): int
 {
@@ -103,24 +104,30 @@ function shopPurchaseProduct(
 
     $pdo->beginTransaction();
     try {
-        if (trim($couponCode) !== '') {
-            $couponRes = shopValidateCoupon($pdo, $couponCode, $product, $subtotal);
-            if (empty($couponRes['ok'])) {
-                $pdo->rollBack();
-                return ['ok' => false, 'code' => 'INVALID_COUPON', 'error' => $couponRes['error'] ?? 'Invalid coupon'];
-            }
-            $appliedCouponCode = (string) $couponRes['code'];
-            $discountAmount = (int) $couponRes['discount_amount'];
-            $totalPrice = max(0, $subtotal - $discountAmount);
-            $pdo->prepare("UPDATE shop_coupons SET used_count = used_count + 1 WHERE id = ?")->execute([(int) $couponRes['coupon_id']]);
-        }
-        // Lock user row to prevent race conditions on Balance
+        // Lock user row BEFORE coupon row to maintain consistent lock order and avoid deadlocks
         $uStmt = $pdo->prepare("SELECT id, Balance, username FROM user WHERE id = ? FOR UPDATE");
         $uStmt->execute([$userId]);
         $userRow = $uStmt->fetch(PDO::FETCH_ASSOC);
         if (!$userRow) {
             $pdo->rollBack();
             return ['ok' => false, 'code' => 'USER_NOT_FOUND', 'error' => 'User not found'];
+        }
+        if (trim($couponCode) !== '') {
+            $couponRes = shopValidateCoupon($pdo, $couponCode, $product, $subtotal);
+            if (empty($couponRes['ok'])) {
+                $pdo->rollBack();
+                shopRecordCouponFailure($pdo, $userId);
+                return ['ok' => false, 'code' => 'INVALID_COUPON', 'error' => $couponRes['error'] ?? 'Invalid coupon'];
+            }
+            $appliedCouponCode = (string) $couponRes['code'];
+            $discountAmount = (int) $couponRes['discount_amount'];
+            $totalPrice = max(0, $subtotal - $discountAmount);
+            $marginCheck = shopEvaluateMargin($pdo, $product, $totalPrice, $quantity);
+            if (!$marginCheck['allowed']) {
+                $pdo->rollBack();
+                return ['ok' => false, 'code' => 'MARGIN_FLOOR', 'error' => 'Discount exceeds minimum allowed margin floor'];
+            }
+            $pdo->prepare("UPDATE shop_coupons SET used_count = used_count + 1 WHERE id = ?")->execute([(int) $couponRes['coupon_id']]);
         }
 
         $balance = (int) ($userRow['Balance'] ?? 0);

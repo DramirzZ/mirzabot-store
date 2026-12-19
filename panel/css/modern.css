@@ -192,7 +192,8 @@ textarea:focus-visible {
 }
 
 .ui-input,
-.ui-select {
+.ui-select,
+.ui-textarea {
   width: 100%;
   min-height: 40px;
   padding: 8px 12px;
@@ -202,6 +203,35 @@ textarea:focus-visible {
   color: var(--text, inherit);
   font-family: inherit;
   font-size: 0.85rem;
+}
+
+.ui-textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.margin-track {
+  width: 96px;
+  height: 6px;
+  border-radius: 999px;
+  margin-top: 5px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+.margin-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ok, #22c55e);
+}
+.margin-fill.low {
+  background: var(--no, #ef4444);
+}
+
+button.is-loading {
+  opacity: 0.6;
+  pointer-events: none;
+  cursor: progress;
 }
 
 .ui-btn-row {
