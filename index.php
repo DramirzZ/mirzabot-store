@@ -473,20 +473,36 @@ if ($user['joinchannel'] != "active") {
         }
     }
 }
+$conciergeProdRow = null;
 if (preg_match('/^concierge_buy_(\d+)$/', (string) $datain, $cbm)) {
     $cProdStmt = $pdo->prepare("SELECT code_product, Location FROM product WHERE id = ? LIMIT 1");
     $cProdStmt->execute([(int) $cbm[1]]);
-    if ($cProd = $cProdStmt->fetch(PDO::FETCH_ASSOC)) {
-        $cLoc = trim((string) ($cProd['Location'] ?? ''));
-        if ($cLoc === '' || $cLoc === '/all') {
-            $cLoc = (string) ($pdo->query("SELECT name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order ASC, id ASC LIMIT 1")->fetchColumn() ?: '');
-        }
-        if ($cLoc !== '') {
-            savedata('clear', 'name_panel', $cLoc);
-            $user['Processing_value'] = json_encode(['name_panel' => $cLoc], JSON_UNESCAPED_UNICODE);
-        }
-        $datain = 'prodcutservice_' . (string) $cProd['code_product'];
+    $conciergeProdRow = $cProdStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+} elseif (preg_match('/^product_([A-Za-z0-9_\-]+)$/', (string) $datain, $cbm)) {
+    // Graceful fallback for older Concierge messages that used product_{code_product}
+    $invCheck = $pdo->prepare("SELECT 1 FROM invoice WHERE (id_invoice = ? OR username = ?) AND id_user = ? LIMIT 1");
+    $invCheck->execute([$cbm[1], $cbm[1], (string) $from_id]);
+    if (!$invCheck->fetchColumn()) {
+        $cProdStmt = $pdo->prepare("SELECT code_product, Location FROM product WHERE code_product = ? LIMIT 1");
+        $cProdStmt->execute([$cbm[1]]);
+        $conciergeProdRow = $cProdStmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
+}
+if ($conciergeProdRow) {
+    $cLoc = trim((string) ($conciergeProdRow['Location'] ?? ''));
+    if ($cLoc === '' || $cLoc === '/all') {
+        $cLoc = (string) ($pdo->query("SELECT name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order ASC, id ASC LIMIT 1")->fetchColumn() ?: '');
+    }
+    if ($cLoc !== '') {
+        savedata('clear', 'name_panel', $cLoc);
+        $user['Processing_value'] = json_encode(['name_panel' => $cLoc], JSON_UNESCAPED_UNICODE);
+    }
+    $cPanelCfg = $cLoc !== '' ? select("marzban_panel", "*", "name_panel", $cLoc, "select") : false;
+    $cPrefix = ($cPanelCfg && in_array(usernameMethodKey($cPanelCfg['MethodUsername'] ?? ''), ['customUsername', 'customUsernameRandom'], true))
+        ? 'prodcutservices_'
+        : 'prodcutservice_';
+    $user['step'] = 'home';
+    $datain = $cPrefix . (string) $conciergeProdRow['code_product'];
 }
 if ($text == "/start" || $datain == "start" || $text == "start") {
     sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
@@ -3961,7 +3977,35 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if ($setting['statuscategory'] == "offcategory") {
         if ($setting['statuscategorygenral'] == "oncategorys") {
             $marzban_list_get = select("marzban_panel", "*", "name_panel", $location, "select");
-            Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectCategory'], KeyboardCategory($location, $user['agent'], $panelBack));
+            $catKbJson = KeyboardCategory($location, $user['agent'], $panelBack);
+            $catKb = json_decode($catKbJson, true);
+            $catButtons = array_slice($catKb['inline_keyboard'] ?? [], 0, -1);
+            // Also include uncategorized products (e.g. custom-volume plans) below categories so none are hidden
+            $uncatQuery = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND (category IS NULL OR category = '') ORDER BY display_order, id";
+            $uncatParams = [':loc' => $location, ':agent' => $user['agent']];
+            $datakeyboard = in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)
+                ? "prodcutservices_"
+                : "prodcutservice_";
+            $uncatKb = json_decode(KeyboardProduct($marzban_list_get['name_panel'], $uncatQuery, $user['pricediscount'], $datakeyboard, false, $panelBack, null, "customsellvolume", $uncatParams), true);
+            $uncatButtons = array_slice($uncatKb['inline_keyboard'] ?? [], 0, -1);
+            if (!empty($catButtons) && !empty($uncatButtons)) {
+                $mergedLocKb = json_encode([
+                    'inline_keyboard' => array_merge(
+                        $catButtons,
+                        $uncatButtons,
+                        [[['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => $panelBack]]]
+                    )
+                ]);
+                Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectCategory'], $mergedLocKb);
+            } elseif (!empty($catButtons)) {
+                Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectCategory'], $catKbJson);
+            } else {
+                $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent ORDER BY display_order, id";
+                $queryParams = [':loc' => $location, ':agent' => $user['agent']];
+                $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
+                $statuscustom = ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale");
+                Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['serviceSelect'], KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $panelBack, null, "customsellvolume", $queryParams));
+            }
         } else {
             $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent ORDER BY display_order, id";
             $queryParams = [':loc' => $location, ':agent' => $user['agent']];

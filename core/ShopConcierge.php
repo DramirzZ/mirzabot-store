@@ -119,11 +119,13 @@ function concierge_step_payload(int $step, string $devices = '', string $usage =
 function concierge_recommend(PDO $pdo, string $devices, string $usage, string $budget, int $limit = 2): array
 {
     $rows = $pdo->query("
-        SELECT id, code_product, name_product, price_product, Volume_constraint, Service_time, Location, limit_ip, is_custom_volume
-        FROM product
-        WHERE (status_product IS NULL OR status_product = '' OR status_product = 'active' OR status_product = '1')
-          AND price_product > 0
-        ORDER BY display_order ASC, id ASC
+        SELECT DISTINCT p.id, p.code_product, p.name_product, p.price_product, p.Volume_constraint, p.Service_time, p.Location, p.limit_ip, p.is_custom_volume
+        FROM product p
+        INNER JOIN marzban_panel mp ON (p.Location = mp.name_panel OR p.Location = '/all')
+        WHERE mp.status = 'active'
+          AND (p.status_product IS NULL OR p.status_product = '' OR p.status_product = 'active' OR p.status_product = '1')
+          AND p.price_product > 0
+        ORDER BY p.display_order ASC, p.id ASC
         LIMIT 120
     ")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -156,6 +158,7 @@ function concierge_recommend(PDO $pdo, string $devices, string $usage, string $b
 
     $scored = [];
     foreach ($rows as $r) {
+        $isCustom = !empty($r['is_custom_volume']);
         $vol = (float) ($r['Volume_constraint'] ?? 0);
         $price = (float) ($r['price_product'] ?? 0);
         $days = max(1, (int) ($r['Service_time'] ?? 30));
@@ -163,8 +166,10 @@ function concierge_recommend(PDO $pdo, string $devices, string $usage, string $b
 
         $score = 50.0;
 
-        // Volume fit (0 = unlimited)
-        if ($vol <= 0.0) {
+        // Volume fit (0 = unlimited only for non-custom-volume plans)
+        if ($isCustom) {
+            $score += ($usage === 'heavy' || $budget === 'high') ? 22.0 : 8.0;
+        } elseif ($vol <= 0.0) {
             $score += ($usage === 'heavy' || $budget === 'high') ? 32.0 : 14.0;
         } else {
             $ratio = $vol / max(1.0, $targetGb);
