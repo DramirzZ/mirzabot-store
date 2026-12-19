@@ -30,6 +30,20 @@ if ($role !== '') {
 
 $whereSQL = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
+if (($_GET['export'] ?? '') === 'csv') {
+    require_once __DIR__ . '/../shop/features.php';
+    $csvRows = db_fetchAll($pdo, "SELECT id, username, namecustom, Balance, User_Status, agent, register FROM user $whereSQL ORDER BY register DESC LIMIT 5000", $params);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="users_' . date('Ymd_His') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['id', 'username', 'name', 'balance', 'status', 'role', 'registered_at']);
+    foreach ($csvRows as $r) {
+        fputcsv($out, array_map('csv_safe_cell', array_values($r)));
+    }
+    fclose($out);
+    exit;
+}
+
 try {
     $total = db_count($pdo, "SELECT COUNT(*) FROM user $whereSQL", $params);
     $users = db_fetchAll($pdo, "SELECT * FROM user $whereSQL ORDER BY register DESC LIMIT $perPage OFFSET $offset", $params);

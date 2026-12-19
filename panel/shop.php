@@ -221,6 +221,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($code !== '' && $delivery !== '') {
             $done = shopCompleteManualOrder($pdo, $code, $delivery);
             if ($done) {
+                require_once __DIR__ . '/../shop/features.php';
+                panel_audit_log($pdo, (string) ($_SESSION['admin_user'] ?? 'admin'), 'order_fulfill', 'shop_order', $code);
+                shopEmitOrderWebhook($pdo, $done, 'order.completed');
                 $buyer = select("user", "*", "id", $done['user_id'], "select") ?: [];
                 sendmessage($done['user_id'], shopT('order_completed', $buyer, [
                     'code' => $done['order_code'],
@@ -239,6 +242,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $code = trim((string) ($_POST['order_code'] ?? ''));
         $ord = db_fetch($pdo, "SELECT * FROM shop_orders WHERE order_code = ?", [$code]);
         if ($ord && shopRefundOrder($pdo, $code, 'Refunded by admin')) {
+            require_once __DIR__ . '/../shop/features.php';
+            panel_audit_log($pdo, (string) ($_SESSION['admin_user'] ?? 'admin'), 'order_refund', 'shop_order', $code, ['amount' => (int) $ord['total_price']]);
+            $ord['status'] = 'refunded';
+            shopEmitOrderWebhook($pdo, $ord, 'order.refunded');
             $buyer = select("user", "*", "id", $ord['user_id'], "select") ?: [];
             sendmessage($ord['user_id'], shopT('order_failed_refunded', $buyer, [
                 'error' => 'Cancelled by admin',
@@ -252,6 +259,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $categories = $pdo->query("SELECT * FROM shop_categories ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+if ($tab === 'orders' && ($_GET['export'] ?? '') === 'csv') {
+    require_once __DIR__ . '/../shop/features.php';
+    $csvRows = db_fetchAll($pdo, "SELECT order_code, user_id, product_name, quantity, total_price, discount_code, discount_amount, status, source, created_at FROM shop_orders ORDER BY id DESC LIMIT 5000");
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="shop_orders_' . date('Ymd_His') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['order_code', 'user_id', 'product_name', 'quantity', 'total_price', 'discount_code', 'discount_amount', 'status', 'source', 'created_at']);
+    foreach ($csvRows as $r) {
+        fputcsv($out, array_map('csv_safe_cell', array_values($r)));
+    }
+    fclose($out);
+    exit;
+}
 $shopCatById = [];
 foreach ($categories as $sc) {
     $shopCatById[(int) $sc['id']] = $sc;

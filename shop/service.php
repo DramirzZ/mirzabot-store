@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/supplier_client.php';
+require_once __DIR__ . '/features.php';
 
 function shopProductStockCount(PDO $pdo, array $product): int
 {
@@ -78,7 +79,8 @@ function shopPurchaseProduct(
     int $productId,
     int $quantity = 1,
     string $customerInput = '',
-    string $source = 'bot'
+    string $source = 'bot',
+    string $couponCode = ''
 ): array {
     shopEnsureSchema($pdo);
     $quantity = max(1, min(50, $quantity));
@@ -90,13 +92,28 @@ function shopPurchaseProduct(
         return ['ok' => false, 'code' => 'NOT_FOUND', 'error' => 'Product not found'];
     }
 
-    $unitPrice = (int) $product['price'];
-    $totalPrice = $unitPrice * $quantity;
+    $pricing = shopGetEffectivePrice($pdo, $product, $userId);
+    $unitPrice = (int) $pricing['unit_price'];
+    $subtotal = $unitPrice * $quantity;
+    $totalPrice = $subtotal;
+    $appliedCouponCode = null;
+    $discountAmount = 0;
     $orderCode = shopGenerateOrderCode();
     $type = (string) $product['product_type'];
 
     $pdo->beginTransaction();
     try {
+        if (trim($couponCode) !== '') {
+            $couponRes = shopValidateCoupon($pdo, $couponCode, $product, $subtotal);
+            if (empty($couponRes['ok'])) {
+                $pdo->rollBack();
+                return ['ok' => false, 'code' => 'INVALID_COUPON', 'error' => $couponRes['error'] ?? 'Invalid coupon'];
+            }
+            $appliedCouponCode = (string) $couponRes['code'];
+            $discountAmount = (int) $couponRes['discount_amount'];
+            $totalPrice = max(0, $subtotal - $discountAmount);
+            $pdo->prepare("UPDATE shop_coupons SET used_count = used_count + 1 WHERE id = ?")->execute([(int) $couponRes['coupon_id']]);
+        }
         // Lock user row to prevent race conditions on Balance
         $uStmt = $pdo->prepare("SELECT id, Balance, username FROM user WHERE id = ? FOR UPDATE");
         $uStmt->execute([$userId]);
@@ -154,8 +171,8 @@ function shopPurchaseProduct(
 
         $insOrder = $pdo->prepare("
             INSERT INTO shop_orders
-            (order_code, user_id, product_id, product_name, product_type, quantity, unit_price, total_price, status, delivery_data, customer_input, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (order_code, user_id, product_id, product_name, product_type, quantity, unit_price, total_price, discount_code, discount_amount, status, delivery_data, customer_input, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $insOrder->execute([
             $orderCode,
@@ -166,6 +183,8 @@ function shopPurchaseProduct(
             $quantity,
             $unitPrice,
             $totalPrice,
+            $appliedCouponCode,
+            $discountAmount,
             $status,
             $deliveryData,
             $customerInput,

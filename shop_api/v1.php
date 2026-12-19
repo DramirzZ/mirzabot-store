@@ -6,8 +6,9 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../shop/schema.php';
 require_once __DIR__ . '/../shop/service.php';
+require_once __DIR__ . '/../shop/features.php';
 
-shopEnsureSchema($pdo);
+shopEnsureFeatureSchema($pdo);
 
 function shopApiJson(int $code, array $payload): never
 {
@@ -93,13 +94,17 @@ if ($method === 'GET' && $route === 'products') {
 
     $products = [];
     foreach ($rows as $p) {
+        $pricing = shopGetEffectivePrice($pdo, $p, (string) $user['id']);
         $products[] = [
             'id' => (int) $p['id'],
             'category' => (string) ($p['category_name'] ?? ''),
             'name' => (string) $p['name'],
             'description' => (string) ($p['description'] ?? ''),
             'type' => (string) $p['product_type'],
-            'price' => (int) $p['price'],
+            'base_price' => (int) $pricing['base_price'],
+            'price' => (int) $pricing['unit_price'],
+            'flash_sale' => $pricing['flash_sale'],
+            'reseller_tier' => $pricing['reseller_tier'],
             'stock' => shopProductStockCount($pdo, $p),
         ];
     }
@@ -112,28 +117,47 @@ if ($method === 'POST' && $route === 'order') {
     if (!is_array($body)) {
         shopApiJson(400, ['error' => 'Invalid JSON body']);
     }
+    $idemKey = trim((string) ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? ''));
+    if ($idemKey !== '' && strlen($idemKey) <= 128) {
+        $iStmt = $pdo->prepare("SELECT response_code, response_body FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? LIMIT 1");
+        $iStmt->execute([(string) $user['id'], $idemKey]);
+        $cached = $iStmt->fetch(PDO::FETCH_ASSOC);
+        if ($cached) {
+            http_response_code((int) $cached['response_code']);
+            echo (string) $cached['response_body'];
+            exit;
+        }
+    }
+
     $productId = (int) ($body['product_id'] ?? 0);
     $quantity = max(1, min(50, (int) ($body['quantity'] ?? 1)));
     $customerInput = trim((string) ($body['customer_input'] ?? ''));
+    $couponCode = trim((string) ($body['coupon_code'] ?? ''));
 
     if ($productId <= 0) {
         shopApiJson(422, ['error' => 'product_id is required']);
     }
 
-    $res = shopPurchaseProduct($pdo, (string) $user['id'], $productId, $quantity, $customerInput, 'api');
+    $res = shopPurchaseProduct($pdo, (string) $user['id'], $productId, $quantity, $customerInput, 'api', $couponCode);
     if (empty($res['ok'])) {
         $httpCode = ($res['code'] ?? '') === 'INSUFFICIENT_BALANCE' ? 402 : (($res['code'] ?? '') === 'NOT_FOUND' ? 404 : 400);
         shopApiJson($httpCode, ['error' => $res['error'] ?? 'Order failed', 'code' => $res['code'] ?? 'ERROR']);
     }
 
-    shopApiJson(201, [
+    $payload = [
         'order_id' => $res['order_code'],
         'product_name' => $res['product_name'],
         'quantity' => $res['quantity'],
         'total_price' => $res['total_price'],
         'status' => $res['status'],
         'delivery' => $res['delivery_data'],
-    ]);
+    ];
+    if ($idemKey !== '' && strlen($idemKey) <= 128) {
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $pdo->prepare("INSERT IGNORE INTO shop_idempotency_keys (user_id, idem_key, response_code, response_body) VALUES (?, ?, 201, ?)")
+            ->execute([(string) $user['id'], $idemKey, $encoded]);
+    }
+    shopApiJson(201, $payload);
 }
 
 // GET /orders
@@ -185,6 +209,34 @@ if ($method === 'GET' && $route === 'stats') {
         'completed_orders' => (int) ($stats['completed_orders'] ?? 0),
         'total_spent' => (int) ($stats['total_spent'] ?? 0),
     ]);
+}
+
+// POST /bundle/{id}/order
+if ($method === 'POST' && preg_match('#^bundle/(\d+)/order$#', $route, $m)) {
+    $res = shopPurchaseBundle($pdo, (string) $user['id'], (int) $m[1], 'api');
+    if (empty($res['ok'])) {
+        shopApiJson(400, ['error' => $res['error'] ?? 'Bundle order failed']);
+    }
+    shopApiJson(201, $res);
+}
+
+// POST /voucher/redeem
+if ($method === 'POST' && $route === 'voucher/redeem') {
+    $body = json_decode((string) file_get_contents('php://input'), true) ?: [];
+    $res = shopRedeemVoucher($pdo, (string) $user['id'], (string) ($body['code'] ?? ''));
+    if (empty($res['ok'])) {
+        shopApiJson(400, ['error' => $res['error'] ?? 'Voucher failed']);
+    }
+    shopApiJson(200, $res);
+}
+
+// POST /checkin
+if ($method === 'POST' && $route === 'checkin') {
+    $res = shopClaimDailyCheckin($pdo, (string) $user['id']);
+    if (empty($res['ok'])) {
+        shopApiJson(400, ['error' => $res['error'] ?? 'Check-in failed']);
+    }
+    shopApiJson(200, $res);
 }
 
 shopApiJson(404, ['error' => 'Endpoint not found', 'route' => $route]);

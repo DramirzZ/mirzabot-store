@@ -148,6 +148,18 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <span class="nav-icon"><?= icon('key') ?></span><span
               class="nav-label"><?= $panelLang === 'fa' ? 'کلیدهای API' : ($panelLang === 'ar' ? 'مفاتيح API' : 'API Keys') ?></span>
           </a>
+          <a href="shop_coupons.php" class="nav-item <?= $activeNav === 'shop_coupons' ? 'active' : '' ?>">
+            <span class="nav-icon"><?= icon('chart') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'تخفیف و فروش ویژه' : ($panelLang === 'ar' ? 'القسائم والعروض' : 'Coupons & Sales') ?></span>
+          </a>
+          <a href="shop_vouchers.php" class="nav-item <?= $activeNav === 'shop_vouchers' ? 'active' : '' ?>">
+            <span class="nav-icon"><?= icon('wallet') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'ووچر هدیه' : ($panelLang === 'ar' ? 'قسائم الهدايا' : 'Gift Vouchers') ?></span>
+          </a>
+          <a href="audit_log.php" class="nav-item <?= $activeNav === 'audit_log' ? 'active' : '' ?>">
+            <span class="nav-icon"><?= icon('invoice') ?></span><span
+              class="nav-label"><?= $panelLang === 'fa' ? 'گزارش عملیات' : ($panelLang === 'ar' ? 'سجل التدقيق' : 'Audit Log') ?></span>
+          </a>
           <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">
             <span class="nav-icon"><?= icon('folder') ?></span><span

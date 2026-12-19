@@ -23,6 +23,20 @@ $whereSQL = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $orderSQL = "ORDER BY time DESC";
 
+if (($_GET['export'] ?? '') === 'csv') {
+  require_once __DIR__ . '/../shop/features.php';
+  $csvRows = db_fetchAll($pdo, "SELECT id_order, id_user, price, Payment_Method, payment_Status, time FROM payment_report $whereSQL $orderSQL LIMIT 5000", $params);
+  header('Content-Type: text/csv; charset=utf-8');
+  header('Content-Disposition: attachment; filename="payments_' . date('Ymd_His') . '.csv"');
+  $out = fopen('php://output', 'w');
+  fputcsv($out, ['id_order', 'id_user', 'price', 'payment_method', 'status', 'time']);
+  foreach ($csvRows as $r) {
+    fputcsv($out, array_map('csv_safe_cell', array_values($r)));
+  }
+  fclose($out);
+  exit;
+}
+
 try {
   $total = db_count($pdo, "SELECT COUNT(*) FROM payment_report $whereSQL", $params);
   $payments = db_fetchAll($pdo, "SELECT * FROM payment_report $whereSQL $orderSQL LIMIT $perPage OFFSET $offset", $params);

@@ -21,6 +21,7 @@ function mirza_cron_jobs(): array
         ['job' => 'expireagent', 'schedule' => '*/30 * * * *', 'title' => 'انقضای اشتراک نمایندگان'],
         ['job' => 'backupbot', 'schedule' => '0 */5 * * *', 'title' => 'پشتیبان‌گیری ربات‌ساز'],
         ['job' => 'lottery', 'schedule' => '*/1 * * * *', 'title' => 'قرعه‌کشی و امتیازات'],
+        ['job' => 'shop_alerts', 'schedule' => '*/10 * * * *', 'title' => 'هشدار کمبود موجودی و سفارش دستی فروشگاه'],
     ];
 }
 
