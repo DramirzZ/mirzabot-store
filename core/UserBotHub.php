@@ -420,7 +420,7 @@ function user_hub_devices_payload(PDO $pdo, array $invoice, string $lang = 'fa')
 
     $kb = [
         [['text' => $tx['btn_panic'], 'callback_data' => 'panic_reset_' . $invId]],
-        [['text' => $tx['btn_back'], 'callback_data' => 'product_' . $username]],
+        [['text' => $tx['btn_back'], 'callback_data' => 'product_' . $invId]],
     ];
 
     return [

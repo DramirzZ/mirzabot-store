@@ -473,6 +473,21 @@ if ($user['joinchannel'] != "active") {
         }
     }
 }
+if (preg_match('/^concierge_buy_(\d+)$/', (string) $datain, $cbm)) {
+    $cProdStmt = $pdo->prepare("SELECT code_product, Location FROM product WHERE id = ? LIMIT 1");
+    $cProdStmt->execute([(int) $cbm[1]]);
+    if ($cProd = $cProdStmt->fetch(PDO::FETCH_ASSOC)) {
+        $cLoc = trim((string) ($cProd['Location'] ?? ''));
+        if ($cLoc === '' || $cLoc === '/all') {
+            $cLoc = (string) ($pdo->query("SELECT name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order ASC, id ASC LIMIT 1")->fetchColumn() ?: '');
+        }
+        if ($cLoc !== '') {
+            savedata('clear', 'name_panel', $cLoc);
+            $user['Processing_value'] = json_encode(['name_panel' => $cLoc], JSON_UNESCAPED_UNICODE);
+        }
+        $datain = 'prodcutservice_' . (string) $cProd['code_product'];
+    }
+}
 if ($text == "/start" || $datain == "start" || $text == "start") {
     sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
     update("user", "Processing_value", "0", "id", $from_id);
@@ -551,10 +566,14 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $msg = $tx['res_head'];
     $kb = [];
     foreach ($recs as $idx => $rec) {
-        $volTxt = (float) $rec['Volume_constraint'] > 0 ? ($rec['Volume_constraint'] . ' GB') : '∞';
-        $msg .= ($idx + 1) . ". <b>" . htmlspecialchars((string) $rec['name_product'], ENT_QUOTES, 'UTF-8') . "</b> ({$rec['match_score']}%)\n";
-        $msg .= "   📦 {$volTxt} · ⏳ " . (int) $rec['Service_time'] . "d · 💰 " . number_format((int) $rec['price_product']) . " T\n\n";
-        $kb[] = [['text' => $tx['buy_now'] . $rec['name_product'], 'callback_data' => 'product_' . $rec['code_product']]];
+        $isCustom = !empty($rec['is_custom_volume']);
+        $volTxt = $isCustom ? '🎛 حجم دلخواه' : ((float) $rec['Volume_constraint'] > 0 ? ($rec['Volume_constraint'] . ' GB') : '∞');
+        $daysVal = (int) ($rec['Service_time'] ?? 0);
+        $daysTxt = $daysVal > 0 ? (" · ⏳ {$daysVal}d") : '';
+        $priceTxt = number_format((int) $rec['price_product']) . ($isCustom ? ' T/GB' : ' T');
+        $msg .= ($idx + 1) . ". <b>" . htmlspecialchars((string) $rec['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n";
+        $msg .= "   📦 {$volTxt}{$daysTxt} · 💰 {$priceTxt}\n\n";
+        $kb[] = [['text' => $tx['buy_now'] . $rec['name_product'], 'callback_data' => 'concierge_buy_' . (int) $rec['id']]];
     }
     $kb[] = [['text' => $tx['retry'], 'callback_data' => 'concierge_start']];
     Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE));
@@ -647,7 +666,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
                 }
             }
             $msg = sprintf($tx['panic_done'], htmlspecialchars((string) $invRow['username'], ENT_QUOTES, 'UTF-8'), htmlspecialchars($newSubUrl !== '' ? $newSubUrl : '—', ENT_QUOTES, 'UTF-8'));
-            Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'product_' . $invRow['username']]]]], JSON_UNESCAPED_UNICODE));
+            Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'product_' . $invRow['id_invoice']]]]], JSON_UNESCAPED_UNICODE));
         } elseif (($res['error'] ?? '') === 'cooldown') {
             $cdH = retention_setting_int('self_reset_cooldown_hours', 24, 1, 720);
             $msg = sprintf($tx['panic_cooldown'], $cdH, (int) ($res['wait_minutes'] ?? 1));

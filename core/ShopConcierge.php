@@ -119,7 +119,7 @@ function concierge_step_payload(int $step, string $devices = '', string $usage =
 function concierge_recommend(PDO $pdo, string $devices, string $usage, string $budget, int $limit = 2): array
 {
     $rows = $pdo->query("
-        SELECT id, code_product, name_product, price_product, Volume_constraint, Service_time, Location, limit_ip
+        SELECT id, code_product, name_product, price_product, Volume_constraint, Service_time, Location, limit_ip, is_custom_volume
         FROM product
         WHERE (status_product IS NULL OR status_product = '' OR status_product = 'active' OR status_product = '1')
           AND price_product > 0
