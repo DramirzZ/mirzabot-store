@@ -541,6 +541,15 @@ function panelShopT(string $key, ?string $lang = null): string
         'sec_tab_devices'     => ['fa' => 'محدودیت دستگاه (HWID)', 'en' => 'Device Guard', 'ar' => 'حد الأجهزة (HWID)', 'ru' => 'Лимит устройств', 'zh' => '设备并发限制'],
         'sec_tab_cloud'       => ['fa' => 'بکاپ رمزنگاری‌شده S3/R2', 'en' => 'Encrypted S3/R2 Backup', 'ar' => 'النسخ السحابي المشفر', 'ru' => 'Облачный бэкап S3/R2', 'zh' => '加密云备份 (S3/R2)'],
         'sec_tab_tokens'      => ['fa' => 'چرخش API و بلک‌لیست', 'en' => 'API Rotation & Blacklist', 'ar' => 'تدوير API والقائمة السوداء', 'ru' => 'Ротация API и ЧС', 'zh' => 'API 轮换与黑名单'],
+
+        // Wave 5: B2B Reseller Ecosystem & White-Label Hub (5-Lang)
+        'nav_b2b'             => ['fa' => 'نمایندگان، B2B و White-Label', 'en' => 'B2B & White-Label', 'ar' => 'الوكلاء و White-Label', 'ru' => 'B2B и White-Label', 'zh' => 'B2B 代理与白标'],
+        'b2b_title'           => ['fa' => 'اکوسیستم نماینده (B2B)، White-Label و DLQ', 'en' => 'B2B Reseller Ecosystem, White-Label & DLQ', 'ar' => 'نظام الوكلاء و White-Label و DLQ', 'ru' => 'Экосистема B2B, White-Label и DLQ', 'zh' => 'B2B 代理生态、白标多租户与 DLQ'],
+        'b2b_lede'            => ['fa' => 'مستأجرهای White-Label با دامنه اختصاصی، سهمیه حجم ماهانه و ضریب مصرف، صف تسویه پورسانت، حالت دسترسی فروشگاه، اکانت بررسی درگاه و بازرس DLQ', 'en' => 'White-label reseller domains, monthly traffic quotas & multipliers, payout queue, store access modes, 30-day site review account, and Webhook DLQ replay.', 'ar' => 'نطاقات الوكلاء المستقلة، حصص الترافيك الشهرية ومعاملات الاستهلاك، طابور سحب الأرباح، أوضاع المتجر و DLQ.', 'ru' => 'White-Label домены, месячные квоты и множители трафика, выплаты, режимы доступа, ревью-аккаунт и Webhook DLQ.', 'zh' => '白标独立域名多租户、月度流量配额与倍率、佣金提现队列、商店访问模式、30天审核账号与 Webhook DLQ 重放。'],
+        'b2b_tab_tenants'     => ['fa' => 'White-Label چندمستأجری', 'en' => 'White-Label Tenants', 'ar' => 'مستأجرو White-Label', 'ru' => 'White-Label тенанты', 'zh' => '白标多租户'],
+        'b2b_tab_quotas'      => ['fa' => 'سهمیه ماهانه و ضریب مصرف', 'en' => 'Quotas & Multipliers', 'ar' => 'الحصص والمعاملات', 'ru' => 'Квоты и множители', 'zh' => '配额与流量倍率'],
+        'b2b_tab_payouts'     => ['fa' => 'صف تسویه و درخواست نمایندگی', 'en' => 'Payouts & Applications', 'ar' => 'السحوبات والطلبات', 'ru' => 'Выплаты и заявки', 'zh' => '提现与代理申请'],
+        'b2b_tab_access'      => ['fa' => 'دسترسی فروشگاه، بررسی درگاه و DLQ', 'en' => 'Access Modes & DLQ', 'ar' => 'أوضاع المتجر و DLQ', 'ru' => 'Доступ, ревью и DLQ', 'zh' => '访问模式、审核与 DLQ'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;

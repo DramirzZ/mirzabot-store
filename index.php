@@ -515,6 +515,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     billing_join_gateway_waitlist($pdo, (string) $from_id, $gwm[1]);
     sendmessage($from_id, "🔔 شما در لیست انتظار این درگاه ثبت شدید. به‌محض فعال‌شدن دوباره درگاه به شما اطلاع می‌دهیم.", null, 'HTML');
     return;
+} elseif (preg_match('/^\/apply_reseller\s+(.+)$/su', (string) $text, $arm)) {
+    $desc = trim($arm[1]);
+    $pdo->prepare("INSERT INTO requestagent (username, time, Description, status, type, price) VALUES (?, ?, ?, 'pending', 'reseller', '0')")
+        ->execute([(string) $from_id, (string) time(), mb_substr($desc, 0, 500)]);
+    sendmessage($from_id, "✅ درخواست نمایندگی شما با موفقیت و به‌صورت محرمانه ثبت شد. تیم مدیریت پس از بررسی از همین ربات به شما اطلاع می‌دهد.", null, 'HTML');
+    return;
 } elseif ($text == "version") {
     sendmessage($from_id, file_get_contents('version'), null, 'html');
 } elseif ($text == $textbotlang['users']['backbtn'] || $datain == "backuser") {

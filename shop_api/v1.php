@@ -150,6 +150,25 @@ if ($method === 'POST' && $route === 'order') {
         shopApiJson(422, ['error' => 'product_id is required']);
     }
 
+    // Wave 5: Reseller API Sandbox Mode (X-Sandbox: 1) — zero balance deduction, zero stock touch
+    if (trim((string) ($_SERVER['HTTP_X_SANDBOX'] ?? '')) === '1' || !empty($body['sandbox'])) {
+        $pStmt = $pdo->prepare("SELECT id, name, sell_price, is_active FROM shop_products WHERE id = ? LIMIT 1");
+        $pStmt->execute([$productId]);
+        $sp = $pStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$sp) {
+            shopApiJson(404, ['error' => 'Product not found', 'sandbox' => true]);
+        }
+        shopApiJson(200, [
+            'sandbox'      => true,
+            'order_id'     => 'SBX-' . strtoupper(bin2hex(random_bytes(4))),
+            'product_name' => (string) $sp['name'],
+            'quantity'     => $quantity,
+            'total_price'  => (int) $sp['sell_price'] * $quantity,
+            'status'       => 'completed',
+            'delivery'     => 'SANDBOX-SAMPLE-DELIVERY-ITEM',
+        ]);
+    }
+
     $res = shopPurchaseProduct($pdo, (string) $user['id'], $productId, $quantity, $customerInput, 'api', $couponCode);
     if (empty($res['ok'])) {
         $httpCode = ($res['code'] ?? '') === 'INSUFFICIENT_BALANCE' ? 402 : (($res['code'] ?? '') === 'NOT_FOUND' ? 404 : 400);
