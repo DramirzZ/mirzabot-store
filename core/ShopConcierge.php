@@ -119,9 +119,9 @@ function concierge_step_payload(int $step, string $devices = '', string $usage =
 function concierge_recommend(PDO $pdo, string $devices, string $usage, string $budget, int $limit = 2): array
 {
     $rows = $pdo->query("
-        SELECT id, code_product, name_product, price_product, Volume_constraint, Service_time, Location, User_Limit
+        SELECT id, code_product, name_product, price_product, Volume_constraint, Service_time, Location, limit_ip
         FROM product
-        WHERE (status IS NULL OR status = '' OR status = 'active' OR status = '1')
+        WHERE (status_product IS NULL OR status_product = '' OR status_product = 'active' OR status_product = '1')
           AND price_product > 0
         ORDER BY display_order ASC, id ASC
         LIMIT 120
@@ -159,7 +159,7 @@ function concierge_recommend(PDO $pdo, string $devices, string $usage, string $b
         $vol = (float) ($r['Volume_constraint'] ?? 0);
         $price = (float) ($r['price_product'] ?? 0);
         $days = max(1, (int) ($r['Service_time'] ?? 30));
-        $uLim = (int) ($r['User_Limit'] ?? 0);
+        $uLim = (int) ($r['limit_ip'] ?? 0);
 
         $score = 50.0;
 
