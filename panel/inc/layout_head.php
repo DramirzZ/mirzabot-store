@@ -6,6 +6,20 @@ $showPageHead = $showPageHead ?? true;
 $currentUser = $_SESSION['admin_user'] ?? $textbotlang['panel']['layoutDefaultAdminName'];
 $initials = mb_strtoupper(mb_substr($currentUser, 0, 1, 'UTF-8'), 'UTF-8');
 $isRtl = in_array($panelLang, ['fa', 'ar'], true);
+$railRadar = ['status' => 'unknown', 'label' => '', 'score' => null, 'is_disrupted' => false];
+if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../../panels/OutageRadar.php')) {
+  try {
+    require_once __DIR__ . '/../../panels/OutageRadar.php';
+    $railRadar = radar_cross_reference($pdo, 'IR', $panelLang);
+  } catch (Throwable $e) {
+  }
+}
+$railDot = match ($railRadar['status'] ?? 'unknown') {
+  'normal' => '#22C55E',
+  'degraded' => '#F59E0B',
+  'major_outage' => '#FB375F',
+  default => '#3B82F6',
+};
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>">
@@ -228,6 +242,13 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
         </div>
       </nav>
       <div class="sidebar-foot">
+        <a href="outage_radar.php" class="rail-radar" title="<?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?>">
+          <span class="pulse-dot" style="--dot-color:<?= htmlspecialchars($railDot, ENT_QUOTES, 'UTF-8') ?>"></span>
+          <span class="rail-radar-meta">
+            <span class="rail-radar-lbl"><?= htmlspecialchars((string) ($railRadar['label'] ?: panelShopT('nav_outage_radar')), ENT_QUOTES, 'UTF-8') ?></span>
+            <span class="rail-radar-sub mono">IR · <?= $railRadar['score'] !== null ? (int) $railRadar['score'] . '/100' : 'LIVE' ?></span>
+          </span>
+        </a>
         <div class="user-pill">
           <div class="user-mono"><?= htmlspecialchars($initials) ?></div>
           <div class="user-info">
@@ -256,6 +277,7 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <kbd>Ctrl K</kbd>
           </button>
           <?php include __DIR__ . '/lang_menu.php'; ?>
+          <button type="button" class="icon-btn" onclick="window.toggleQuickTheme && window.toggleQuickTheme()" title="Theme (Dark / Light)"><?= icon('moon', 15) ?></button>
           <a href="settings.php" class="icon-btn"
             title="<?= $textbotlang['panel']['layoutPageTitleSettings'] ?>"><?= icon('settings', 16) ?></a>
           <a href="logout.php" class="icon-btn"

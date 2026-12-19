@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050507" id="mtc">
+<title>مستندات جامع صفر تا صد | StoreBot Panel &amp; Bot</title>
+<style>
+@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-Medium.woff2') format('woff2');font-weight:500 600;font-display:swap}
+@font-face{font-family:'Vazirmatn';src:url('fonts/Vazirmatn-ExtraBold.woff2') format('woff2');font-weight:700 900;font-display:swap}
+
+:root{
+  --bg:#050507;--sf:#0C0D11;--sf2:#12131A;--sf3:#1A1B24;
+  --bd:rgba(255,255,255,.08);--bds:rgba(255,255,255,.16);
+  --ac:#E11D48;--ach:#FF335E;--acs:rgba(225,29,72,.14);
+  --ok:#22C55E;--warn:#F59E0B;--no:#FB375F;--info:#3B82F6;
+  --text:#F8FAFC;--text2:#D4D6E0;--mute:#8B8E9F;
+  --grad:linear-gradient(135deg,#FF2A5B 0%,#BE123C 100%);
+  --font:'Vazirmatn',system-ui,-apple-system,Tahoma,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  --sw:274px;
+}
+html[data-theme="light"]{
+  --bg:#F4F2EE;--sf:#FFFFFF;--sf2:#F8F6F2;--sf3:#ECE8E0;
+  --bd:rgba(15,18,24,.1);--bds:rgba(15,18,24,.2);
+  --text:#121318;--text2:#2E303A;--mute:#5D6070;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--text);font-family:var(--font);
+  font-size:14.5px;line-height:1.78;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(ellipse 60% 28% at 50% -6%,rgba(225,29,72,.14),transparent 72%);
+  background-attachment:fixed;
+}
+html[data-theme="light"] body{background-image:none}
+a{color:var(--ach);text-decoration:none}
+a:hover{text-decoration:underline}
+code{
+  font-family:var(--mono);font-size:.83em;padding:2px 6px;border-radius:6px;
+  background:var(--sf3);border:1px solid var(--bd);color:var(--text);direction:ltr;display:inline-block;
+}
+pre{
+  position:relative;margin:12px 0 18px;padding:15px 16px;border-radius:12px;
+  background:#090A0F;border:1px solid var(--bd);overflow-x:auto;
+  font-family:var(--mono);font-size:12.6px;line-height:1.65;color:#E2E8F0;
+  direction:ltr;text-align:left;
+}
+pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;display:block}
+.copy-btn{
+  position:absolute;top:10px;right:10px;border:1px solid rgba(255,255,255,.15);
+  background:rgba(255,255,255,.06);color:#E2E8F0;font-family:var(--font);
+  font-size:11px;font-weight:700;padding:4px 10px;border-radius:7px;cursor:pointer;
+}
+.copy-btn:hover{border-color:var(--ac);background:var(--acs)}
+
+/* Layout */
+.layout{display:flex;min-height:100vh}
+.sidebar{
+  position:fixed;top:0;bottom:0;inset-inline-start:0;width:var(--sw);
+  background:var(--sf);border-inline-end:1px solid var(--bd);
+  display:flex;flex-direction:column;z-index:40;transition:transform .22s ease;
+}
+.sb-head{
+  padding:18px 18px 14px;border-bottom:1px solid var(--bd);
+  display:flex;align-items:center;gap:11px;
+}
+.brand-mark{
+  width:36px;height:36px;border-radius:10px;background:var(--grad);color:#fff;
+  display:grid;place-items:center;font-weight:900;font-size:16px;
+  box-shadow:0 6px 20px rgba(225,29,72,.4);flex-shrink:0;
+}
+.brand-title{font-weight:800;font-size:15px;line-height:1.25}
+.brand-sub{font-size:11px;color:var(--mute)}
+.sb-search{padding:12px 14px;border-bottom:1px solid var(--bd)}
+.sb-search input{
+  width:100%;padding:8px 12px;border-radius:9px;border:1px solid var(--bd);
+  background:var(--sf2);color:var(--text);font-family:inherit;font-size:12.5px;outline:none;
+}
+.sb-search input:focus{border-color:var(--ac)}
+.sb-nav{flex:1;overflow-y:auto;padding:10px 10px 24px}
+.nav-grp{font-size:10.5px;font-weight:700;color:var(--mute);padding:12px 10px 4px;letter-spacing:.04em}
+.nav-link{
+  display:flex;align-items:center;gap:8px;padding:7.5px 11px;border-radius:9px;
+  color:var(--text2);font-size:13px;font-weight:500;margin-bottom:2px;
+  transition:background .15s,color .15s;
+}
+.nav-link:hover{background:var(--sf2);color:var(--text);text-decoration:none}
+.nav-link.active{background:var(--acs);color:var(--ach);font-weight:700}
+.nav-num{font-family:var(--mono);font-size:11px;color:var(--mute);min-width:18px}
+.nav-link.active .nav-num{color:var(--ach)}
+
+.main{flex:1;margin-inline-start:var(--sw);min-width:0}
+.topbar{
+  position:sticky;top:0;z-index:30;height:60px;padding:0 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:color-mix(in srgb,var(--sf) 84%,transparent);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--bd);
+}
+.tb-left,.tb-right{display:flex;align-items:center;gap:8px}
+.menu-btn{display:none}
+.pill-btn{
+  border:1px solid var(--bd);background:var(--sf2);color:var(--text);
+  font-family:inherit;font-size:12px;font-weight:700;padding:6px 12px;
+  border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+}
+.pill-btn:hover{border-color:var(--ac);text-decoration:none}
+.pill-btn.primary{background:var(--grad);color:#fff;border-color:transparent}
+
+.content{max-width:920px;margin:0 auto;padding:30px 26px 80px}
+.hero{
+  padding:28px 26px;border-radius:18px;background:var(--sf);border:1px solid var(--bd);
+  border-inline-start:4px solid var(--ac);margin-bottom:28px;
+}
+.hero-kicker{
+  display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;
+  color:var(--ach);background:var(--acs);padding:4px 11px;border-radius:999px;margin-bottom:12px;
+}
+.hero h1{margin:0 0 10px;font-size:clamp(22px,3vw,30px);font-weight:900;line-height:1.3}
+.hero p{margin:0 0 18px;color:var(--text2);font-size:14.5px}
+.hero-tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{
+  font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;
+  background:var(--sf2);border:1px solid var(--bd);color:var(--text2);
+}
+
+section.doc-sec{
+  background:var(--sf);border:1px solid var(--bd);border-radius:16px;
+  padding:24px 24px 20px;margin-bottom:20px;scroll-margin-top:76px;
+}
+section.doc-sec h2{
+  margin:0 0 12px;font-size:19px;font-weight:800;display:flex;align-items:center;gap:10px;
+  padding-bottom:10px;border-bottom:1px solid var(--bd);
+}
+.sec-badge{
+  font-family:var(--mono);font-size:11px;font-weight:800;padding:2px 8px;
+  border-radius:7px;background:var(--acs);color:var(--ach);
+}
+section.doc-sec h3{margin:18px 0 8px;font-size:15px;font-weight:700;color:var(--text)}
+section.doc-sec p{margin:0 0 12px;color:var(--text2)}
+section.doc-sec ul,section.doc-sec ol{margin:0 0 14px;padding-inline-start:20px;color:var(--text2)}
+section.doc-sec li{margin-bottom:6px}
+
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 16px}
+.mini-card{
+  background:var(--sf2);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;
+}
+.mini-card h4{margin:0 0 6px;font-size:13.8px;font-weight:800;color:var(--text)}
+.mini-card p{margin:0;font-size:12.8px;color:var(--mute);line-height:1.65}
+
+.callout{
+  padding:13px 16px;border-radius:11px;margin:14px 0;font-size:13.2px;
+  background:var(--sf2);border:1px solid var(--bd);border-inline-start:4px solid var(--info);
+}
+.callout.warn{border-inline-start-color:var(--warn)}
+.callout.danger{border-inline-start-color:var(--no)}
+.callout.ok{border-inline-start-color:var(--ok)}
+
+.tbl-wrap{overflow-x:auto;margin:12px 0 16px;border:1px solid var(--bd);border-radius:11px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--bd)}
+th{background:var(--sf2);font-weight:700;font-size:12px;color:var(--mute);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+
+.footer{text-align:center;color:var(--mute);font-size:12.5px;padding:24px 0 10px}
+.backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:35}
+[data-lang="en"]{display:none}
+html[lang="en"] [data-lang="fa"]{display:none}
+html[lang="en"] [data-lang="en"]{display:block}
+html[lang="en"] span[data-lang="en"],html[lang="en"] a[data-lang="en"]{display:inline}
+span[data-lang="fa"],a[data-lang="fa"]{display:inline}
+html[lang="en"] span[data-lang="fa"],html[lang="en"] a[data-lang="fa"]{display:none}
+
+@media(max-width:900px){
+  .sidebar{transform:translateX(100%)}
+  html[dir="ltr"] .sidebar{transform:translateX(-100%)}
+  .sidebar.open{transform:translateX(0)}
+  .backdrop.open{display:block}
+  .main{margin-inline-start:0}
+  .menu-btn{display:inline-flex}
+  .content{padding:20px 14px 64px}
+}
+</style>
+</head>
+<body>
+<div class="backdrop" id="backdrop" onclick="toggleMenu(false)"></div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-head">
+      <div class="brand-mark">S</div>
+      <div>
+        <div class="brand-title">StoreBot Docs</div>
+        <div class="brand-sub"><span data-lang="fa">راهنمای صفر تا صد پنل و ربات</span><span data-lang="en">0-to-100 Panel &amp; Bot Guide</span></div>
+      </div>
+    </div>
+    <div class="sb-search">
+      <input type="text" id="docSearch" placeholder="جستجو در مستندات... / Search docs..." autocomplete="off">
+    </div>
+    <nav class="sb-nav" id="sbNav">
+      <div class="nav-grp"><span data-lang="fa">شروع و نصب</span><span data-lang="en">Getting Started</span></div>
+      <a class="nav-link active" href="#overview"><span class="nav-num">01</span><span data-lang="fa">معرفی و معماری سیستم</span><span data-lang="en">Overview &amp; Architecture</span></a>
+      <a class="nav-link" href="#install"><span class="nav-num">02</span><span data-lang="fa">نصب صفر تا صد روی سرور</span><span data-lang="en">0-to-100 Server Install</span></a>
+      <a class="nav-link" href="#cron"><span class="nav-num">03</span><span data-lang="fa">کران‌جاب‌ها و متغیرهای محیطی</span><span data-lang="en">Cron Jobs &amp; Env Vars</span></a>
+
+      <div class="nav-grp"><span data-lang="fa">راهنمای کامل پنل مدیریت</span><span data-lang="en">Admin Panel Guide</span></div>
+      <a class="nav-link" href="#dashboard"><span class="nav-num">04</span><span data-lang="fa">داشبورد، زبان و دسترسی سریع</span><span data-lang="en">Dashboard, i18n &amp; Shortcuts</span></a>
+      <a class="nav-link" href="#vpn-panels"><span class="nav-num">05</span><span data-lang="fa">پنل‌های VPN (پاسارگاد، گارد و...)</span><span data-lang="en">VPN Panels (14 Drivers)</span></a>
+      <a class="nav-link" href="#products"><span class="nav-num">06</span><span data-lang="fa">محصولات VPN، حجم دلخواه و دسته‌ها</span><span data-lang="en">VPN Products &amp; Custom GB</span></a>
+      <a class="nav-link" href="#digital-shop"><span class="nav-num">07</span><span data-lang="fa">فروشگاه دیجیتال و تأمین‌کننده API</span><span data-lang="en">Digital Shop &amp; Supplier API</span></a>
+      <a class="nav-link" href="#commerce-os"><span class="nav-num">08</span><span data-lang="fa">مرکز فرماندهی، تخفیف و ووچر</span><span data-lang="en">Command Center &amp; Promos</span></a>
+      <a class="nav-link" href="#gateways"><span class="nav-num">09</span><span data-lang="fa">درگاه‌های پرداخت و تتراپی</span><span data-lang="en">Payment Gateways &amp; TetraPay</span></a>
+      <a class="nav-link" href="#flowchart"><span class="nav-num">10</span><span data-lang="fa">نقشه درختی زنده فروشگاه</span><span data-lang="en">Visual Flowchart Studio</span></a>
+
+      <div class="nav-grp"><span data-lang="fa">پایش، تحلیل و امنیت</span><span data-lang="en">Telemetry &amp; Operations</span></div>
+      <a class="nav-link" href="#radar"><span class="nav-num">11</span><span data-lang="fa">رادار اختلال اینترنت کشور</span><span data-lang="en">Country Outage Radar</span></a>
+      <a class="nav-link" href="#diagnostics"><span class="nav-num">12</span><span data-lang="fa">تحلیل رفتار کاربر و پورتال اشتراک</span><span data-lang="en">User Diagnostics &amp; Sub Portal</span></a>
+      <a class="nav-link" href="#backup"><span class="nav-num">13</span><span data-lang="fa">بکاپ، مهاجرت و گزارش عملیات</span><span data-lang="en">Backup, Migration &amp; Audit</span></a>
+      <a class="nav-link" href="#reseller-api"><span class="nav-num">14</span><span data-lang="fa">مستندات REST API فروشندگان</span><span data-lang="en">Reseller REST API v1</span></a>
+      <a class="nav-link" href="#security"><span class="nav-num">15</span><span data-lang="fa">امنیت و عیب‌یابی سریع</span><span data-lang="en">Security &amp; Troubleshooting</span></a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="tb-left">
+        <button type="button" class="pill-btn menu-btn" onclick="toggleMenu()">☰</button>
+        <strong style="font-size:13.5px">mirzabot-store</strong>
+        <span class="tag" style="font-family:var(--mono)">PHP 8.2–8.5 · MariaDB</span>
+      </div>
+      <div class="tb-right">
+        <button type="button" class="pill-btn" id="langBtn" onclick="toggleLang()">EN / فا</button>
+        <button type="button" class="pill-btn" onclick="toggleTheme()">◐</button>
+        <a class="pill-btn primary" href="https://github.com/DramirzZ/mirzabot-store" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="hero">
+        <div class="hero-kicker">● <span data-lang="fa">نسخه کامل پنل مدیریت و فروشگاه ترکیبی</span><span data-lang="en">Complete Hybrid VPN + Digital Store Platform</span></div>
+        <h1>
+          <span data-lang="fa">مستندات جامع صفر تا صد ربات و پنل مدیریت</span>
+          <span data-lang="en">Complete 0-to-100 Bot &amp; Web Admin Panel Documentation</span>
+        </h1>
+        <p data-lang="fa">راهنمای گام‌به‌گام نصب، اتصال به ۱۴ پنل VPN (از جمله PasarGuard و Guard)، فروشگاه محصولات دیجیتال، اتصال به API تأمین‌کنندگان، درگاه TetraPay، نقشه درختی زنده، رادار اختلال کشور، تحلیل رفتار کاربر و REST API فروشندگان.</p>
+        <p data-lang="en">Step-by-step guide covering server installation, 14 VPN panel drivers (including PasarGuard &amp; Guard), multi-product digital shop, generic Supplier API sync, TetraPay gateway, Visual Flowchart Studio, Country Outage Radar, User Diagnostics, and Reseller REST API v1.</p>
+        <div class="hero-tags">
+          <span class="tag">5 Languages (FA/EN/AR/RU/ZH)</span>
+          <span class="tag">14 VPN Drivers</span>
+          <span class="tag">Digital Shop + Supplier API</span>
+          <span class="tag">Outage Radar + Diagnostics</span>
+          <span class="tag">Obsidian &amp; Crimson UI</span>
+        </div>
+      </div>
+
+      <!-- 01 OVERVIEW -->
+      <section class="doc-sec" id="overview">
+        <h2><span class="sec-badge">01</span><span data-lang="fa">معرفی و معماری سیستم</span><span data-lang="en">Overview &amp; System Architecture</span></h2>
+        <p data-lang="fa">این پلتفرم یک ربات تلگرام و پنل وب ترکیبی است که به‌صورت هم‌زمان دو کسب‌وکار را در یک سیستم یکپارچه مدیریت می‌کند: <strong>فروش خودکار سرویس‌های VPN</strong> (با اتصال مستقیم به ۱۴ پنل مختلف) و <strong>فروشگاه محصولات دیجیتال</strong> (تحویل خودکار انبار، سفارش دستی و اتصال به API تأمین‌کنندگان خارجی).</p>
+        <p data-lang="en">A unified hybrid Telegram bot and lightweight web admin panel combining <strong>automated VPN provisioning</strong> (14 panel drivers) with a <strong>multi-product digital storefront</strong> (auto-delivery stock, manual fulfillment, and generic upstream Supplier API sync).</p>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4><span data-lang="fa">ربات ۵ زبانه + مینی‌اپ</span><span data-lang="en">5-Language Bot + Mini App</span></h4>
+            <p data-lang="fa">پشتیبانی کامل از فارسی، انگلیسی، عربی، روسی و چینی هم در ربات تلگرام و هم در تمام صفحات پنل وب و پورتال اشتراک.</p>
+            <p data-lang="en">Full Persian, English, Arabic, Russian, and Chinese support across the Telegram bot, web admin panel, and subscription portal.</p>
+          </div>
+          <div class="mini-card">
+            <h4><span data-lang="fa">رابط سبک و بدون CDN</span><span data-lang="en">Lightweight, Zero-CDN UI</span></h4>
+            <p data-lang="fa">تم Obsidian &amp; Crimson با CSS/JS خالص و فونت محلی Vazirmatn؛ بدون هیچ فریم‌ورک سنگین و بدون نشت لینک اشتراک به سرویس‌های خارجی.</p>
+            <p data-lang="en">Pure CSS + vanilla JS Obsidian &amp; Crimson interface with local Vazirmatn fonts—zero external CDNs and zero third-party data leaks.</p>
+          </div>
+          <div class="mini-card">
+            <h4><span data-lang="fa">تحلیل و پایش هوشمند</span><span data-lang="en">Smart Telemetry &amp; Commerce OS</span></h4>
+            <p data-lang="fa">رادار اختلال اینترنت کشور (IODA + OONI)، تحلیل رفتار کاربر برای تصمیم‌گیری دقیق ریفاند و مرکز فرماندهی سود و حاشیه سود.</p>
+            <p data-lang="en">Country Outage Radar (IODA + OONI), privacy-minimized User Diagnostics for refund decisions, and Revenue/Margin Command Center.</p>
+          </div>
+          <div class="mini-card">
+            <h4><span data-lang="fa">REST API فروشندگان</span><span data-lang="en">Reseller REST API v1</span></h4>
+            <p data-lang="fa">ارائه کلید API هش‌شده (`sha256:`) با Rate Limit هوشمند پشت کلودفلر، کلید Idempotency و وب‌هوک امضاشده با HMAC-SHA256.</p>
+            <p data-lang="en">SHA-256 hashed API keys, Cloudflare-aware multi-tier rate limiting, Idempotency-Key support, and HMAC-SHA256 webhooks.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 INSTALL -->
+      <section class="doc-sec" id="install">
+        <h2><span class="sec-badge">02</span><span data-lang="fa">نصب و راه‌اندازی از صفر تا صد</span><span data-lang="en">0-to-100 Server Installation</span></h2>
+        <h3><span data-lang="fa">پیش‌نیازهای سرور</span><span data-lang="en">Server Requirements</span></h3>
+        <ul>
+          <li>Ubuntu 22.04 / 24.04 / 26.04 یا Debian 12</li>
+          <li>PHP 8.2 تا 8.5 به همراه اکستنشن‌های <code>pdo_mysql</code>، <code>curl</code>، <code>mbstring</code>، <code>zip</code>، <code>json</code>، <code>openssl</code></li>
+          <li>MariaDB 10.6+ یا MySQL 8.0+</li>
+          <li>Apache 2.4 (با <code>mod_rewrite</code>) یا Nginx + PHP-FPM + گواهی SSL معتبر (یا Cloudflare SSL حالت Full)</li>
+        </ul>
+
+        <h3><span data-lang="fa">گام ۱: نصب بسته‌ها و دریافت سورس</span><span data-lang="en">Step 1: Install Packages &amp; Clone Repo</span></h3>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>sudo apt update &amp;&amp; sudo apt install -y apache2 mariadb-server php php-mysql php-curl php-mbstring php-zip php-xml git unzip
+cd /var/www
+sudo git clone https://github.com/DramirzZ/mirzabot-store.git
+cd /var/www/mirzabot-store</code></pre>
+
+        <h3><span data-lang="fa">گام ۲: ساخت دیتابیس و کاربر MariaDB</span><span data-lang="en">Step 2: Create Database &amp; User</span></h3>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>sudo mysql -e "
+CREATE DATABASE mirzabot_store CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'storebot'@'localhost' IDENTIFIED BY 'STRONG_DB_PASSWORD';
+GRANT ALL PRIVILEGES ON mirzabot_store.* TO 'storebot'@'localhost';
+FLUSH PRIVILEGES;"</code></pre>
+
+        <h3><span data-lang="fa">گام ۳: پیکربندی config.php و ساخت جداول + وب‌هوک</span><span data-lang="en">Step 3: Configure config.php &amp; Run Migrations</span></h3>
+        <p data-lang="fa">فایل <code>config.php</code> را در ریشه پروژه با اطلاعات دیتابیس، توکن ربات تلگرام، آیدی عددی ادمین و دامنه تنظیم کنید و سپس اسکریپت ساخت جداول را فقط از طریق CLI اجرا کنید:</p>
+        <p data-lang="en">Create <code>config.php</code> in the project root with your DB credentials, Telegram bot token, admin numeric ID, and domain, then run the schema bootstrap via CLI:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>php table.php</code></pre>
+        <p data-lang="fa">دستور <code>php table.php</code> تمام جداول، مایگریشن‌ها (تا <code>023_outage_radar.php</code>) و وب‌هوک امن تلگرام را به‌صورت خودکار تنظیم می‌کند.</p>
+        <p data-lang="en"><code>php table.php</code> automatically applies all tables, migrations (through <code>023_outage_radar.php</code>), indexes, and registers your secured Telegram webhook.</p>
+
+        <div class="callout danger">
+          <strong data-lang="fa">نکته حیاتی پس از نصب (خطای 403):</strong>
+          <strong data-lang="en">Critical Post-Install Step (Prevent 403):</strong>
+          <span data-lang="fa">فایل <code>.htaccess</code> ریشه برای جلوگیری از دسترسی غیرمجاز به نصب‌کننده، در صورت وجود فایل <code>install/index.php</code> کل سایت را با <code>403 Forbidden</code> مسدود می‌کند. حتماً پوشه <code>install/</code> را حذف و دسترسی‌ها را تنظیم کنید:</span>
+          <span data-lang="en">Root <code>.htaccess</code> blocks the site with <code>403 Forbidden</code> if <code>install/index.php</code> exists. Always delete <code>install/</code> and lock down <code>config.php</code> permissions:</span>
+        </div>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>sudo rm -rf /var/www/mirzabot-store/install
+sudo chown -R www-data:www-data /var/www/mirzabot-store
+sudo chmod 640 /var/www/mirzabot-store/config.php</code></pre>
+      </section>
+
+      <!-- 03 CRON & ENV -->
+      <section class="doc-sec" id="cron">
+        <h2><span class="sec-badge">03</span><span data-lang="fa">کران‌جاب‌ها و متغیرهای محیطی</span><span data-lang="en">Cron Jobs &amp; Environment Variables</span></h2>
+        <p data-lang="fa">تمامی تسک‌های زمان‌بندی‌شده (انقضا، هشدار موجودی، نرخ آنلاین دلار، هشدار فروشگاه و رادار اختلال کشور) از طریق یک دیسپچر مرکزی اجرا می‌شوند. فقط همین یک خط را به کران‌تب سرور اضافه کنید:</p>
+        <p data-lang="en">All scheduled jobs (expiry checks, balance alerts, live USDT rate sync, shop stock alerts, and Country Outage Radar) run through a single dispatcher:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>* * * * * /usr/bin/php /var/www/mirzabot-store/cronbot/run.php &gt;/dev/null 2&gt;&amp;1</code></pre>
+
+        <h3><span data-lang="fa">جدول متغیرهای محیطی اختیاری سرور</span><span data-lang="en">Optional Server Environment Variables</span></h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Variable</th><th><span data-lang="fa">کاربرد</span><span data-lang="en">Purpose</span></th><th><span data-lang="fa">پیش‌فرض</span><span data-lang="en">Default</span></th></tr></thead>
+            <tbody>
+              <tr><td><code>MIRZA_ALLOW_INSECURE_SSL</code></td><td><span data-lang="fa">در صورت استفاده از گواهی SSL خودامضا روی یک پنل VPN، مقدار <code>1</code> بدهید.</span><span data-lang="en">Set to <code>1</code> only if a VPN panel uses a self-signed certificate.</span></td><td><code>0</code> (Strict TLS)</td></tr>
+              <tr><td><code>MIRZA_CF_RADAR_TOKEN</code></td><td><span data-lang="fa">توکن Cloudflare Radar API v4 برای فعال‌سازی کارت کلودفلر در رادار اختلال.</span><span data-lang="en">Cloudflare Radar API v4 token to enable the Cloudflare card in Outage Radar.</span></td><td><span data-lang="fa">اختیاری</span><span data-lang="en">Optional</span></td></tr>
+              <tr><td><code>MIRZA_CUSTOM_RADAR_URL</code></td><td><span data-lang="fa">آدرس فید JSON سفارشی رادار (خروجی شامل <code>status</code>، <code>score</code>، <code>note</code>).</span><span data-lang="en">Custom public JSON radar feed URL returning <code>status</code>, <code>score</code>, <code>note</code>.</span></td><td><span data-lang="fa">اختیاری</span><span data-lang="en">Optional</span></td></tr>
+              <tr><td><code>MIRZA_XRAY_DIAG_LOG_PATH</code></td><td><span data-lang="fa">مسیر فایل لاگ Xray روی سرور جهت تحلیل امن ۵۱۲ کیلوبایت آخر در بخش تحلیل کاربر.</span><span data-lang="en">Server-side Xray access log path (reads last 512 KB safely in User Diagnostics).</span></td><td><span data-lang="fa">غیرفعال</span><span data-lang="en">Disabled</span></td></tr>
+              <tr><td><code>MIRZA_GEOIP_ISP_HEADER</code></td><td><span data-lang="fa">نام هدر GeoIP/ASN وب‌سرور برای ثبت برچسب اپراتور در تله‌متری اشتراک (بدون ذخیره IP).</span><span data-lang="en">Reverse-proxy GeoIP/ASN header name for optional ISP label (zero raw IPs stored).</span></td><td><span data-lang="fa">غیرفعال</span><span data-lang="en">Disabled</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 04 DASHBOARD -->
+      <section class="doc-sec" id="dashboard">
+        <h2><span class="sec-badge">04</span><span data-lang="fa">داشبورد، زبان‌ها و دسترسی سریع</span><span data-lang="en">Dashboard, Languages &amp; Quick Navigation</span></h2>
+        <p data-lang="fa">پنل مدیریت در نشانی <code>https://YOUR-DOMAIN/panel/</code> در دسترس است. پس از اولین ورود، حتماً رمز عبور ادمین را از بخش <strong>تنظیمات</strong> تغییر دهید.</p>
+        <p data-lang="en">Access the admin panel at <code>https://YOUR-DOMAIN/panel/</code>. Rotate the default administrator password immediately after your first login.</p>
+        <ul>
+          <li><strong><span data-lang="fa">جستجوی سریع (<code>Ctrl+K</code>):</span><span data-lang="en">Command Palette (<code>Ctrl+K</code>):</span></strong> <span data-lang="fa">در هر صفحه از پنل با فشردن <code>Ctrl+K</code> می‌توانید سریع به هر بخش (پنل‌ها، فروشگاه، درگاه، رادار، تحلیل کاربر، بکاپ...) بپرید.</span><span data-lang="en">Press <code>Ctrl+K</code> anywhere to jump instantly to any panel section.</span></li>
+          <li><strong><span data-lang="fa">تغییر زبان ۵گانه:</span><span data-lang="en">5-Language Switcher:</span></strong> <span data-lang="fa">از نوار بالا می‌توانید زبان پنل را بین فارسی، انگلیسی، عربی، روسی و چینی تغییر دهید (تغییر خودکار جهت RTL/LTR).</span><span data-lang="en">Switch panel language in the topbar between FA, EN, AR, RU, and ZH with automatic RTL/LTR layout.</span></li>
+          <li><strong><span data-lang="fa">تغییر تم تک‌کلیک:</span><span data-lang="en">1-Click Theme Toggle:</span></strong> <span data-lang="fa">آیکون ماه در نوار بالا بین تم پیش‌فرض <strong>Obsidian &amp; Crimson</strong> و حالت <strong>روشن (Light)</strong> جابه‌جا می‌شود.</span><span data-lang="en">Toggle instantly between Obsidian &amp; Crimson Dark mode and Light mode from the topbar.</span></li>
+          <li><strong><span data-lang="fa">نوار رادار زنده در داشبورد و سایدبار:</span><span data-lang="en">Live Outage Radar Strip &amp; Sidebar Pill:</span></strong> <span data-lang="fa">وضعیت لحظه‌ای اینترنت کشور (از کش ۱۵ دقیقه‌ای، بدون کند کردن صفحه) همیشه در پایین سایدبار و بالای داشبورد نمایش داده می‌شود.</span><span data-lang="en">Cached country network status appears live in both the sidebar footer and dashboard overview without slowing page loads.</span></li>
+        </ul>
+      </section>
+
+      <!-- 05 VPN PANELS -->
+      <section class="doc-sec" id="vpn-panels">
+        <h2><span class="sec-badge">05</span><span data-lang="fa">مدیریت پنل‌های VPN (پشتیبانی ۱۴ درایور)</span><span data-lang="en">VPN Panels Management (14 Drivers)</span></h2>
+        <p data-lang="fa">در صفحه <code>panel/panels.php</code> می‌توانید تمام سرورهای VPN را تعریف کنید، وضعیت اتصال زنده (Latency به میلی‌ثانیه و متن خطای دقیق) را تست کنید و تنظیمات اکانت تست را مشخص نمایید.</p>
+        <p data-lang="en">In <code>panel/panels.php</code>, configure VPN backends, run live connection health checks (latency in ms + exact API error diagnostics), and tune test-account defaults.</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th><span data-lang="fa">درایور</span><span data-lang="en">Driver</span></th><th><span data-lang="fa">تله‌متری بومی</span><span data-lang="en">Native Telemetry</span></th><th><span data-lang="fa">نکات مهم پیکربندی</span><span data-lang="en">Key Setup Notes</span></th></tr></thead>
+            <tbody>
+              <tr><td><strong>PasarGuard</strong> (<code>pasarguard</code>)</td><td>Full (<code>online_at</code>, <code>sub_updated_at</code>, <code>UA</code>)</td><td><span data-lang="fa">نسخه پنل <code>1</code>، دریافت خودکار گروه از <code>/api/groups</code>، پشتیبانی <code>HTTP 204</code> در حذف و اکانت تست آماده.</span><span data-lang="en">Auto-fetches <code>/api/groups</code>, handles <code>HTTP 204</code> delete, supports test accounts cleanly.</span></td></tr>
+              <tr><td><strong>Guard (Erfjab)</strong> (<code>guard</code>)</td><td>Full (<code>online_at</code>, <code>sub_updated_at</code>, <code>UA</code>)</td><td><span data-lang="fa">کش توکن امن روی دیسک (<code>chmod 0600</code>)، گزارش دقیق کلاینت و وضعیت آنلاین لحظه‌ای.</span><span data-lang="en">Secure <code>0600</code> token cache, live online &amp; client UA reporting.</span></td></tr>
+              <tr><td><strong>Marzban / Marzneshin / Rebecca / Nexora</strong></td><td>Full</td><td><span data-lang="fa">آدرس پنل را بدون اسلش انتهایی وارد کنید؛ گواهی TLS معتبر توصیه می‌شود.</span><span data-lang="en">Enter panel URL without trailing slash; valid TLS certificate recommended.</span></td></tr>
+              <tr><td><strong>3x-ui Single / Hiddify / IBSng / WGMate</strong></td><td>Partial (<code>online_at</code>)</td><td><span data-lang="fa">تله‌متری کلاینت از طریق لینک اشتراک <code>/sub/</code> تکمیل می‌شود.</span><span data-lang="en">Client app telemetry is complemented via the <code>/sub/</code> proxy endpoint.</span></td></tr>
+              <tr><td><strong>WGDashboard / MikroTik / ManualSale / Reseller Agent</strong></td><td>Sub Proxy</td><td><span data-lang="fa">پشتیبانی کامل از ساخت/حذف و فروش دستی سرویس.</span><span data-lang="en">Full provisioning or manual delivery support.</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 06 PRODUCTS -->
+      <section class="doc-sec" id="products">
+        <h2><span class="sec-badge">06</span><span data-lang="fa">محصولات VPN، حجم کسری/دلخواه و دسته‌بندی‌ها</span><span data-lang="en">VPN Products, Fractional/Custom GB &amp; Categories</span></h2>
+        <ul>
+          <li><strong><span data-lang="fa">حجم‌های کسری (زیر ۱ گیگ):</span><span data-lang="en">Fractional Volumes (&lt; 1 GB):</span></strong> <span data-lang="fa">امکان تعریف بسته‌های کوچک مثل <code>0.125</code> گیگابایت (<code>128 MB</code>) یا <code>0.25</code> گیگابایت با نمایش دقیق مگابایت در ربات.</span><span data-lang="en">Supports sub-GB volumes like <code>0.125 GB</code> (<code>128 MB</code>) with accurate MB formatting in bot menus.</span></li>
+          <li><strong><span data-lang="fa">محصول حجم دلخواه (Custom Volume):</span><span data-lang="en">Custom-Volume Per-GB Plans:</span></strong> <span data-lang="fa">تیک «حجم دلخواه» را بزنید و حداقل/حداکثر گیگ (مثلاً 60 تا 500 گیگ) و قیمت هر گیگابایت را تعیین کنید تا کاربر هر حجمی خواست بلافاصله محاسبه و خریداری شود.</span><span data-lang="en">Enable Custom Volume, set min/max GB bounds and per-GB rate so buyers can choose any exact size.</span></li>
+          <li><strong><span data-lang="fa">زیردسته‌بندی و ویرایش گروهی:</span><span data-lang="en">Subcategories &amp; Bulk Edit:</span></strong> <span data-lang="fa">در <code>category.php</code> دسته‌بندی‌های تودرتو بسازید و در <code>product.php</code> چندین محصول را هم‌زمان انتخاب کرده و دسته‌بندی یا وضعیتشان را گروهی تغییر دهید.</span><span data-lang="en">Create nested subcategories in <code>category.php</code> and bulk-update categories or status in <code>product.php</code>.</span></li>
+          <li><strong><span data-lang="fa">تفکیک اکانت تست:</span><span data-lang="en">Test Account Tagging:</span></strong> <span data-lang="fa">سرویس‌های تست در فاکتورها و داشبورد با تگ بنفش <code>🧪 اکانت تست</code> مشخص و قابل فیلتر کردن هستند.</span><span data-lang="en">Test accounts are tagged and filterable across invoices and dashboard tables.</span></li>
+        </ul>
+      </section>
+
+      <!-- 07 DIGITAL SHOP -->
+      <section class="doc-sec" id="digital-shop">
+        <h2><span class="sec-badge">07</span><span data-lang="fa">فروشگاه دیجیتال، انبار و اتصال به API تأمین‌کننده</span><span data-lang="en">Digital Shop, Inventory &amp; Generic Supplier API</span></h2>
+        <p data-lang="fa">صفحه <code>panel/shop.php</code> سه تب اصلی دارد: <strong>محصولات و انبار</strong>، <strong>تأمین‌کنندگان API خارجی</strong> و <strong>سفارش‌های فروشگاه</strong> (با خروجی CSV امن در برابر فرمول‌های اکسل).</p>
+        <p data-lang="en"><code>panel/shop.php</code> provides three tabs: <strong>Products &amp; Stock</strong>, <strong>External API Suppliers</strong>, and <strong>Shop Orders</strong> (with formula-safe CSV export).</p>
+        <ul>
+          <li><strong><span data-lang="fa">تحویل خودکار انبار (Stock):</span><span data-lang="en">Auto-Delivery Inventory:</span></strong> <span data-lang="fa">اکانت‌ها/کدها را خط‌به‌خط وارد انبار محصول کنید؛ پس از پرداخت، ربات به‌صورت تراکنشی (با قفل دیتابیس) آیتم را تحویل داده و از انبار کم می‌کند.</span><span data-lang="en">Paste keys/accounts line-by-line; upon purchase, items are atomically locked and delivered.</span></li>
+          <li><strong><span data-lang="fa">سفارش دستی و ریکاوری سفارش:</span><span data-lang="en">Manual Fulfillment &amp; Recovery:</span></strong> <span data-lang="fa">برای محصولات سفارشی، سفارش در وضعیت <code>manual_pending</code> می‌ماند تا ادمین آن را تحویل دهد یا در صورت نیاز مبلغ را به کیف پول برگشت بزند.</span><span data-lang="en">Manual products queue in <code>manual_pending</code> for admin fulfillment or instant wallet refund.</span></li>
+          <li><strong><span data-lang="fa">اتصال به هر API تأمین‌کننده خارجی:</span><span data-lang="en">Generic Supplier API Sync:</span></strong> <span data-lang="fa">آدرس Base URL و کلید <code>X-API-Key</code> هر تأمین‌کننده سازگار را ثبت کنید، نوع سود (درصدی یا مبلغ ثابت) را مشخص کنید و دکمه «سینک» را بزنید.</span><span data-lang="en">Connect any compatible REST supplier with Base URL + <code>X-API-Key</code>, configure percentage or fixed markup, and sync stock/prices automatically.</span></li>
+          <li><strong><span data-lang="fa">نرخ آنلاین تتر/دلار خودکار:</span><span data-lang="en">Live Auto USDT/IRR Rate:</span></strong> <span data-lang="fa">کران‌جاب هر ۱۵ دقیقه نرخ را از <strong>Nobitex v3</strong> (منبع اصلی) و در صورت خطا از <strong>Wallex</strong> (پشتیبان) دریافت و قیمت محصولات دلاری را آپدیت می‌کند. در صورت قطعی هر دو منبع، آخرین نرخ معتبر حفظ شده و به ادمین در تلگرام هشدار داده می‌شود.</span><span data-lang="en">Every 15 minutes, live USDT rate updates from Nobitex v3 (primary) with Wallex fallback; if both fail, the last known rate is preserved and Telegram admins are alerted.</span></li>
+        </ul>
+      </section>
+
+      <!-- 08 COMMERCE OS -->
+      <section class="doc-sec" id="commerce-os">
+        <h2><span class="sec-badge">08</span><span data-lang="fa">مرکز فرماندهی درآمد، کد تخفیف و ووچر هدیه</span><span data-lang="en">Command Center, Coupons &amp; Gift Vouchers</span></h2>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4><code>command_center.php</code></h4>
+            <p data-lang="fa">نمایش درآمد و سود خالص ۱۴ روز اخیر، ثبت بهای تمام‌شده هر محصول و کف حاشیه سود (<strong>Margin Guard</strong> جلو اعمال تخفیفی که سود را زیر کف ببرد می‌گیرد)، رادار کالاهای راکد با ساخت تک‌کلیک فروش ویژه ۴۸ ساعته، و پیش‌نویس کمپین بازگشت مشتریان غیرفعال.</p>
+            <p data-lang="en">14-day gross revenue &amp; estimated net profit, per-product cost &amp; <strong>Margin Guard</strong> floor enforcement, Dead-Stock Radar with 1-click 48h 10% flash markdowns, and churn win-back campaign drafts.</p>
+          </div>
+          <div class="mini-card">
+            <h4><code>shop_coupons.php</code> &amp; <code>shop_vouchers.php</code></h4>
+            <p data-lang="fa">ساخت کد تخفیف درصدی یا ثابت با سقف مصرف، حداقل سفارش و تاریخ انقضا؛ زمان‌بندی <strong>Flash Sale</strong> روی محصول یا کل فروشگاه؛ صدور <strong>ووچر شارژ کیف پول</strong> تک‌مصرف یا چندمصرف.</p>
+            <p data-lang="en">Create percent/fixed coupons with usage caps, minimum spend, and expiry; schedule timed Flash Sales; issue single- or multi-use wallet Gift Vouchers.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 09 GATEWAYS -->
+      <section class="doc-sec" id="gateways">
+        <h2><span class="sec-badge">09</span><span data-lang="fa">درگاه‌های پرداخت و اتصال TetraPay</span><span data-lang="en">Payment Gateways &amp; TetraPay Setup</span></h2>
+        <p data-lang="fa">از صفحه <code>panel/gateways.php</code> تمام درگاه‌ها (TetraPay v1، کارت‌به‌کارت، ارز دیجیتال و...) را فعال و تنظیم کنید و در <code>panel/payment.php</code> گزارش پرداخت‌ها را بررسی و خروجی CSV بگیرید.</p>
+        <p data-lang="en">Configure gateways in <code>panel/gateways.php</code> and review/export transactions in <code>panel/payment.php</code>.</p>
+        <ul>
+          <li><strong>TetraPay v1:</strong> <span data-lang="fa">کلید API و Webhook Secret را وارد کنید و آدرس کالبک را روی <code>https://YOUR-DOMAIN/payment/tetrapay_webhook.php</code> تنظیم نمایید. تایید وب‌هوک با <code>hash_equals()</code> انجام می‌شود.</span><span data-lang="en">Set API key &amp; webhook token, pointing TetraPay callback to <code>https://YOUR-DOMAIN/payment/tetrapay_webhook.php</code> (constant-time <code>hash_equals()</code> verification).</span></li>
+        </ul>
+      </section>
+
+      <!-- 10 FLOWCHART -->
+      <section class="doc-sec" id="flowchart">
+        <h2><span class="sec-badge">10</span><span data-lang="fa">نقشه درختی زنده فروشگاه (Flowchart Studio)</span><span data-lang="en">Visual Flowchart Studio</span></h2>
+        <p data-lang="fa">در صفحه <code>panel/flow.php</code> تمام ساختار منوها، دسته‌بندی‌ها، زیردسته‌ها، بسته‌های VPN، محصولات دیجیتال و متن پیام‌های ربات به‌صورت یک نمودار درختی تعاملی نمایش داده می‌شود:</p>
+        <p data-lang="en"><code>panel/flow.php</code> renders your entire bot menu tree—categories, subcategories, VPN packages, digital products, and message texts—on an interactive visual canvas:</p>
+        <ul>
+          <li><span data-lang="fa"><strong>تغییر رنگ آنی بدون رفرش:</strong> رنگ هر دکمه (آبی، سبز، قرمز، پیش‌فرض) بلافاصله روی نمودار و ربات ذخیره و اعمال می‌شود.</span><span data-lang="en"><strong>Instant live color swatches:</strong> Button color changes persist via AJAX and update the tree immediately without page reload.</span></li>
+          <li><span data-lang="fa"><strong>آیکون چشم (نمایش / مخفی کردن):</strong> هر دکمه یا گره را می‌توانید با یک کلیک روی نمودار مخفی یا فعال کنید.</span><span data-lang="en"><strong>Per-node visibility toggle:</strong> Hide or reveal any menu button directly from its eye icon on the canvas.</span></li>
+          <li><span data-lang="fa"><strong>ویرایشگر کامل کنار صفحه:</strong> با کلیک روی هر بسته (مثلاً بسته ۱۰ گیگ)، تمام ویژگی‌ها (نام، قیمت، حجم، مدت، پنل، دسته، رنگ) همان‌جا قابل ویرایش است.</span><span data-lang="en"><strong>Side inspector:</strong> Click any product or message node to edit price, volume, duration, panel, category, or text inline.</span></li>
+        </ul>
+      </section>
+
+      <!-- 11 OUTAGE RADAR -->
+      <section class="doc-sec" id="radar">
+        <h2><span class="sec-badge">11</span><span data-lang="fa">رادار اختلال اینترنت کشور (Outage Radar)</span><span data-lang="en">Country Internet Disruption Radar</span></h2>
+        <p data-lang="fa">صفحه <code>panel/outage_radar.php</code> وضعیت لحظه‌ای شبکه اینترنت کشور (ایران - IR) را از منابع معتبر بین‌المللی پایش کرده و با کش ۱۵ دقیقه‌ای در جدول <code>outage_radar_cache</code> ذخیره می‌کند:</p>
+        <p data-lang="en"><code>panel/outage_radar.php</code> monitors nationwide internet disruptions (IR) using verified public telemetry sources cached for 15 minutes in <code>outage_radar_cache</code>:</p>
+        <ul>
+          <li><strong>IODA (Georgia Tech):</strong> <span data-lang="fa">پایش رایگان سیگنال‌های BGP و Ping-slash24 نسبت به میانه ۷ روزه.</span><span data-lang="en">Keyless BGP &amp; ping-slash24 ratio vs 7-day median.</span></li>
+          <li><strong>OONI Measurements:</strong> <span data-lang="fa">پایش رایگان درصد ناهنجاری و خطای تست‌های روزانه شبکه.</span><span data-lang="en">Keyless daily anomaly/failure measurement percentage.</span></li>
+          <li><strong>Cloudflare Radar v4:</strong> <span data-lang="fa">با تنظیم <code>MIRZA_CF_RADAR_TOKEN</code> فعال می‌شود.</span><span data-lang="en">Optional via <code>MIRZA_CF_RADAR_TOKEN</code>.</span></li>
+          <li><strong>Custom Feed / Reference:</strong> <span data-lang="fa">لینک مستقیم به ArvanCloud Radar و NetBlocks یا اتصال فید JSON اختصاصی با <code>MIRZA_CUSTOM_RADAR_URL</code> (محافظت‌شده با SSRF Guard).</span><span data-lang="en">Reference links for ArvanCloud Radar &amp; NetBlocks, or custom JSON feed via <code>MIRZA_CUSTOM_RADAR_URL</code> (SSRF-protected).</span></li>
+        </ul>
+      </section>
+
+      <!-- 12 USER DIAGNOSTICS & SUB PORTAL -->
+      <section class="doc-sec" id="diagnostics">
+        <h2><span class="sec-badge">12</span><span data-lang="fa">تحلیل رفتار کاربر و پورتال اشتراک (/sub/)</span><span data-lang="en">User Diagnostics &amp; Subscription Portal</span></h2>
+        <p data-lang="fa">صفحه <code>panel/user_diagnostics.php</code> به تیم پشتیبانی کمک می‌کند قبل از تایید یا رد درخواست بازگشت وجه (Refund)، وضعیت واقعی اتصال کاربر را با حفظ کامل حریم خصوصی بررسی کند:</p>
+        <p data-lang="en"><code>panel/user_diagnostics.php</code> helps support teams make accurate, privacy-preserving refund decisions in seconds:</p>
+        <ul>
+          <li><strong><span data-lang="fa">جستجوی هوشمند + Autocomplete:</span><span data-lang="en">Multi-Identifier Search + Live Autocomplete:</span></strong> <span data-lang="fa">جستجو با نام کاربری سرویس، توکن فاکتور، آیدی عددی تلگرام یا <code>@username</code>. اگر اکانت مستقیم روی پنل ساخته شده باشد (بدون فاکتور در ربات)، سیستم به‌صورت خودکار تمام پنل‌های فعال را استعلام زنده می‌گیرد.</span><span data-lang="en">Search by service username, invoice token, Telegram ID, or <code>@username</code>. Accounts created directly on VPN panels (without a local bot invoice) are automatically probed across active panels.</span></li>
+          <li><strong><span data-lang="fa">تشخیص هوشمند کلاینت و رفتار:</span><span data-lang="en">Smart Client &amp; Behavior Verdict:</span></strong> <span data-lang="fa">شناسایی کلاینت‌های <code>Happ</code>، <code>v2rayNG</code>، <code>Hiddify</code>، <code>Streisand</code>، <code>Shadowrocket</code>، <code>V2Box</code>، <code>Clash/Mihomo</code>، <code>Sing-box</code> و تشخیص نسخه قدیمی یا حالت <strong>«فقط در مرورگر باز شده (بدون ایمپورت در اپ VPN)»</strong>.</span><span data-lang="en">Parses <code>Happ</code>, <code>v2rayNG</code>, <code>Hiddify</code>, <code>Streisand</code>, <code>Shadowrocket</code>, <code>V2Box</code>, <code>Clash/Mihomo</code>, <code>Sing-box</code>, flags outdated versions, and detects browser-only opens.</span></li>
+          <li><strong><span data-lang="fa">حفظ حریم خصوصی و لاگ Xray:</span><span data-lang="en">Privacy-First Xray Summary:</span></strong> <span data-lang="fa">هیچ IP خام، URL، مسیر یا زیردامنه‌ای ذخیره نمی‌شود؛ تحلیل اختیاری لاگ Xray فقط شمارش ۶ دسته کلی و درصد Accepted/Rejected/Timeout را با انقضای کوتاه‌مدت (24/48/72 ساعت) نگه می‌دارد.</span><span data-lang="en">Zero raw IPs, URLs, paths, or subdomains are stored; opt-in Xray analysis keeps only 6 coarse categories and accept/reject ratios with short TTL.</span></li>
+          <li><strong><span data-lang="fa">پورتال اشتراک ۵ زبانه (<code>/sub/&lt;token&gt;</code>):</span><span data-lang="en">5-Language Subscription Portal (<code>/sub/&lt;token&gt;</code>):</span></strong> <span data-lang="fa">باز کردن لینک در مرورگر، پورتال گرافیکی (حجم، زمان باقیمانده، وضعیت رادار کشور و دکمه ایمپورت سریع به اپلیکیشن‌ها) را نشان می‌دهد و باز کردن همان لینک در کلاینت VPN خروجی استاندارد Base64 و هدر <code>subscription-userinfo</code> ارسال می‌کند.</span><span data-lang="en">Browsers see a clean visual portal with usage ring, network radar status, and 1-tap app import buttons; VPN clients receive standard Base64 + <code>subscription-userinfo</code> headers.</span></li>
+        </ul>
+      </section>
+
+      <!-- 13 BACKUP & AUDIT -->
+      <section class="doc-sec" id="backup">
+        <h2><span class="sec-badge">13</span><span data-lang="fa">بکاپ، مهاجرت و گزارش عملیات مدیران</span><span data-lang="en">Backup, Migration &amp; Admin Audit Log</span></h2>
+        <ul>
+          <li><strong><code>panel/backup.php</code>:</strong> <span data-lang="fa">تهیه بکاپ کامل دیتابیس و ایمپورت جهانی فایل‌های SQL/ZIP (از جمله مبدل داخلی بکاپ ربات‌های قدیمی به ساختار جدید).</span><span data-lang="en">Create full DB backups and import SQL/ZIP dumps (including built-in legacy bot backup conversion).</span></li>
+          <li><strong><code>panel/audit_log.php</code>:</strong> <span data-lang="fa">ثبت تمام عملیات حساس ادمین‌ها (تحویل سفارش، استرداد وجه، جستجوی تحلیل کاربر، تغییر کلید API، رفرش رادار) به همراه IP واقعی کلودفلر.</span><span data-lang="en">Tracks sensitive admin actions (fulfillments, refunds, diagnostic lookups, API key revocations, radar refreshes) with Cloudflare-aware client IP.</span></li>
+        </ul>
+      </section>
+
+      <!-- 14 RESELLER API -->
+      <section class="doc-sec" id="reseller-api">
+        <h2><span class="sec-badge">14</span><span data-lang="fa">مستندات REST API فروشندگان (v1)</span><span data-lang="en">Reseller REST API v1 Reference</span></h2>
+        <p data-lang="fa">فروشندگان می‌توانند کلید API خود را از ربات دریافت کنند و ادمین در <code>panel/shop_keys.php</code> دسترسی‌ها را مدیریت یا لغو (Revoke) نماید. تمام درخواست‌ها باید هدر <code>X-API-Key</code> داشته باشند.</p>
+        <p data-lang="en">Resellers generate API keys from the bot; admins monitor or revoke access in <code>panel/shop_keys.php</code>. Pass <code>X-API-Key: &lt;YOUR_KEY&gt;</code> on every request.</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Method &amp; Endpoint</th><th><span data-lang="fa">توضیح</span><span data-lang="en">Description</span></th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /shop_api/v1.php/me</code></td><td><span data-lang="fa">اطلاعات حساب، سطح فروشندگی و موجودی کیف پول</span><span data-lang="en">Account info, reseller tier, and wallet balance</span></td></tr>
+              <tr><td><code>GET /shop_api/v1.php/products</code></td><td><span data-lang="fa">لیست محصولات فعال، قیمت و موجودی لحظه‌ای</span><span data-lang="en">Active products, pricing, and real-time stock</span></td></tr>
+              <tr><td><code>POST /shop_api/v1.php/order</code></td><td><span data-lang="fa">ثبت سفارش (پشتیبانی از <code>coupon_code</code> و هدر <code>Idempotency-Key</code>)</span><span data-lang="en">Place order (supports <code>coupon_code</code> &amp; <code>Idempotency-Key</code> header)</span></td></tr>
+              <tr><td><code>GET /shop_api/v1.php/orders</code></td><td><span data-lang="fa">تاریخچه سفارش‌های فروشنده</span><span data-lang="en">Reseller order history</span></td></tr>
+              <tr><td><code>GET /shop_api/v1.php/order/{id}</code></td><td><span data-lang="fa">جزئیات و محتوای تحویلی یک سفارش</span><span data-lang="en">Single order details &amp; delivered payload</span></td></tr>
+              <tr><td><code>POST /shop_api/v1.php/bundle/{id}/order</code></td><td><span data-lang="fa">خرید باندل چندمحصولی</span><span data-lang="en">Purchase a multi-product bundle</span></td></tr>
+              <tr><td><code>POST /shop_api/v1.php/voucher/redeem</code></td><td><span data-lang="fa">اعمال کد ووچر شارژ کیف پول</span><span data-lang="en">Redeem a wallet gift voucher code</span></td></tr>
+              <tr><td><code>POST /shop_api/v1.php/checkin</code></td><td><span data-lang="fa">ثبت چک‌این روزانه و دریافت پاداش</span><span data-lang="en">Daily check-in reward</span></td></tr>
+              <tr><td><code>GET /shop_api/v1.php/stats</code></td><td><span data-lang="fa">آمار خرید و فروش حساب</span><span data-lang="en">Account sales statistics</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST "https://YOUR-DOMAIN/shop_api/v1.php/order" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_RESELLER_KEY" \
+  -H "Idempotency-Key: ord-2026-0001" \
+  -d '{"product_id": 1, "quantity": 1, "coupon_code": "WELCOME10"}'</code></pre>
+      </section>
+
+      <!-- 15 SECURITY & TROUBLESHOOTING -->
+      <section class="doc-sec" id="security">
+        <h2><span class="sec-badge">15</span><span data-lang="fa">سخت‌سازی امنیتی و عیب‌یابی سریع</span><span data-lang="en">Security Hardening &amp; Troubleshooting</span></h2>
+        <ul>
+          <li><strong><span data-lang="fa">ذخیره‌سازی امن کلیدهای API:</span><span data-lang="en">Hashed API Keys:</span></strong> <span data-lang="fa">کلیدهای API به‌صورت <code>sha256:</code> در دیتابیس ذخیره می‌شوند و پس از ساخت دیگر متن خام آن‌ها نمایش داده نمی‌شود.</span><span data-lang="en">API keys are stored as <code>sha256:</code> digests and never displayed in plaintext after issuance.</span></li>
+          <li><strong><span data-lang="fa">محافظت CSRF و SSRF:</span><span data-lang="en">CSRF &amp; SSRF Protection:</span></strong> <span data-lang="fa">تمام فرم‌های پنل با توکن <code>_csrf</code> محافظت می‌شوند و تمام کلاینت‌های خارجی (تأمین‌کننده، وب‌هوک و فید رادار) جلوی درخواست به IPهای داخلی/خصوصی را می‌گیرند.</span><span data-lang="en">All admin POST actions require <code>_csrf</code> tokens; outbound supplier, webhook, and radar clients block private/reserved IP ranges.</span></li>
+          <li><strong><span data-lang="fa">خطای 403 بعد از آپدیت گیت:</span><span data-lang="en">HTTP 403 After Git Pull:</span></strong> <span data-lang="fa">پوشه <code>install/</code> بعد از <code>git reset</code> برمی‌گردد؛ همیشه در انتهای دیپلوی <code>rm -rf install</code> را اجرا کنید.</span><span data-lang="en"><code>git reset</code> restores <code>install/</code>; always run <code>rm -rf install</code> at the end of every deploy.</span></li>
+          <li><strong><span data-lang="fa">ساخت اکانت تست در PasarGuard:</span><span data-lang="en">PasarGuard Test Accounts:</span></strong> <span data-lang="fa">مطمئن شوید <code>version_panel='1'</code> و حداقل یک گروه معتبر در پنل پاسارگاد تعریف شده است؛ درایور به‌طور خودکار گروه را از <code>/api/groups</code> دریافت می‌کند.</span><span data-lang="en">Ensure <code>version_panel='1'</code> and at least one group exists on PasarGuard; the driver auto-resolves groups from <code>/api/groups</code>.</span></li>
+        </ul>
+      </section>
+
+      <div class="footer">
+        StoreBot Documentation · Built for <a href="https://github.com/DramirzZ/mirzabot-store" target="_blank" rel="noopener">DramirzZ/mirzabot-store</a>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+function toggleTheme(){
+  var r=document.documentElement;
+  var next=r.getAttribute('data-theme')==='light'?'dark':'light';
+  r.setAttribute('data-theme',next);
+  var m=document.getElementById('mtc');
+  if(m) m.content=next==='light'?'#F4F2EE':'#050507';
+  try{localStorage.setItem('docs-theme',next);}catch(e){}
+}
+function toggleLang(){
+  var r=document.documentElement;
+  var next=r.getAttribute('lang')==='fa'?'en':'fa';
+  r.setAttribute('lang',next);
+  r.setAttribute('dir',next==='fa'?'rtl':'ltr');
+  try{localStorage.setItem('docs-lang',next);}catch(e){}
+}
+function toggleMenu(force){
+  var sb=document.getElementById('sidebar'),bd=document.getElementById('backdrop');
+  var open=typeof force==='boolean'?force:!sb.classList.contains('open');
+  sb.classList.toggle('open',open);
+  bd.classList.toggle('open',open);
+}
+function copyCode(btn){
+  var code=btn.parentElement.querySelector('code').textContent;
+  var done=function(){btn.textContent='Copied!';setTimeout(function(){btn.textContent='Copy';},1400);};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(done);
+  }
+}
+(function(){
+  try{
+    var t=localStorage.getItem('docs-theme');
+    if(t==='light'||t==='dark') document.documentElement.setAttribute('data-theme',t);
+    var l=localStorage.getItem('docs-lang');
+    if(l==='en'){document.documentElement.setAttribute('lang','en');document.documentElement.setAttribute('dir','ltr');}
+  }catch(e){}
+
+  var inp=document.getElementById('docSearch');
+  var secs=Array.prototype.slice.call(document.querySelectorAll('section.doc-sec'));
+  var links=Array.prototype.slice.call(document.querySelectorAll('.nav-link'));
+
+  inp.addEventListener('input',function(){
+    var q=inp.value.trim().toLowerCase();
+    secs.forEach(function(s){
+      var hit=!q||s.textContent.toLowerCase().indexOf(q)!==-1;
+      s.style.display=hit?'':'none';
+    });
+    links.forEach(function(a){
+      var id=(a.getAttribute('href')||'').slice(1);
+      var sec=document.getElementById(id);
+      a.style.display=(!sec||sec.style.display!=='none')?'':'none';
+    });
+  });
+
+  links.forEach(function(a){
+    a.addEventListener('click',function(){toggleMenu(false);});
+  });
+
+  var io=new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){
+        var id=e.target.id;
+        links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+id);});
+      }
+    });
+  },{rootMargin:'-20% 0px -70% 0px'});
+  secs.forEach(function(s){io.observe(s);});
+})();
+</script>
+</body>
+</html>
