@@ -74,6 +74,8 @@ function diag_parse_user_agent(string $ua): array
     $lower = strtolower($uaClean);
 
     $clients = [
+        ['name' => 'Happ', 'regex' => '/happ\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '2.0.0'],
+        ['name' => 'V2RayTun', 'regex' => '/v2raytun\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '2.0.0'],
         ['name' => 'v2rayNG', 'regex' => '/v2rayng\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.8.29'],
         ['name' => 'v2rayN', 'regex' => '/v2rayn\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '6.40'],
         ['name' => 'Hiddify', 'regex' => '/hiddify(?:next|app)?\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '2.0.0'],
@@ -83,10 +85,14 @@ function diag_parse_user_agent(string $ua): array
         ['name' => 'NekoBox', 'regex' => '/nekobox\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.3.0'],
         ['name' => 'NekoRay', 'regex' => '/nekoray\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '3.26'],
         ['name' => 'Karing', 'regex' => '/karing\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.0.30'],
-        ['name' => 'Clash', 'regex' => '/clash(?:verge|meta|\.meta)?\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.18.0'],
+        ['name' => 'FlClash', 'regex' => '/flclash\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '0.8.0'],
+        ['name' => 'Clash', 'regex' => '/(?:clash|mihomo)(?:verge|meta|\.meta)?\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.18.0'],
         ['name' => 'Sing-box', 'regex' => '/sing-box\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.9.0'],
         ['name' => 'Foxray', 'regex' => '/foxray\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.0.0'],
-        ['name' => 'Browser', 'regex' => '/(?:mozilla|chrome|safari|firefox)\/?([0-9]+(?:\.[0-9]+)?)?/i', 'min_version' => null],
+        ['name' => 'Stash', 'regex' => '/stash\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '2.0.0'],
+        ['name' => 'Loon', 'regex' => '/loon\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '3.0.0'],
+        ['name' => 'Quantumult', 'regex' => '/quantumult(?:\s*x)?\/?([0-9]+(?:\.[0-9]+){0,3})?/i', 'min_version' => '1.4.0'],
+        ['name' => 'Browser', 'regex' => '/(?:mozilla|chrome|safari|firefox|edg)\/?([0-9]+(?:\.[0-9]+)?)?/i', 'min_version' => null],
     ];
 
     $app = 'unknown';
@@ -218,11 +224,83 @@ function diag_get_latest_xray_summary(PDO $pdo, string $username): ?array
 }
 
 /**
+ * Format panel timestamps (ISO-8601 UTC, Unix epoch/ms, or 'online') cleanly.
+ */
+function diag_format_timestamp($raw, string $lang = 'fa'): string
+{
+    if ($raw === null || $raw === '' || $raw === 'offline') {
+        return '—';
+    }
+    if (is_string($raw) && strtolower(trim($raw)) === 'online') {
+        return match ($lang) {
+            'fa' => 'هم‌اکنون آنلاین',
+            'ar' => 'متصل الآن',
+            'ru' => 'Сейчас онлайн',
+            'zh' => '当前在线',
+            default => 'Online now',
+        };
+    }
+    try {
+        if (is_numeric($raw)) {
+            $ts = (int) ((float) $raw > 9999999999 ? ((float) $raw / 1000) : (float) $raw);
+            $dt = (new DateTimeImmutable('@' . $ts));
+        } else {
+            $dt = new DateTimeImmutable((string) $raw, new DateTimeZone('UTC'));
+        }
+        if ($lang === 'fa') {
+            $dt = $dt->setTimezone(new DateTimeZone('Asia/Tehran'));
+            return $dt->format('Y/m/d H:i') . ' IRST';
+        }
+        return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC';
+    } catch (Throwable $e) {
+        return (string) $raw;
+    }
+}
+
+/**
  * Evaluate connection & usage verdict + refund eligibility recommendation (5 languages).
  */
 function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoice = null, ?array $xraySummary = null, string $lang = 'fa'): array
 {
     $l = in_array($lang, ['fa', 'en', 'ar', 'ru', 'zh'], true) ? $lang : 'en';
+    $hasPanelData = !empty($panelData) && (($panelData['status'] ?? '') !== 'Unsuccessful');
+
+    if (!$hasPanelData && $invoice === null && empty($telemetry)) {
+        $notFoundLbl = [
+            'fa' => 'کاربر یافت نشد',
+            'en' => 'User Not Found',
+            'ar' => 'المستخدم غير موجود',
+            'ru' => 'Пользователь не найден',
+            'zh' => '未找到用户',
+        ];
+        $notFoundReason = match ($l) {
+            'fa' => 'هیچ سرویس یا فاکتوری با این نام کاربری در دیتابیس ربات یا پنل‌های فعال پیدا نشد.',
+            'ar' => 'لم يتم العثور على خدمة أو فاتورة بهذا الاسم في قاعدة البيانات أو اللوحات النشطة.',
+            'ru' => 'Сервис с таким именем не найден ни в базе бота, ни на активных панелях.',
+            'zh' => '在机器人数据库和所有活跃面板中均未找到该服务用户名。',
+            default => 'No service or invoice with this username was found in the bot database or active panels.',
+        };
+        return [
+            'verdict' => 'not_found',
+            'verdict_label' => $notFoundLbl[$l],
+            'verdict_fa' => $notFoundLbl['fa'],
+            'verdict_en' => $notFoundLbl['en'],
+            'refund' => 'not_found',
+            'refund_label' => '—',
+            'refund_fa' => '—',
+            'refund_en' => 'N/A',
+            'used_mb' => 0.0,
+            'used_gb' => 0.0,
+            'limit_gb' => 0.0,
+            'usage_pct' => null,
+            'remaining_days' => null,
+            'total_fetches' => 0,
+            'has_outdated_client' => false,
+            'panel_client' => null,
+            'reasons' => [$notFoundReason],
+        ];
+    }
+
     $usedBytes = max(0, (int) ($panelData['used_traffic'] ?? 0));
     $limitBytes = max(0, (int) ($panelData['data_limit'] ?? 0));
     $usedMB = $usedBytes / (1024 * 1024);
@@ -233,17 +311,49 @@ function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoi
     $expireTs = (int) ($panelData['expire'] ?? 0);
     $remainingDays = $expireTs > 0 ? (int) floor(($expireTs - time()) / 86400) : null;
 
+    $panelUaRaw = trim((string) ($panelData['sub_last_user_agent'] ?? ''));
+    $panelClient = $panelUaRaw !== '' ? diag_parse_user_agent($panelUaRaw) : null;
+
     $totalFetches = 0;
     $hasOutdatedClient = false;
+    $hasNonBrowserClient = false;
+    $hasBrowserOnly = false;
+
     foreach ($telemetry as $row) {
         $totalFetches += (int) ($row['fetch_count'] ?? 0);
         if (($row['client_update_status'] ?? '') === 'outdated') {
             $hasOutdatedClient = true;
         }
+        $appName = (string) ($row['client_app'] ?? 'unknown');
+        if ($appName === 'Browser') {
+            $hasBrowserOnly = true;
+        } elseif ($appName !== 'unknown') {
+            $hasNonBrowserClient = true;
+        }
     }
 
+    if ($panelClient !== null) {
+        if ($panelClient['client_update_status'] === 'outdated') {
+            $hasOutdatedClient = true;
+        }
+        if ($panelClient['client_app'] === 'Browser') {
+            $hasBrowserOnly = true;
+        } elseif ($panelClient['client_app'] !== 'unknown') {
+            $hasNonBrowserClient = true;
+        }
+        if ($totalFetches === 0) {
+            $totalFetches = 1;
+        }
+    } elseif (!empty($panelData['sub_updated_at']) && $totalFetches === 0) {
+        $totalFetches = 1;
+    }
+
+    $browserOnly = $hasBrowserOnly && !$hasNonBrowserClient;
     $onlineAt = $panelData['online_at'] ?? null;
-    $hasSubAgent = !empty($panelData['sub_last_user_agent']) || !empty($telemetry);
+    if ($onlineAt === 'offline') {
+        $onlineAt = null;
+    }
+    $hasSubAgent = $panelUaRaw !== '' || !empty($panelData['sub_updated_at']) || !empty($telemetry);
     $rejectedRatio = null;
     if (is_array($xraySummary) && isset($xraySummary['connectivity']['rejected_pct'])) {
         $rejectedRatio = (float) $xraySummary['connectivity']['rejected_pct'];
@@ -264,6 +374,13 @@ function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoi
             'ar' => 'لم يتصل أبداً / لم يجلب الاشتراك',
             'ru' => 'Не подключался / подписка не загружалась',
             'zh' => '从未连接 / 未拉取订阅',
+        ],
+        'browser_only' => [
+            'fa' => 'فقط در مرورگر باز شده (بدون ایمپورت در کلاینت VPN)',
+            'en' => 'Opened in Browser Only (Not Imported)',
+            'ar' => 'فُتح في المتصفح فقط (لم يُضف لتطبيق VPN)',
+            'ru' => 'Открыто только в браузере (не импортировано в VPN)',
+            'zh' => '仅在浏览器打开（尚未导入 VPN 客户端）',
         ],
         'struggled_to_connect' => [
             'fa' => 'تلاش برای اتصال با خطا / مصرف ناچیز',
@@ -331,7 +448,18 @@ function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoi
             'zh' => '已用流量低于 5 MB，且无在线或拉取订阅记录。',
             default => 'Less than 5 MB used with no online history or subscription fetch.',
         };
-    } elseif ($usedMB < 50 && ($totalFetches >= 2 || ($rejectedRatio !== null && $rejectedRatio >= 35))) {
+    } elseif ($usedMB < 5 && $browserOnly && empty($onlineAt)) {
+        $verdict = 'browser_only';
+        $refund = 'eligible';
+        $refundKey = 'eligible_recommended';
+        $reasons[] = match ($l) {
+            'fa' => 'کاربر لینک اشتراک را فقط در مرورگر باز کرده و هنوز آن را داخل اپلیکیشن VPN وارد نکرده است (مصرف زیر ۵ مگابایت).',
+            'ar' => 'فتح المستخدم رابط الاشتراك في المتصفح فقط ولم يُضفه بعد إلى تطبيق VPN (الاستهلاك أقل من 5 ميجابايت).',
+            'ru' => 'Пользователь открыл ссылку только в браузере и ещё не импортировал её в VPN-клиент (трафик < 5 МБ).',
+            'zh' => '用户仅在浏览器打开了订阅链接，尚未导入 VPN 客户端（已用流量低于 5 MB）。',
+            default => 'User only opened the subscription URL in a web browser and has not imported it into a VPN app yet (< 5 MB used).',
+        };
+    } elseif ($usedMB < 50 && ($totalFetches >= 1 || ($rejectedRatio !== null && $rejectedRatio >= 35))) {
         $verdict = 'struggled_to_connect';
         $refund = 'eligible';
         $refundKey = 'eligible_recommended';
@@ -386,16 +514,25 @@ function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoi
         };
     }
 
-    if ($onlineAt && $onlineAt !== 'offline') {
-        $onlineText = is_numeric($onlineAt)
-            ? date('Y-m-d H:i', (int) ($onlineAt > 9999999999 ? $onlineAt / 1000 : $onlineAt))
-            : (string) $onlineAt;
+    if ($onlineAt) {
+        $onlineText = diag_format_timestamp($onlineAt, $l);
         $reasons[] = match ($l) {
             'fa' => 'آخرین زمان آنلاین گزارش‌شده توسط پنل: ' . $onlineText,
             'ar' => 'آخر ظهور متصل أبلغت عنه اللوحة: ' . $onlineText,
             'ru' => 'Последний онлайн по данным панели: ' . $onlineText,
             'zh' => '面板报告的最后在线时间：' . $onlineText,
             default => 'Last online reported by panel: ' . $onlineText,
+        };
+    }
+
+    if (!empty($panelData['sub_updated_at'])) {
+        $subText = diag_format_timestamp($panelData['sub_updated_at'], $l);
+        $reasons[] = match ($l) {
+            'fa' => 'آخرین زمان دریافت اشتراک از پنل: ' . $subText,
+            'ar' => 'آخر تحديث للاشتراك من اللوحة: ' . $subText,
+            'ru' => 'Последнее обновление подписки в панели: ' . $subText,
+            'zh' => '面板最后拉取订阅时间：' . $subText,
+            default => 'Last subscription update on panel: ' . $subText,
         };
     }
 
@@ -415,6 +552,7 @@ function diag_evaluate_verdict(array $panelData, array $telemetry, ?array $invoi
         'remaining_days' => $remainingDays,
         'total_fetches' => $totalFetches,
         'has_outdated_client' => $hasOutdatedClient,
+        'panel_client' => $panelClient,
         'reasons' => $reasons,
     ];
 }

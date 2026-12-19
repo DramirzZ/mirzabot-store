@@ -13,8 +13,16 @@ diag_purge_expired($pdo);
 
 $adminUser = (string) ($_SESSION['admin_user'] ?? $_SESSION['panel_user'] ?? 'admin');
 $username = trim((string) ($_GET['username'] ?? $_POST['username'] ?? ''));
+$selectedPanel = trim((string) ($_GET['panel'] ?? $_POST['panel'] ?? ''));
 $flashMsg = '';
 $flashType = 'info';
+
+$activePanels = [];
+try {
+    $activePanels = $pdo->query("SELECT name_panel, type, status FROM marzban_panel WHERE status = 'active' ORDER BY name_panel ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+} catch (Throwable $e) {
+    $activePanels = [];
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check_post();
@@ -61,44 +69,130 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $invoice = null;
 $panelRow = null;
+$matchedPanelName = '';
 $panelData = [];
 $panelError = '';
 $telemetry = [];
+$displayTelemetry = [];
 $xraySummary = null;
 $verdict = null;
+$candidateInvoices = [];
 $capabilities = diag_native_capabilities();
 $driverKey = '';
 
 if ($username !== '') {
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE username = ? ORDER BY time_sell DESC LIMIT 1");
-    $stmt->execute([$username]);
+    // 1. Try matching local invoice by exact username or invoice token
+    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE username = ? OR id_invoice = ? ORDER BY time_sell DESC LIMIT 1");
+    $stmt->execute([$username, $username]);
     $invoice = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
-    if ($invoice) {
-        $pStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = ? LIMIT 1");
-        $pStmt->execute([$invoice['Service_location']]);
-        $panelRow = $pStmt->fetch(PDO::FETCH_ASSOC) ?: null;
-        $driverKey = diag_normalize_driver_key((string) ($panelRow['type'] ?? ''));
-
-        try {
-            $ManagePanel = new ManagePanel();
-            $live = $ManagePanel->DataUser($invoice['Service_location'], $username);
-            if (is_array($live) && (($live['status'] ?? '') !== 'Unsuccessful')) {
-                $panelData = $live;
-            } else {
-                $panelError = is_array($live) ? (string) ($live['msg'] ?? panelShopT('op_failed')) : panelShopT('op_failed');
+    // 2. If not found, check if admin entered a Telegram numeric ID or @username that owns services
+    if (!$invoice) {
+        $cleanQuery = ltrim($username, '@');
+        $cStmt = $pdo->prepare("
+            SELECT i.username, i.Service_location, i.Status
+            FROM invoice i
+            LEFT JOIN user u ON u.id = i.id_user
+            WHERE i.id_user = ? OR u.username = ?
+            ORDER BY i.time_sell DESC
+            LIMIT 8
+        ");
+        $cStmt->execute([$cleanQuery, $cleanQuery]);
+        $candidateInvoices = $cStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        if (count($candidateInvoices) === 1) {
+            $stmt = $pdo->prepare("SELECT * FROM invoice WHERE username = ? ORDER BY time_sell DESC LIMIT 1");
+            $stmt->execute([$candidateInvoices[0]['username']]);
+            $invoice = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($invoice) {
+                $username = (string) $invoice['username'];
+                $candidateInvoices = [];
             }
-        } catch (Throwable $e) {
-            $panelError = $e->getMessage();
         }
     }
 
-    $telemetry = diag_get_user_telemetry($pdo, $username);
-    $xraySummary = diag_get_latest_xray_summary($pdo, $username);
+    $lookupUsername = $invoice ? (string) $invoice['username'] : $username;
+
+    // 3. Build ordered list of panels to query live
+    $panelsToProbe = [];
+    if ($selectedPanel !== '') {
+        $pStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = ? LIMIT 1");
+        $pStmt->execute([$selectedPanel]);
+        if ($row = $pStmt->fetch(PDO::FETCH_ASSOC)) {
+            $panelsToProbe[] = $row;
+        }
+    } else {
+        $seenPanels = [];
+        if ($invoice && !empty($invoice['Service_location'])) {
+            $pStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = ? LIMIT 1");
+            $pStmt->execute([$invoice['Service_location']]);
+            if ($row = $pStmt->fetch(PDO::FETCH_ASSOC)) {
+                $panelsToProbe[] = $row;
+                $seenPanels[$row['name_panel']] = true;
+            }
+        }
+        foreach ($activePanels as $ap) {
+            if (!isset($seenPanels[$ap['name_panel']])) {
+                $panelsToProbe[] = $ap;
+                $seenPanels[$ap['name_panel']] = true;
+            }
+        }
+    }
+
+    // 4. Query panels live (invoice panel first, then auto-probe active panels for direct panel accounts)
+    $ManagePanel = new ManagePanel();
+    $probeErrors = [];
+    foreach ($panelsToProbe as $candidatePanel) {
+        $pName = (string) $candidatePanel['name_panel'];
+        try {
+            $live = $ManagePanel->DataUser($pName, $lookupUsername);
+            if (is_array($live) && (($live['status'] ?? '') !== 'Unsuccessful')) {
+                $panelData = $live;
+                $panelRow = $candidatePanel;
+                $matchedPanelName = $pName;
+                $driverKey = diag_normalize_driver_key((string) ($candidatePanel['type'] ?? ''));
+                break;
+            }
+            $errMsg = is_array($live) ? (string) ($live['msg'] ?? '') : '';
+            if ($errMsg !== '' && stripos($errMsg, 'not found') === false) {
+                $probeErrors[] = "{$pName}: {$errMsg}";
+            }
+        } catch (Throwable $e) {
+            $probeErrors[] = "{$pName}: " . $e->getMessage();
+        }
+    }
+
+    if (empty($panelData) && !empty($probeErrors)) {
+        $panelError = implode(' | ', $probeErrors);
+    }
+
+    $telemetry = diag_get_user_telemetry($pdo, $lookupUsername);
+    $xraySummary = diag_get_latest_xray_summary($pdo, $lookupUsername);
     $verdict = diag_evaluate_verdict($panelData, $telemetry, $invoice, $xraySummary, $panelLang);
 
-    panel_audit_log($pdo, $adminUser, 'diag_user_lookup', 'user', $username, [
+    // Combine panel-native telemetry (e.g. Guard/Marzban/PasarGuard sub_last_user_agent) with sub-proxy telemetry
+    if (!empty($panelData) && (!empty($panelData['sub_last_user_agent']) || !empty($panelData['sub_updated_at']))) {
+        $pc = $verdict['panel_client'] ?? ['client_app' => 'unknown', 'client_version' => '', 'client_update_status' => 'unknown', 'os_class' => 'unknown'];
+        $displayTelemetry[] = [
+            'source_label' => panelShopT('ud_panel_native_src') . ($matchedPanelName !== '' ? ' (' . $matchedPanelName . ')' : ''),
+            'client_app' => $pc['client_app'],
+            'client_version' => $pc['client_version'],
+            'client_update_status' => $pc['client_update_status'],
+            'os_class' => $pc['os_class'],
+            'isp_label' => null,
+            'fetch_count' => 1,
+            'last_fetch_at' => $panelData['sub_updated_at'] ?? null,
+            'is_native' => true,
+        ];
+    }
+    foreach ($telemetry as $tRow) {
+        $tRow['source_label'] = panelShopT('ud_sub_proxy_src');
+        $tRow['is_native'] = false;
+        $displayTelemetry[] = $tRow;
+    }
+
+    panel_audit_log($pdo, $adminUser, 'diag_user_lookup', 'user', $lookupUsername, [
         'has_invoice' => $invoice !== null,
+        'panel' => $matchedPanelName,
         'verdict' => $verdict['verdict'],
     ]);
 }
@@ -151,14 +245,43 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             <?= icon('search', 15) ?>
             <input type="text" name="username" placeholder="<?= htmlspecialchars(panelShopT('ud_search_ph'), ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($username, ENT_QUOTES, 'UTF-8') ?>" required>
         </div>
+        <?php if (!empty($activePanels)): ?>
+            <select name="panel" class="select" style="width:auto;min-width:170px">
+                <option value=""><?= htmlspecialchars(panelShopT('ud_all_panels'), ENT_QUOTES, 'UTF-8') ?></option>
+                <?php foreach ($activePanels as $ap): ?>
+                    <option value="<?= htmlspecialchars((string) $ap['name_panel'], ENT_QUOTES, 'UTF-8') ?>" <?= $selectedPanel === (string) $ap['name_panel'] ? 'selected' : '' ?>>
+                        <?= htmlspecialchars((string) $ap['name_panel'] . ' (' . $ap['type'] . ')', ENT_QUOTES, 'UTF-8') ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        <?php endif; ?>
         <button type="submit" class="btn btn-primary"><?= htmlspecialchars(panelShopT('ud_btn_analyze'), ENT_QUOTES, 'UTF-8') ?></button>
         <?php if ($username !== ''): ?>
             <a href="user_diagnostics.php" class="btn btn-ghost"><?= htmlspecialchars(panelShopT('ud_btn_clear'), ENT_QUOTES, 'UTF-8') ?></a>
         <?php endif; ?>
     </form>
+
+    <?php if (!empty($candidateInvoices)): ?>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <?php foreach ($candidateInvoices as $ci): ?>
+                <a href="?username=<?= urlencode((string) $ci['username']) ?>&amp;panel=<?= urlencode((string) $ci['Service_location']) ?>" class="ui-filter-chip">
+                    <?= htmlspecialchars((string) $ci['username'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars((string) $ci['Service_location'], ENT_QUOTES, 'UTF-8') ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($username !== '' && $verdict !== null): ?>
+    <?php if ($verdict['verdict'] === 'not_found'): ?>
+        <div class="card diag-card-pad fade-up" style="border-inline-start:4px solid var(--warn,#F59E0B)">
+            <div style="font-weight:700;margin-bottom:6px"><?= htmlspecialchars(panelShopT('ud_not_found_title'), ENT_QUOTES, 'UTF-8') ?></div>
+            <p style="margin:0;font-size:.86rem;color:var(--text2,inherit)"><?= htmlspecialchars(panelShopT('ud_not_found_desc'), ENT_QUOTES, 'UTF-8') ?></p>
+            <?php if ($panelError !== ''): ?>
+                <p class="mono" style="margin:8px 0 0;font-size:.8rem;color:var(--no,#FB375F)"><?= htmlspecialchars($panelError, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
     <?php
         $refundColor = $verdict['refund'] === 'eligible' ? '#22C55E' : ($verdict['refund'] === 'manual_review' ? '#F59E0B' : '#FB375F');
         $cap = $capabilities[$driverKey] ?? null;
@@ -194,6 +317,9 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             <div style="font-size:.8rem;color:var(--mute,#8B8E9F)"><?= htmlspecialchars(panelShopT('ud_card_panel'), ENT_QUOTES, 'UTF-8') ?></div>
             <div style="font-size:1.05rem;font-weight:700;margin-top:6px">
                 <?= htmlspecialchars((string) ($panelData['status'] ?? ($invoice ? panelShopT('ud_unknown') : panelShopT('ud_no_invoice'))), ENT_QUOTES, 'UTF-8') ?>
+                <?php if ($matchedPanelName !== ''): ?>
+                    <small style="color:var(--mute,#8B8E9F);font-weight:500"> · <?= htmlspecialchars($matchedPanelName, ENT_QUOTES, 'UTF-8') ?></small>
+                <?php endif; ?>
             </div>
             <div style="font-size:.78rem;color:var(--mute,#8B8E9F);margin-top:4px">
                 <?php if ($verdict['remaining_days'] !== null): ?>
@@ -208,12 +334,17 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
     <div class="card diag-card-pad fade-up">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <h3 style="margin:0;font-size:1rem"><?= htmlspecialchars(panelShopT('ud_reasons_title'), ENT_QUOTES, 'UTF-8') ?></h3>
-            <?php if ($cap): ?>
-                <span class="diag-badge">
-                    <?= htmlspecialchars(panelShopT('ud_driver_source'), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars($cap['label'], ENT_QUOTES, 'UTF-8') ?>:
-                    <?= htmlspecialchars($cap['level'] === 'full' ? panelShopT('ud_cap_full') : ($cap['level'] === 'partial' ? panelShopT('ud_cap_partial') : panelShopT('ud_cap_none')), ENT_QUOTES, 'UTF-8') ?>
-                </span>
-            <?php endif; ?>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <?php if ($invoice === null && !empty($panelData)): ?>
+                    <span class="diag-badge"><?= htmlspecialchars(panelShopT('ud_direct_panel'), ENT_QUOTES, 'UTF-8') ?></span>
+                <?php endif; ?>
+                <?php if ($cap): ?>
+                    <span class="diag-badge">
+                        <?= htmlspecialchars(panelShopT('ud_driver_source'), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars($cap['label'], ENT_QUOTES, 'UTF-8') ?>:
+                        <?= htmlspecialchars($cap['level'] === 'full' ? panelShopT('ud_cap_full') : ($cap['level'] === 'partial' ? panelShopT('ud_cap_partial') : panelShopT('ud_cap_none')), ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                <?php endif; ?>
+            </div>
         </div>
         <?php if ($panelError !== ''): ?>
             <p style="color:var(--no,#FB375F);font-size:.85rem;margin-top:0"><?= htmlspecialchars($panelError, ENT_QUOTES, 'UTF-8') ?></p>
@@ -225,7 +356,7 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
         </ul>
         <?php if (!empty($panelData['sub_last_user_agent'])): ?>
             <div style="margin-top:10px;font-size:.82rem;color:var(--mute,#8B8E9F)">
-                <?= htmlspecialchars(panelShopT('ud_panel_ua'), ENT_QUOTES, 'UTF-8') ?> <code><?= htmlspecialchars(mb_substr((string) $panelData['sub_last_user_agent'], 0, 96), ENT_QUOTES, 'UTF-8') ?></code>
+                <?= htmlspecialchars(panelShopT('ud_panel_ua'), ENT_QUOTES, 'UTF-8') ?> <code><?= htmlspecialchars(mb_substr((string) $panelData['sub_last_user_agent'], 0, 120), ENT_QUOTES, 'UTF-8') ?></code>
             </div>
         <?php endif; ?>
     </div>
@@ -236,6 +367,7 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             <table>
                 <thead>
                     <tr>
+                        <th><?= htmlspecialchars(panelShopT('ud_col_source'), ENT_QUOTES, 'UTF-8') ?></th>
                         <th><?= htmlspecialchars(panelShopT('ud_col_app'), ENT_QUOTES, 'UTF-8') ?></th>
                         <th><?= htmlspecialchars(panelShopT('ud_col_ver'), ENT_QUOTES, 'UTF-8') ?></th>
                         <th><?= htmlspecialchars(panelShopT('ud_col_ver_status'), ENT_QUOTES, 'UTF-8') ?></th>
@@ -246,11 +378,12 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if (empty($telemetry)): ?>
-                        <tr><td colspan="7" style="text-align:center;color:var(--mute,#8B8E9F)"><?= htmlspecialchars(panelShopT('ud_tele_empty'), ENT_QUOTES, 'UTF-8') ?></td></tr>
+                    <?php if (empty($displayTelemetry)): ?>
+                        <tr><td colspan="8" style="text-align:center;color:var(--mute,#8B8E9F)"><?= htmlspecialchars(panelShopT('ud_tele_empty'), ENT_QUOTES, 'UTF-8') ?></td></tr>
                     <?php else: ?>
-                        <?php foreach ($telemetry as $row): ?>
+                        <?php foreach ($displayTelemetry as $row): ?>
                             <tr>
+                                <td><span class="diag-badge"><?= htmlspecialchars((string) ($row['source_label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td><?= htmlspecialchars((string) $row['client_app'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="mono"><?= htmlspecialchars((string) ($row['client_version'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
@@ -261,8 +394,8 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
                                 </td>
                                 <td><?= htmlspecialchars((string) $row['os_class'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string) ($row['isp_label'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></td>
-                                <td class="mono"><?= (int) $row['fetch_count'] ?></td>
-                                <td class="mono"><?= htmlspecialchars(radar_format_tehran((string) $row['last_fetch_at'], $panelLang), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="mono"><?= !empty($row['is_native']) ? '—' : (int) $row['fetch_count'] ?></td>
+                                <td class="mono"><?= htmlspecialchars(diag_format_timestamp($row['last_fetch_at'] ?? null, $panelLang), ENT_QUOTES, 'UTF-8') ?></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -280,6 +413,9 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="action" value="parse_xray">
             <input type="hidden" name="username" value="<?= htmlspecialchars($username, ENT_QUOTES, 'UTF-8') ?>">
+            <?php if ($selectedPanel !== ''): ?>
+                <input type="hidden" name="panel" value="<?= htmlspecialchars($selectedPanel, ENT_QUOTES, 'UTF-8') ?>">
+            <?php endif; ?>
             <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
                 <label style="font-size:.85rem"><input type="radio" name="source_mode" value="paste" checked> <?= htmlspecialchars(panelShopT('ud_mode_paste'), ENT_QUOTES, 'UTF-8') ?></label>
                 <label style="font-size:.85rem;opacity:<?= $configuredLogReady ? '1' : '.55' ?>">
@@ -302,7 +438,7 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd,rgba(148,163,184,.2))">
                 <div style="font-size:.82rem;color:var(--mute,#8B8E9F);margin-bottom:8px">
                     <?= htmlspecialchars(panelShopT('ud_last_summary'), ENT_QUOTES, 'UTF-8') ?>
-                    (<?= htmlspecialchars(panelShopT('ud_expires_at'), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars(radar_format_tehran((string) $xraySummary['expires_at'], $panelLang), ENT_QUOTES, 'UTF-8') ?>
+                    (<?= htmlspecialchars(panelShopT('ud_expires_at'), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars(diag_format_timestamp((string) $xraySummary['expires_at'], $panelLang), ENT_QUOTES, 'UTF-8') ?>
                     — <?= (int) $xraySummary['sample_lines'] ?> <?= htmlspecialchars(panelShopT('ud_lines'), ENT_QUOTES, 'UTF-8') ?>)
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -318,6 +454,7 @@ $radarXref = radar_cross_reference($pdo, 'IR', $panelLang);
             </div>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
 <?php endif; ?>
 
 <div class="card diag-card-pad fade-up">

@@ -202,6 +202,13 @@ function panelShopT(string $key, ?string $lang = null): string
         'ud_flash_nolog'      => ['fa' => 'مسیر لاگ Xray در MIRZA_XRAY_DIAG_LOG_PATH تنظیم یا قابل خواندن نیست.', 'en' => 'MIRZA_XRAY_DIAG_LOG_PATH is not configured or readable.', 'ar' => 'مسار سجل Xray في MIRZA_XRAY_DIAG_LOG_PATH غير مضبوط أو غير قابل للقراءة.', 'ru' => 'Путь MIRZA_XRAY_DIAG_LOG_PATH не задан или недоступен для чтения.', 'zh' => '服务器环境变量 MIRZA_XRAY_DIAG_LOG_PATH 未配置或不可读。'],
         'ud_flash_parsed'     => ['fa' => 'تحلیل خلاصه و بدون URL با موفقیت ذخیره شد.', 'en' => 'Privacy-safe Xray summary saved successfully.', 'ar' => 'تم حفظ ملخص Xray الآمن بنجاح.', 'ru' => 'Безопасная сводка Xray успешно сохранена.', 'zh' => '无 URL 隐私安全 Xray 摘要已保存。'],
         'ud_flash_empty'      => ['fa' => 'محتوای لاگ برای تحلیل خالی است.', 'en' => 'Log content is empty.', 'ar' => 'محتوى السجل فارغ.', 'ru' => 'Содержимое лога пусто.', 'zh' => '日志内容为空。'],
+        'ud_all_panels'       => ['fa' => 'همه پنل‌های فعال (خودکار)', 'en' => 'All active panels (Auto)', 'ar' => 'كل اللوحات النشطة (تلقائي)', 'ru' => 'Все активные панели (авто)', 'zh' => '所有活跃面板（自动）'],
+        'ud_not_found_title'  => ['fa' => 'کاربر در دیتابیس ربات و پنل‌های فعال یافت نشد', 'en' => 'User not found in bot database or active panels', 'ar' => 'لم يتم العثور على المستخدم في قاعدة البيانات أو اللوحات النشطة', 'ru' => 'Пользователь не найден в базе бота и активных панелях', 'zh' => '在机器人数据库与活跃面板中均未找到该用户'],
+        'ud_not_found_desc'   => ['fa' => 'نام کاربری سرویس را دقیق بررسی کنید یا پنل موردنظر را دستی انتخاب نمایید.', 'en' => 'Double-check the exact service username or select a specific panel.', 'ar' => 'تحقق من اسم مستخدم الخدمة بدقة أو اختر اللوحة يدوياً.', 'ru' => 'Проверьте точное имя сервиса или выберите панель вручную.', 'zh' => '请核对准确的服务用户名，或手动指定面板。'],
+        'ud_col_source'       => ['fa' => 'منبع', 'en' => 'Source', 'ar' => 'المصدر', 'ru' => 'Источник', 'zh' => '来源'],
+        'ud_panel_native_src' => ['fa' => 'پنل', 'en' => 'Panel', 'ar' => 'اللوحة', 'ru' => 'Панель', 'zh' => '面板原生'],
+        'ud_sub_proxy_src'    => ['fa' => 'تله‌متری ساب', 'en' => 'Sub Proxy', 'ar' => 'رابط الاشتراك', 'ru' => 'Прокси подписки', 'zh' => '订阅遥测'],
+        'ud_direct_panel'     => ['fa' => 'دریافت مستقیم از پنل (بدون فاکتور در ربات)', 'en' => 'Fetched directly from panel (no local bot invoice)', 'ar' => 'تم الجلب مباشرة من اللوحة (بدون فاتورة محلية)', 'ru' => 'Загружено напрямую из панели (без заказа в боте)', 'zh' => '直接从面板获取（机器人无本地订单）'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;
