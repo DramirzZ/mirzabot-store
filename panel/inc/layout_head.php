@@ -32,6 +32,7 @@ $navGroups = [
   'grp_vpn' => [
     ['id' => 'users', 'href' => 'users.php', 'icon' => 'users', 'key' => 'nav_users'],
     ['id' => 'user_diagnostics', 'href' => 'user_diagnostics.php', 'icon' => 'search', 'key' => 'nav_user_diagnostics'],
+    ['id' => 'retention', 'href' => 'retention.php', 'icon' => 'heart', 'key' => 'nav_retention'],
     ['id' => 'invoice', 'href' => 'invoice.php', 'icon' => 'invoice', 'key' => 'nav_invoices'],
     ['id' => 'service', 'href' => 'service.php', 'icon' => 'layers', 'key' => 'nav_services'],
     ['id' => 'panels', 'href' => 'panels.php', 'icon' => 'server', 'key' => 'nav_panels'],

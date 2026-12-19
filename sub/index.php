@@ -5,6 +5,9 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../panels/Api/Marzban.php';
 require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../panels.php';
+if (is_file(__DIR__ . '/../core/RetentionService.php')) {
+    require_once __DIR__ . '/../core/RetentionService.php';
+}
 $ManagePanel = new ManagePanel();
 header('Content-Type: text/plain; charset=utf-8');
 $url = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
@@ -34,8 +37,37 @@ try {
     $totalBytes = max(0, (int) ($DataUserOut['data_limit'] ?? 0));
     $expireTs = max(0, (int) ($DataUserOut['expire'] ?? 0));
     header('profile-update-interval: 6');
+    $officialInfo = function_exists('retention_official_channel_info') ? retention_official_channel_info() : [];
+    if (!empty($officialInfo['support_url'])) {
+        header('support-url: ' . $officialInfo['support_url']);
+    } elseif (!empty($officialInfo['channel_url'])) {
+        header('support-url: ' . $officialInfo['channel_url']);
+    }
+    if (!empty($officialInfo['channel_label'])) {
+        header('announce: base64:' . base64_encode('Verified Official Channel: ' . $officialInfo['channel_label']));
+    }
     if ($totalBytes > 0 || $expireTs > 0 || $usedBytes > 0) {
         header("subscription-userinfo: upload=0; download={$usedBytes}; total={$totalBytes}; expire={$expireTs}");
+    }
+    $resetNotice = null;
+    $resetSigKey = (string) ($APIKEY ?? '') . '|' . (string) ($nameloc['id_invoice'] ?? '');
+    $resetSig = hash_hmac('sha256', 'self_reset:' . $token, $resetSigKey);
+    if (
+        $_SERVER['REQUEST_METHOD'] === 'POST'
+        && ($_POST['action'] ?? '') === 'self_reset'
+        && isset($pdo) && $pdo instanceof PDO
+        && function_exists('retention_self_reset_link')
+    ) {
+        $postedSig = (string) ($_POST['sig'] ?? '');
+        if (hash_equals($resetSig, $postedSig)) {
+            $resetNotice = retention_self_reset_link($pdo, $nameloc, static function (array $inv) use ($ManagePanel): array {
+                $r = $ManagePanel->Revoke_sub((string) $inv['Service_location'], (string) $inv['username']);
+                $ok = is_array($r) ? (!empty($r['status']) || !isset($r['status'])) : (bool) $r;
+                return $ok ? ['ok' => true] : ['ok' => false, 'error' => (string) ($r['msg'] ?? 'panel_error')];
+            });
+        } else {
+            $resetNotice = ['ok' => false, 'error' => 'invalid_signature'];
+        }
     }
     $payload = implode("\n", $links);
     $format = strtolower(trim((string) ($_GET['format'] ?? '')));

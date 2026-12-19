@@ -97,10 +97,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cur = (string) getPaySettingValue($def['status_key'], $def['off']);
             $next = ($cur === $def['on']) ? $def['off'] : $def['on'];
             config_set('pay', $def['status_key'], $next);
-            flash('success', 'وضعیت درگاه تغییر کرد.');
+            $notified = 0;
+            if ($cur !== $def['on'] && $next === $def['on'] && is_file(__DIR__ . '/../core/BillingService.php')) {
+                require_once __DIR__ . '/../core/BillingService.php';
+                $botTok = (string) ($APIKEY ?? '');
+                if ($botTok !== '') {
+                    $notified = billing_notify_gateway_waitlist($pdo, $gwKey, (string) $def['title'], static function (string $uid, string $txt) use ($botTok): void {
+                        $ch = curl_init("https://api.telegram.org/bot{$botTok}/sendMessage");
+                        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 5, CURLOPT_POSTFIELDS => ['chat_id' => $uid, 'text' => $txt, 'parse_mode' => 'HTML']]);
+                        curl_exec($ch);
+                        curl_close($ch);
+                    });
+                }
+            }
+            flash('success', $notified > 0 ? "وضعیت درگاه تغییر کرد (اطلاع‌رسانی لیست انتظار: {$notified} کاربر)." : 'وضعیت درگاه تغییر کرد.');
         } elseif ($action === 'save') {
+            $prev = (string) getPaySettingValue($def['status_key'], $def['off']);
             $enabled = !empty($_POST['enabled']) ? $def['on'] : $def['off'];
             config_set('pay', $def['status_key'], $enabled);
+            if ($prev !== $def['on'] && $enabled === $def['on'] && is_file(__DIR__ . '/../core/BillingService.php')) {
+                require_once __DIR__ . '/../core/BillingService.php';
+                $botTok = (string) ($APIKEY ?? '');
+                if ($botTok !== '') {
+                    billing_notify_gateway_waitlist($pdo, $gwKey, (string) $def['title'], static function (string $uid, string $txt) use ($botTok): void {
+                        $ch = curl_init("https://api.telegram.org/bot{$botTok}/sendMessage");
+                        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 5, CURLOPT_POSTFIELDS => ['chat_id' => $uid, 'text' => $txt, 'parse_mode' => 'HTML']]);
+                        curl_exec($ch);
+                        curl_close($ch);
+                    });
+                }
+            }
             foreach ($def['fields'] as $f) {
                 $val = trim((string) ($_POST['f_' . $f['key']] ?? ''));
                 // For password fields, leave existing secret intact if left blank

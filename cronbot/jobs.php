@@ -23,6 +23,7 @@ function mirza_cron_jobs(): array
         ['job' => 'lottery', 'schedule' => '*/1 * * * *', 'title' => 'قرعه‌کشی و امتیازات'],
         ['job' => 'shop_alerts', 'schedule' => '*/10 * * * *', 'title' => 'هشدار کمبود موجودی و سفارش دستی فروشگاه'],
         ['job' => 'outage_radar', 'schedule' => '*/15 * * * *', 'title' => 'به‌روزرسانی رادار اختلال اینترنت کشور'],
+        ['job' => 'auto_renew', 'schedule' => '*/15 * * * *', 'title' => 'تمدید خودکار، مهلت ارفاقی، آزادسازی پرداخت ترکیبی و یادآور سبد رهاشده'],
     ];
 }
 

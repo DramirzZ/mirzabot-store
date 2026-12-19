@@ -468,6 +468,40 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
     return;
+} elseif ($text == "/paysupport") {
+    require_once __DIR__ . '/core/BillingService.php';
+    $uLang = (string) ($user['lang'] ?? 'fa');
+    sendmessage($from_id, billing_paysupport_text($uLang), null, 'HTML');
+    return;
+} elseif ($text == "/merge") {
+    require_once __DIR__ . '/core/RetentionService.php';
+    $otp = retention_create_merge_otp($pdo, (string) $from_id, 900);
+    sendmessage($from_id, "🔗 <b>کد انتقال/ادغام حساب شما:</b>\n<code>/merge {$otp['code']}</code>\n\nاین کد تا ۱۵ دقیقه معتبر است. از حساب تلگرام جدید خود همین دستور را برای ربات ارسال کنید تا موجودی، سرویس‌ها و سفارش‌ها منتقل شوند.", null, 'HTML');
+    return;
+} elseif (preg_match('/^\/merge\s+([A-Za-z0-9]{6,16})$/', (string) $text, $mm)) {
+    require_once __DIR__ . '/core/RetentionService.php';
+    $mRes = retention_redeem_merge_otp($pdo, $mm[1], (string) $from_id);
+    if (!empty($mRes['ok'])) {
+        sendmessage($from_id, "✅ ادغام حساب با موفقیت انجام شد!\n💰 موجودی منتقل‌شده: <b>" . number_format((int) $mRes['balance']) . "</b> تومان\n📦 سرویس‌ها: <b>" . (int) $mRes['invoices'] . "</b> | سفارش‌ها: <b>" . (int) $mRes['orders'] . "</b>", null, 'HTML');
+    } else {
+        sendmessage($from_id, "❌ کد ادغام نامعتبر یا منقضی شده است.", null, 'HTML');
+    }
+    return;
+} elseif (preg_match('/^toggle_autorenew_([A-Za-z0-9_\-]+)$/', (string) $datain, $arm)) {
+    require_once __DIR__ . '/core/RetentionService.php';
+    $invRow = select('invoice', '*', 'id_invoice', $arm[1], 'select');
+    if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
+        $nextState = empty($invRow['auto_renew']);
+        retention_toggle_auto_renew($pdo, $arm[1], (string) $from_id, $nextState);
+        $stateTxt = $nextState ? '✅ تمدید خودکار از کیف‌پول برای این سرویس فعال شد.' : '⏸ تمدید خودکار برای این سرویس غیرفعال شد.';
+        sendmessage($from_id, $stateTxt, null, 'HTML');
+    }
+    return;
+} elseif (preg_match('/^gw_waitlist_([a-zA-Z0-9_\-]+)$/', (string) $datain, $gwm)) {
+    require_once __DIR__ . '/core/BillingService.php';
+    billing_join_gateway_waitlist($pdo, (string) $from_id, $gwm[1]);
+    sendmessage($from_id, "🔔 شما در لیست انتظار این درگاه ثبت شدید. به‌محض فعال‌شدن دوباره درگاه به شما اطلاع می‌دهیم.", null, 'HTML');
+    return;
 } elseif ($text == "version") {
     sendmessage($from_id, file_get_contents('version'), null, 'html');
 } elseif ($text == $textbotlang['users']['backbtn'] || $datain == "backuser") {

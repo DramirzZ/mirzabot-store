@@ -1399,6 +1399,15 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
         if ($statusshowprice == "onshowprice") {
             $result['name_product'] = $namekeyboard;
         }
+        if (is_file(__DIR__ . '/core/RetentionService.php')) {
+            require_once __DIR__ . '/core/RetentionService.php';
+            if (retention_setting_bool('savings_badge_enabled', true)) {
+                $savePct = retention_savings_badge($pdo, $result);
+                if ($savePct !== null) {
+                    $result['name_product'] .= " (-{$savePct}%)";
+                }
+            }
+        }
         $allStyles = menuStylesLoad();
         if (!empty($allStyles['vpn_prod'][(string) $result['id']]['hidden'])) {
             continue;

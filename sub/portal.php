@@ -42,6 +42,11 @@ $ptDict = [
     'copied_all'   => ['fa' => 'تمام کانفیگ‌ها کپی شدند', 'en' => 'All configs copied', 'ar' => 'تم نسخ جميع الإعدادات', 'ru' => 'Все конфиги скопированы', 'zh' => '全部配置已复制'],
     'no_configs'   => ['fa' => 'کانفیگ فعالی برای نمایش وجود ندارد.', 'en' => 'No active configs available.', 'ar' => 'لا توجد إعدادات نشطة حالياً.', 'ru' => 'Нет активных конфигов.', 'zh' => '暂无可用配置。'],
     'footer'       => ['fa' => 'با باز کردن این لینک در کلاینت‌های Xray / v2rayNG / Hiddify / Sing-box، خروجی استاندارد اشتراک ارسال می‌شود.', 'en' => 'Opening this URL inside Xray / v2rayNG / Hiddify / Sing-box automatically returns the standard subscription payload.', 'ar' => 'فتح هذا الرابط في Xray / v2rayNG / Hiddify / Sing-box يعيد بيانات الاشتراك القياسية تلقائياً.', 'ru' => 'При открытии ссылки в Xray / v2rayNG / Hiddify / Sing-box автоматически отдаётся стандартная подписка.', 'zh' => '在 Xray / v2rayNG / Hiddify / Sing-box 中打开此链接将自动返回标准订阅内容。'],
+    'official_badge'=> ['fa' => 'کانال و پشتیبانی رسمی تأییدشده (ضدفیشینگ)', 'en' => 'Verified Official Channel & Support (Anti-Phishing)', 'ar' => 'القناة والدعم الرسمي المعتمد (مضاد للتصيد)', 'ru' => 'Проверенный официальный канал и поддержка', 'zh' => '官方认证频道与客服（防钓鱼验证）'],
+    'official_warn' => ['fa' => 'فقط از کانال و پشتیبانی رسمی بالا خرید و ارتباط برقرار کنید.', 'en' => 'Only trust messages and renewals from the verified handles above.', 'ar' => 'تواصل واشترِ فقط عبر الحسابات الرسمية الموثقة أعلاه.', 'ru' => 'Доверяйте только официальным контактам выше.', 'zh' => '请仅认准上方官方认证渠道，谨防仿冒诈骗。'],
+    'self_reset'    => ['fa' => 'ریست لینک اشتراک / قطع دستگاه‌های قبلی', 'en' => 'Reset Subscription Link / Revoke Old Devices', 'ar' => 'إعادة تعيين رابط الاشتراك وفصل الأجهزة القديمة', 'ru' => 'Сбросить ссылку подписки и старые устройства', 'zh' => '重置订阅链接 / 断开旧设备'],
+    'reset_ok'      => ['fa' => 'لینک اشتراک با موفقیت ریست شد. لطفاً کانفیگ جدید را در اپلیکیشن خود به‌روزرسانی کنید.', 'en' => 'Subscription link rotated successfully. Please refresh your client app.', 'ar' => 'تم تجديد رابط الاشتراك بنجاح. يرجى تحديث التطبيق.', 'ru' => 'Ссылка подписки успешно сброшена. Обновите подписку в клиенте.', 'zh' => '订阅链接已成功重置，请在客户端刷新订阅。'],
+    'reset_cool'    => ['fa' => 'محدودیت زمانی فعال است. لطفاً پس از این تعداد دقیقه دوباره تلاش کنید:', 'en' => 'Cooldown active. Please wait minutes before resetting again:', 'ar' => 'الانتظار المؤقت نشط. يرجى الانتظار (دقيقة):', 'ru' => 'Ограничение частоты активно. Подождите (минут):', 'zh' => '冷却时间生效中，请稍候（分钟）：'],
 ];
 $pt = static fn(string $k): string => $ptDict[$k][$portalLang] ?? $ptDict[$k]['en'] ?? $k;
 
@@ -265,7 +270,48 @@ h2{margin:0 0 10px;font-size:.96rem;font-weight:700}
     <p style="margin:10px 0 0;font-size:.76rem;color:var(--muted)">
       <?= htmlspecialchars($pt('privacy_note'), ENT_QUOTES, 'UTF-8') ?>
     </p>
+    <?php if (!empty($resetSig)): ?>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <?php if (is_array($resetNotice ?? null)): ?>
+          <div style="font-size:.8rem;color:<?= !empty($resetNotice['ok']) ? 'var(--ok)' : 'var(--no)' ?>">
+            <?php if (!empty($resetNotice['ok'])): ?>
+              <?= htmlspecialchars($pt('reset_ok'), ENT_QUOTES, 'UTF-8') ?>
+            <?php elseif (($resetNotice['error'] ?? '') === 'cooldown'): ?>
+              <?= htmlspecialchars($pt('reset_cool'), ENT_QUOTES, 'UTF-8') ?> <strong class="mono"><?= (int) ($resetNotice['wait_minutes'] ?? 1) ?></strong>
+            <?php else: ?>
+              <?= htmlspecialchars((string) ($resetNotice['error'] ?? 'Error'), ENT_QUOTES, 'UTF-8') ?>
+            <?php endif; ?>
+          </div>
+        <?php else: ?>
+          <span></span>
+        <?php endif; ?>
+        <form method="POST" style="margin:0">
+          <input type="hidden" name="action" value="self_reset">
+          <input type="hidden" name="sig" value="<?= htmlspecialchars((string) $resetSig, ENT_QUOTES, 'UTF-8') ?>">
+          <button type="submit" class="btn" style="font-size:.78rem"><?= htmlspecialchars($pt('self_reset'), ENT_QUOTES, 'UTF-8') ?></button>
+        </form>
+      </div>
+    <?php endif; ?>
   </section>
+
+  <?php if (!empty($officialInfo['channel_url']) || !empty($officialInfo['support_url'])): ?>
+  <section class="card" style="animation-delay:120ms;border-color:rgba(34,197,94,.28)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <div>
+        <div style="font-size:.84rem;font-weight:700;color:var(--ok)">✓ <?= htmlspecialchars($pt('official_badge'), ENT_QUOTES, 'UTF-8') ?></div>
+        <div style="font-size:.75rem;color:var(--muted);margin-top:2px"><?= htmlspecialchars($pt('official_warn'), ENT_QUOTES, 'UTF-8') ?></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <?php if (!empty($officialInfo['channel_url'])): ?>
+          <a href="<?= htmlspecialchars($officialInfo['channel_url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn"><?= htmlspecialchars($officialInfo['channel_label'], ENT_QUOTES, 'UTF-8') ?></a>
+        <?php endif; ?>
+        <?php if (!empty($officialInfo['support_url'])): ?>
+          <a href="<?= htmlspecialchars($officialInfo['support_url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary"><?= htmlspecialchars($officialInfo['support_label'], ENT_QUOTES, 'UTF-8') ?></a>
+        <?php endif; ?>
+      </div>
+    </div>
+  </section>
+  <?php endif; ?>
 
   <section class="card" style="animation-delay:145ms">
     <h2><?= htmlspecialchars($pt('quick_add'), ENT_QUOTES, 'UTF-8') ?></h2>
