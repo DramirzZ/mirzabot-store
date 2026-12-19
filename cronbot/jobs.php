@@ -25,6 +25,9 @@ function mirza_cron_jobs(): array
         ['job' => 'outage_radar', 'schedule' => '*/15 * * * *', 'title' => 'به‌روزرسانی رادار اختلال اینترنت کشور'],
         ['job' => 'auto_renew', 'schedule' => '*/15 * * * *', 'title' => 'تمدید خودکار، مهلت ارفاقی، آزادسازی پرداخت ترکیبی و یادآور سبد رهاشده'],
         ['job' => 'growth_nudge', 'schedule' => '*/30 * * * *', 'title' => 'اعلان هوشمند راهنمای اتصال (۲ ساعت پس از خرید بدون مصرف)'],
+        ['job' => 'status_watchdog', 'schedule' => '*/5 * * * *', 'title' => 'پایش End-to-End سرورها و به‌روزرسانی صفحه وضعیت'],
+        ['job' => 'broadcast_worker', 'schedule' => '*/1 * * * *', 'title' => 'پردازشگر صف ارسال همگانی بخش‌بندی‌شده'],
+        ['job' => 'calendar_reset', 'schedule' => '0 1 * * *', 'title' => 'ریست تقویمی ماهانه حجم سرویس‌ها'],
     ];
 }
 

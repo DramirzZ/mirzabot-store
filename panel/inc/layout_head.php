@@ -48,6 +48,8 @@ $navGroups = [
   ],
   'grp_bot' => [
     ['id' => 'bot_control', 'href' => 'bot_control.php', 'icon' => 'settings', 'key' => 'nav_bot_control'],
+    ['id' => 'operations', 'href' => 'operations.php', 'icon' => 'chart', 'key' => 'nav_operations'],
+    ['id' => 'wizard', 'href' => 'wizard.php', 'icon' => 'check', 'key' => 'nav_wizard'],
     ['id' => 'flow', 'href' => 'flow.php', 'icon' => 'layers', 'key' => 'nav_flow'],
     ['id' => 'keyboard', 'href' => 'keyboard.php', 'icon' => 'edit', 'key' => 'nav_keyboard'],
     ['id' => 'bottext', 'href' => 'bottext.php', 'icon' => 'invoice', 'key' => 'nav_bottext'],
