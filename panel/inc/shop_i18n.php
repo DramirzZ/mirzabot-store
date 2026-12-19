@@ -550,6 +550,19 @@ function panelShopT(string $key, ?string $lang = null): string
         'b2b_tab_quotas'      => ['fa' => 'سهمیه ماهانه و ضریب مصرف', 'en' => 'Quotas & Multipliers', 'ar' => 'الحصص والمعاملات', 'ru' => 'Квоты и множители', 'zh' => '配额与流量倍率'],
         'b2b_tab_payouts'     => ['fa' => 'صف تسویه و درخواست نمایندگی', 'en' => 'Payouts & Applications', 'ar' => 'السحوبات والطلبات', 'ru' => 'Выплаты и заявки', 'zh' => '提现与代理申请'],
         'b2b_tab_access'      => ['fa' => 'دسترسی فروشگاه، بررسی درگاه و DLQ', 'en' => 'Access Modes & DLQ', 'ar' => 'أوضاع المتجر و DLQ', 'ru' => 'Доступ, ревью и DLQ', 'zh' => '访问模式、审核与 DLQ'],
+
+        // Wave 6: Smart Differentiators Suite (5-Lang)
+        'nav_smart_suite'     => ['fa' => 'هوشمندسازی، SLA و شبیه‌ساز', 'en' => 'Smart Suite & SLA', 'ar' => 'الذكاء و SLA والمحاكي', 'ru' => 'SLA, узлы и симулятор', 'zh' => '智能套件、SLA 与模拟器'],
+        'sm_title'            => ['fa' => 'مجموعه هوشمند: SLA، سلامت نود، باندل و شبیه‌ساز نماینده', 'en' => 'Smart Suite: SLA, Node Guard, Bundles & Simulator', 'ar' => 'المجموعة الذكية: SLA، صحة العقد، الحزم والمحاكي', 'ru' => 'Умный центр: SLA, автопауза, бандлы и симулятор', 'zh' => '智能中心：SLA 保障、节点保护、捆绑推荐与代理模拟器'],
+        'sm_lede'             => ['fa' => 'گارانتی اعتبار SLA متصل به رادار قطعی، توقف خودکار فروش نود مختل، مشاور خرید آفلاین، سازنده باندل هوشمند و شبیه‌ساز سود نماینده', 'en' => 'OutageRadar-linked SLA credit guarantee, live node health auto-pause, offline plan concierge, co-purchase bundle advisor, and reseller profit simulator.', 'ar' => 'ضمان رصيد SLA المرتبط برادار الانقطاع، إيقاف تلقائي للعقد المتعطلة، مستشار الباقات، مقترح الحزم ومحاكي أرباح الوكلاء.', 'ru' => 'SLA-гарантия по радару сбоев, автопауза упавших узлов, офлайн-подбор тарифа, умные бандлы и симулятор прибыли реселлера.', 'zh' => '联动中断雷达的 SLA 补偿保障、故障节点自动暂停销售、离线套餐顾问、共购捆绑推荐及代理利润模拟器。'],
+        'sm_tab_sla'          => ['fa' => 'گارانتی اعتبار SLA', 'en' => 'SLA Guarantee', 'ar' => 'ضمان SLA', 'ru' => 'SLA-гарантия', 'zh' => 'SLA 补偿保障'],
+        'sm_tab_health'       => ['fa' => 'سلامت نود و توقف خودکار', 'en' => 'Node Health & Auto-Pause', 'ar' => 'صحة العقد والإيقاف التلقائي', 'ru' => 'Здоровье узлов и автопауза', 'zh' => '节点健康与自动暂停'],
+        'sm_tab_bundles'      => ['fa' => 'سازنده باندل هوشمند', 'en' => 'Smart Bundle Advisor', 'ar' => 'مقترح الحزم الذكي', 'ru' => 'Умные бандлы', 'zh' => '智能捆绑推荐'],
+        'sm_tab_sim'          => ['fa' => 'شبیه‌ساز سود نماینده', 'en' => 'Reseller Profit Simulator', 'ar' => 'محاكي أرباح الوكيل', 'ru' => 'Симулятор прибыли', 'zh' => '代理利润模拟器'],
+        'sm_sla_eval'         => ['fa' => 'ارزیابی رادار و SLA هم‌اکنون', 'en' => 'Evaluate Radar & SLA Now', 'ar' => 'تقييم الرادار و SLA الآن', 'ru' => 'Проверить радар и SLA', 'zh' => '立即评估雷达与 SLA'],
+        'sm_autopause_lbl'    => ['fa' => 'توقف خودکار فروش نود پس از ۳ خطای متوالی (و بازگشت خودکار)', 'en' => 'Auto-pause panel sales after 3 consecutive down probes (auto-resume on recovery)', 'ar' => 'إيقاف المبيعات تلقائياً بعد 3 أخطاء متتالية (واستئناف تلقائي)', 'ru' => 'Автопауза продаж после 3 сбоев подряд (автовозобновление)', 'zh' => '连续 3 次探测失败后自动暂停销售（恢复后自动开启）'],
+        'sm_bundle_run'       => ['fa' => 'تحلیل هم‌خریدی و تولید پیشنهاد', 'en' => 'Analyze Co-Purchases', 'ar' => 'تحليل المشتريات المشتركة', 'ru' => 'Анализ совместных покупок', 'zh' => '分析共购记录'],
+        'sm_bundle_pub'       => ['fa' => 'انتشار باندل با ۱ کلیک', 'en' => '1-Click Publish', 'ar' => 'نشر بنقرة واحدة', 'ru' => 'Опубликовать в 1 клик', 'zh' => '一键发布捆绑包'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;

@@ -915,6 +915,16 @@ if (in_array('Manualsale', array_column($activePanelRows, 'type'))) {
     }
 }
 $list_marzban_panel_users = ['inline_keyboard' => []];
+$nodeHealthMap = ['by_id' => [], 'by_name' => []];
+$nodeAutoPause = false;
+if (is_file(__DIR__ . '/core/NodeHealthGuard.php')) {
+    try {
+        require_once __DIR__ . '/core/NodeHealthGuard.php';
+        $nodeHealthMap = node_health_badge_map($pdo);
+        $nodeAutoPause = node_health_auto_pause_enabled();
+    } catch (Throwable $e) {
+    }
+}
 $panelcount = count(array_filter($allPanelRows, fn($panel) => $panel['status'] == "active"));
 if ($panelcount > 10) {
     $temp_row = [];
@@ -923,10 +933,14 @@ if ($panelcount > 10) {
             continue;
         if ($result['type'] == "Manualsale" && empty($manualsellCounts[$result['code_panel']]))
             continue;
+        $nh = $nodeHealthMap['by_id'][(int) ($result['id'] ?? 0)] ?? $nodeHealthMap['by_name'][$result['name_panel']] ?? null;
+        if ($nodeAutoPause && !empty($nh['is_paused']))
+            continue;
+        $panelBtnLabel = ($nh && !empty($nh['badge']) && $nh['badge'] !== '⚪') ? ($nh['badge'] . ' ' . $result['name_panel']) : $result['name_panel'];
         if ($users['step'] == "getusernameinfo") {
-            $temp_row[] = ['text' => $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}"];
+            $temp_row[] = ['text' => $panelBtnLabel, 'callback_data' => "locationnotuser_{$result['code_panel']}"];
         } else {
-            $temp_row[] = ['text' => $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}"];
+            $temp_row[] = ['text' => $panelBtnLabel, 'callback_data' => "location_{$result['code_panel']}"];
         }
         if (count($temp_row) == 2) {
             $list_marzban_panel_users['inline_keyboard'][] = $temp_row;
@@ -942,16 +956,27 @@ if ($panelcount > 10) {
             continue;
         if ($result['hide_user'] != null and in_array($from_id, json_decode($result['hide_user'], true)))
             continue;
+        $nh = $nodeHealthMap['by_id'][(int) ($result['id'] ?? 0)] ?? $nodeHealthMap['by_name'][$result['name_panel']] ?? null;
+        if ($nodeAutoPause && !empty($nh['is_paused']))
+            continue;
+        $panelBtnLabel = ($nh && !empty($nh['badge']) && $nh['badge'] !== '⚪') ? ($nh['badge'] . ' ' . $result['name_panel']) : $result['name_panel'];
         if ($users['step'] == "getusernameinfo") {
             $list_marzban_panel_users['inline_keyboard'][] = [
-                ['text' => $result['name_panel'], 'callback_data' => "locationnotuser_{$result['code_panel']}"]
+                ['text' => $panelBtnLabel, 'callback_data' => "locationnotuser_{$result['code_panel']}"]
             ];
         } else {
             $list_marzban_panel_users['inline_keyboard'][] = [
-                ['text' => $result['name_panel'], 'callback_data' => "location_{$result['code_panel']}"]
+                ['text' => $panelBtnLabel, 'callback_data' => "location_{$result['code_panel']}"]
             ];
         }
     }
+}
+if ($users['step'] != "getusernameinfo" && is_file(__DIR__ . '/core/ShopConcierge.php')) {
+    require_once __DIR__ . '/core/ShopConcierge.php';
+    $cTx = concierge_texts((string) ($users['lang'] ?? 'fa'));
+    $list_marzban_panel_users['inline_keyboard'][] = [
+        ['text' => $cTx['btn'], 'callback_data' => 'concierge_start']
+    ];
 }
 $statusnote = false;
 if ($setting['statusnamecustom'] == 'onnamecustom')

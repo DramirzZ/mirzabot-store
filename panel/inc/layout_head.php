@@ -46,6 +46,7 @@ $navGroups = [
     ['id' => 'shop_vouchers', 'href' => 'shop_vouchers.php', 'icon' => 'wallet', 'key' => 'nav_vouchers'],
     ['id' => 'shop_keys', 'href' => 'shop_keys.php', 'icon' => 'key', 'key' => 'nav_api_keys'],
     ['id' => 'b2b', 'href' => 'b2b.php', 'icon' => 'users', 'key' => 'nav_b2b'],
+    ['id' => 'smart_suite', 'href' => 'smart_suite.php', 'icon' => 'chart', 'key' => 'nav_smart_suite'],
   ],
   'grp_bot' => [
     ['id' => 'bot_control', 'href' => 'bot_control.php', 'icon' => 'settings', 'key' => 'nav_bot_control'],

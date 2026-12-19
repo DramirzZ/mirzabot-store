@@ -29,6 +29,7 @@ function mirza_cron_jobs(): array
         ['job' => 'broadcast_worker', 'schedule' => '*/1 * * * *', 'title' => 'پردازشگر صف ارسال همگانی بخش‌بندی‌شده'],
         ['job' => 'calendar_reset', 'schedule' => '0 1 * * *', 'title' => 'ریست تقویمی ماهانه حجم سرویس‌ها'],
         ['job' => 'device_guard', 'schedule' => '*/15 * * * *', 'title' => 'محدودیت همزمانی دستگاه / HWID بین نودها'],
+        ['job' => 'sla_guard', 'schedule' => '*/30 * * * *', 'title' => 'ارزیابی گارانتی اعتبار SLA متصل به رادار قطعی'],
     ];
 }
 

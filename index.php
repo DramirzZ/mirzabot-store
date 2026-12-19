@@ -521,6 +521,44 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ->execute([(string) $from_id, (string) time(), mb_substr($desc, 0, 500)]);
     sendmessage($from_id, "✅ درخواست نمایندگی شما با موفقیت و به‌صورت محرمانه ثبت شد. تیم مدیریت پس از بررسی از همین ربات به شما اطلاع می‌دهد.", null, 'HTML');
     return;
+} elseif ($text === '/concierge' || $datain === 'concierge_start') {
+    require_once __DIR__ . '/core/ShopConcierge.php';
+    $uLang = (string) ($user['lang'] ?? 'fa');
+    $pl = concierge_step_payload(1, '', '', $uLang);
+    sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
+    return;
+} elseif (preg_match('/^concierge_q1_([123])$/', (string) $datain, $cm)) {
+    require_once __DIR__ . '/core/ShopConcierge.php';
+    $uLang = (string) ($user['lang'] ?? 'fa');
+    $pl = concierge_step_payload(2, $cm[1], '', $uLang);
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif (preg_match('/^concierge_q2_([123])_(light|daily|heavy)$/', (string) $datain, $cm)) {
+    require_once __DIR__ . '/core/ShopConcierge.php';
+    $uLang = (string) ($user['lang'] ?? 'fa');
+    $pl = concierge_step_payload(3, $cm[1], $cm[2], $uLang);
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif (preg_match('/^concierge_q3_([123])_(light|daily|heavy)_(low|mid|high)$/', (string) $datain, $cm)) {
+    require_once __DIR__ . '/core/ShopConcierge.php';
+    $uLang = (string) ($user['lang'] ?? 'fa');
+    $tx = concierge_texts($uLang);
+    $recs = concierge_recommend($pdo, $cm[1], $cm[2], $cm[3], 2);
+    if (empty($recs)) {
+        Editmessagetext($from_id, $message_id, $tx['empty'], json_encode(['inline_keyboard' => [[['text' => $tx['retry'], 'callback_data' => 'concierge_start']]]], JSON_UNESCAPED_UNICODE));
+        return;
+    }
+    $msg = $tx['res_head'];
+    $kb = [];
+    foreach ($recs as $idx => $rec) {
+        $volTxt = (float) $rec['Volume_constraint'] > 0 ? ($rec['Volume_constraint'] . ' GB') : '∞';
+        $msg .= ($idx + 1) . ". <b>" . htmlspecialchars((string) $rec['name_product'], ENT_QUOTES, 'UTF-8') . "</b> ({$rec['match_score']}%)\n";
+        $msg .= "   📦 {$volTxt} · ⏳ " . (int) $rec['Service_time'] . "d · 💰 " . number_format((int) $rec['price_product']) . " T\n\n";
+        $kb[] = [['text' => $tx['buy_now'] . $rec['name_product'], 'callback_data' => 'product_' . $rec['code_product']]];
+    }
+    $kb[] = [['text' => $tx['retry'], 'callback_data' => 'concierge_start']];
+    Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE));
+    return;
 } elseif ($text == "version") {
     sendmessage($from_id, file_get_contents('version'), null, 'html');
 } elseif ($text == $textbotlang['users']['backbtn'] || $datain == "backuser") {
