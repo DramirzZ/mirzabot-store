@@ -488,6 +488,29 @@ function panelShopT(string $key, ?string $lang = null): string
         'rt_waitlist_title'   => ['fa' => 'لیست انتظار درگاه‌های پرداخت', 'en' => 'Gateway Outage Waitlist', 'ar' => 'قائمة انتظار بوابات الدفع', 'ru' => 'Лист ожидания платёжных шлюзов', 'zh' => '支付网关候补队列'],
         'rt_fx_title'         => ['fa' => 'قفل‌های نرخ ارز (۱۵ دقیقه‌ای)', 'en' => 'Active 15-Min FX Rate Locks', 'ar' => 'أقفال أسعار الصرف (15 دقيقة)', 'ru' => 'Фиксация курса валют (15 мин)', 'zh' => '15 分钟锁汇记录'],
         'rt_splits_title'     => ['fa' => 'رزروهای پرداخت ترکیبی در انتظار', 'en' => 'Pending Split-Payment Reservations', 'ar' => 'حجوزات الدفع المقسم المعلقة', 'ru' => 'Ожидающие резервы сплит-оплаты', 'zh' => '待处理组合支付预留'],
+
+        // Wave 2: Growth, Attribution, Auto-Receipts & Printable Invoices (5-Lang)
+        'nav_growth'          => ['fa' => 'رشد، کمپین و رسید خودکار', 'en' => 'Growth & Auto-Receipts', 'ar' => 'النمو والحملات والإيصالات', 'ru' => 'Рост, кампании и чеки', 'zh' => '增长、投放与自动核销'],
+        'gr_title'            => ['fa' => 'رشد، کمپین تبلیغاتی و تأیید خودکار رسید', 'en' => 'Growth, Ad Attribution & Auto-Receipts', 'ar' => 'النمو والحملات الإعلانية ومطابقة الإيصالات', 'ru' => 'Рост, атрибуция рекламы и авточеки', 'zh' => '增长归因、三级返佣与自动核销'],
+        'gr_lede'             => ['fa' => 'انتساب کمپین با CPA/ROI، رفرال ۳ سطحی و مسابقه، هدیه اشتراک، وب‌هوک پیامک بانکی + OCR، پیش‌فاکتور چاپی و پاکسازی کاربران خاموش', 'en' => 'Ad campaigns with CPA/ROI, 3-level referrals & contests, gift subscriptions, bank SMS/OCR auto-matcher, printable invoices, and safe inactive cleanup.', 'ar' => 'حملات إعلانية مع CPA/ROI، إحالة 3 مستويات، إهداء الاشتراكات، مطابقة الرسائل البنكية/OCR، فواتير قابلة للطباعة وتنظيف الحسابات الخاملة.', 'ru' => 'Рекламные кампании с CPA/ROI, 3-уровневая рефералка, подписки в подарок, автосверка SMS/OCR, печать счетов и очистка неактивных.', 'zh' => '广告投放 CPA/ROI 归因、三级返佣与竞赛、礼品订阅、银行短信/OCR 自动核销、可打印发票与静默用户清理。'],
+        'gr_tab_campaigns'    => ['fa' => 'کمپین تبلیغاتی (CPA/ROI)', 'en' => 'Ad Campaigns (CPA/ROI)', 'ar' => 'الحملات الإعلانية', 'ru' => 'Кампании (CPA/ROI)', 'zh' => '广告投放 (CPA/ROI)'],
+        'gr_tab_referrals'    => ['fa' => 'رفرال ۳ سطحی و هدیه اشتراک', 'en' => '3-Level Referrals & Gifts', 'ar' => 'الإحالات والهدايا', 'ru' => 'Рефералы и подарки', 'zh' => '三级返佣与礼品订阅'],
+        'gr_tab_receipts'     => ['fa' => 'پیامک بانکی، OCR و فاکتور', 'en' => 'SMS / OCR & Invoices', 'ar' => 'الرسائل و OCR والفواتير', 'ru' => 'SMS / OCR и счета', 'zh' => '短信/OCR 与发票'],
+        'gr_tab_hygiene'      => ['fa' => 'راهنمای ۲ ساعته و پاکسازی', 'en' => 'Onboarding & Cleanup', 'ar' => 'التوجيه والتنظيف', 'ru' => 'Онбординг и очистка', 'zh' => '新手引导与清理'],
+        'gr_add_camp'         => ['fa' => 'ساخت کمپین تبلیغاتی جدید', 'en' => 'Create Ad Campaign', 'ar' => 'إنشاء حملة إعلانية', 'ru' => 'Новая рекламная кампания', 'zh' => '创建广告投放活动'],
+        'gr_camp_name'        => ['fa' => 'نام کمپین', 'en' => 'Campaign Name', 'ar' => 'اسم الحملة', 'ru' => 'Название кампании', 'zh' => '活动名称'],
+        'gr_camp_slug'        => ['fa' => 'اسلاگ لینک (انگلیسی)', 'en' => 'Slug (a-z, 0-9)', 'ar' => 'المعرف المختصر', 'ru' => 'Слаг ссылки', 'zh' => '链接标识 (Slug)'],
+        'gr_camp_spend'       => ['fa' => 'هزینه تبلیغ (تومان)', 'en' => 'Ad Spend (Toman)', 'ar' => 'تكلفة الإعلان', 'ru' => 'Бюджет рекламы', 'zh' => '投放成本'],
+        'gr_ref_cfg'          => ['fa' => 'تنظیم درصد رفرال ۳ سطحی (L1 / L2 / L3)', 'en' => '3-Level Referral Percentages (L1 / L2 / L3)', 'ar' => 'نسب الإحالة لـ 3 مستويات', 'ru' => 'Проценты рефералки (L1 / L2 / L3)', 'zh' => '三级返佣比例 (L1 / L2 / L3)'],
+        'gr_gift_create'      => ['fa' => 'صدور کد هدیه اشتراک', 'en' => 'Issue Gift Subscription Code', 'ar' => 'إصدار كود اشتراك هدية', 'ru' => 'Выпустить подарочную подписку', 'zh' => '生成礼品订阅码'],
+        'gr_sms_title'        => ['fa' => 'وب‌هوک پیامک بانکی و تنظیمات OCR رسید', 'en' => 'Bank SMS Webhook & Receipt OCR', 'ar' => 'ويب هوك رسائل البنك و OCR', 'ru' => 'Вебхук банковских SMS и OCR', 'zh' => '银行短信 Webhook 与收据 OCR'],
+        'gr_sms_secret'       => ['fa' => 'کلید امنیتی HMAC وب‌هوک پیامک', 'en' => 'SMS Webhook HMAC Secret', 'ar' => 'مفتاح HMAC للويب هوك', 'ru' => 'HMAC-секрет SMS-вебхука', 'zh' => '短信 Webhook HMAC 密钥'],
+        'gr_ocr_key'          => ['fa' => 'کلید API سرویس OCR (اختیاری — مثل Gemini)', 'en' => 'OCR Vision API Key (optional)', 'ar' => 'مفتاح API لـ OCR (اختياري)', 'ru' => 'API-ключ OCR (необязательно)', 'zh' => 'OCR 视觉 API 密钥（可选）'],
+        'gr_nudge_sw'         => ['fa' => 'اعلان راهنمای اتصال ۲ ساعت پس از خرید بدون مصرف', 'en' => '2-Hour Not-Connected Onboarding Nudge', 'ar' => 'تنبيه التوجيه بعد ساعتين بدون اتصال', 'ru' => 'Подсказка через 2ч без подключения', 'zh' => '购后 2 小时未连接引导提醒'],
+        'gr_prune_title'      => ['fa' => 'پاکسازی امن کاربران خاموش (بدون موجودی و بدون خرید)', 'en' => 'Safe Inactive User Cleanup (Zero Balance & Orders)', 'ar' => 'تنظيف آمن للحسابات الخاملة', 'ru' => 'Безопасная очистка неактивных пользователей', 'zh' => '安全清理静默用户（零余额且无订单）'],
+        'gr_prune_btn'        => ['fa' => 'حذف کاربران خاموش واجد شرایط (حداکثر ۵۰۰ نفر)', 'en' => 'Prune Eligible Inactive Users (Max 500)', 'ar' => 'حذف المستخدمين الخاملين (حد أقصى 500)', 'ru' => 'Очистить неактивных (до 500)', 'zh' => '清理符合条件的静默用户（每次最多 500）'],
+        'inv_print_title'     => ['fa' => 'فاکتور / پیش‌فاکتور رسمی', 'en' => 'Official Invoice / Proforma', 'ar' => 'فاتورة / فاتورة مبدئية رسمية', 'ru' => 'Счёт / Проформа', 'zh' => '正式账单 / 形式发票'],
+        'inv_print_btn'       => ['fa' => 'چاپ / ذخیره PDF', 'en' => 'Print / Save PDF', 'ar' => 'طباعة / حفظ PDF', 'ru' => 'Печать / Сохранить PDF', 'zh' => '打印 / 保存 PDF'],
     ];
 
     return $dict[$key][$l] ?? $dict[$key]['en'] ?? $key;

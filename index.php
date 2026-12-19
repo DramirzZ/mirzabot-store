@@ -300,7 +300,20 @@ if (floor($TimeLastMessage / 60) >= 1) {
 
 
 if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
-    $affiliatesid = explode(" ", $text)[1];
+    $affiliatesid = trim((string) (explode(" ", $text)[1] ?? ''));
+    if (str_starts_with($affiliatesid, 'cmp_')) {
+        require_once __DIR__ . '/core/GrowthService.php';
+        growth_attribute_user($pdo, (string) $from_id, substr($affiliatesid, 4));
+        sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    if (str_starts_with($affiliatesid, 'gift_')) {
+        $giftCode = strtoupper(substr($affiliatesid, 5));
+        sendmessage($from_id, "🎁 کد هدیه اشتراک شناسایی شد: <code>{$giftCode}</code>\nبرای فعال‌سازی، کد را با دستور <code>/redeemgift {$giftCode}</code> ارسال کنید.", $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
     if (!in_array($affiliatesid, ['start', "usertest", "/start", "buy", "help"])) {
         if (!check_active_btn($setting['keyboardmain'], "text_affiliates")) {
             sendmessage($from_id, $textbotlang['users']['affiliates']['offaffiliates'], $keyboard, 'HTML');

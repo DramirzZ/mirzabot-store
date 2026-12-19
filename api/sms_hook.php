@@ -1,0 +1,62 @@
+<?php
+/**
+ * Wave 2 — Authenticated Bank SMS Forwarder Webhook
+ * Header: X-SMS-Signature: hex(HMAC-SHA256(raw_body, sms_webhook_secret))
+ * Body: JSON {"text": "..."} or form field "text"
+ */
+header('Content-Type: application/json; charset=utf-8');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['ok' => false, 'error' => 'method_not_allowed']);
+    exit;
+}
+
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../function.php';
+require_once __DIR__ . '/../core/ReceiptAutoMatcher.php';
+
+$secret = trim((string) config_get('setting', 'sms_webhook_secret', ''));
+if ($secret === '') {
+    http_response_code(503);
+    echo json_encode(['ok' => false, 'error' => 'sms_webhook_not_configured']);
+    exit;
+}
+
+$rawBody = (string) file_get_contents('php://input');
+$sig = trim((string) ($_SERVER['HTTP_X_SMS_SIGNATURE'] ?? ''));
+$expected = hash_hmac('sha256', $rawBody, $secret);
+if ($sig === '' || !hash_equals($expected, $sig)) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'invalid_signature']);
+    exit;
+}
+
+$json = json_decode($rawBody, true);
+$smsText = is_array($json) ? (string) ($json['text'] ?? $json['message'] ?? '') : (string) ($_POST['text'] ?? '');
+if (trim($smsText) === '') {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'empty_sms']);
+    exit;
+}
+
+$parsed = receipt_parse_sms($smsText);
+$botToken = (string) ($APIKEY ?? '');
+$result = receipt_match_waiting_order($pdo, $parsed, 'sms', static function (array $pay) use ($botToken): void {
+    if ($botToken === '') {
+        return;
+    }
+    $amt = number_format((int) $pay['price']);
+    $msg = "✅ واریز کارت‌به‌کارت شما به مبلغ <b>{$amt} تومان</b> (سفارش <code>{$pay['id_order']}</code>) به‌صورت خودکار تأیید و به کیف‌پول شما اضافه شد.";
+    $ch = curl_init("https://api.telegram.org/bot{$botToken}/sendMessage");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_TIMEOUT        => 6,
+        CURLOPT_POSTFIELDS     => ['chat_id' => (string) $pay['id_user'], 'text' => $msg, 'parse_mode' => 'HTML'],
+    ]);
+    curl_exec($ch);
+    curl_close($ch);
+});
+
+echo json_encode($result, JSON_UNESCAPED_UNICODE);
