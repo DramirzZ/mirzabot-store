@@ -125,7 +125,7 @@ class XuiSinglePanelDriver extends BasePanelDriver
             $user_data['client']['enable'] = "disabled";
         }
         if ((intval($user_data['client']['totalGB'])) != 0) {
-            if ((intval($user_data['client']['totalGB']) - ($used_data_3xui['obj']['up'] + $used_data_3xui['obj']['down'])) <= 0)
+            if ((intval($user_data['client']['totalGB']) - ((int) ($used_data_3xui['obj']['up'] ?? 0) + (int) ($used_data_3xui['obj']['down'] ?? 0))) <= 0)
                 $user_data['client']['enable'] = "limited";
         }
         if (intval($user_data['client']['expiryTime']) != 0) {
@@ -140,7 +140,8 @@ class XuiSinglePanelDriver extends BasePanelDriver
         $resetMode = $user_data['client']['trafficReset'] ?? 'never';
         $autoReset = $resetDays > 0 || !in_array($resetMode, ['', 'never'], true);
         $linksub = $Get_Data_Panel['linksubx'] . "/{$user_data['client']['subId']}";
-        $used_data_3xui['obj']['lastOnline'] = $used_data_3xui['obj']['lastOnline'] == 0 ? "offline" : date('Y-m-d H:i:s', $used_data_3xui['obj']['lastOnline'] / 1000);
+        $lastOnlineRaw = (int) ($used_data_3xui['obj']['lastOnline'] ?? 0);
+        $used_data_3xui['obj']['lastOnline'] = $lastOnlineRaw == 0 ? "offline" : date('Y-m-d H:i:s', (int) ($lastOnlineRaw / 1000));
         $links_user = outputlink($linksub);
         if (isBase64($links_user))
             $links_user = base64_decode($links_user);
@@ -153,9 +154,9 @@ class XuiSinglePanelDriver extends BasePanelDriver
             'data_limit' => $user_data['client']['totalGB'],
             'expire' => $expire,
             'expiry_time' => $user_data['client']['expiryTime'],
-            'online_at' => $used_data_3xui['obj']['lastOnline'],
+            'online_at' => $used_data_3xui['obj']['lastOnline'] ?? null,
             'data_limit_reset' => $autoReset ? 'month' : 'no_reset',
-            'used_traffic' => $used_data_3xui['obj']['up'] + $used_data_3xui['obj']['down'],
+            'used_traffic' => (int) ($used_data_3xui['obj']['up'] ?? 0) + (int) ($used_data_3xui['obj']['down'] ?? 0),
             'links' => $links_user,
             'subscription_url' => $linksub,
             'sub_updated_at' => null,

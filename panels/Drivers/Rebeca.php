@@ -81,7 +81,7 @@ class RebecaPanelDriver extends BasePanelDriver
                 if ($invoice != false) {
                     $sub_url = "https://$domainhosts/sub/" . $invoice['id_invoice'];
                 }
-                if ($UsernameData['online_at']) {
+                if (!empty($UsernameData['online_at'])) {
                     $dateTime = new DateTime($UsernameData['online_at'], new DateTimeZone('UTC'));
                     $dateTime->setTimezone(new DateTimeZone('Asia/Tehran'));
                     $online_at = date('Y/m/d H:i:s', $dateTime->getTimestamp());
@@ -89,18 +89,18 @@ class RebecaPanelDriver extends BasePanelDriver
                     $online_at = null;
                 }
                 $Output = array(
-                    'status' => $UsernameData['status'],
-                    'username' => $UsernameData['username'],
+                    'status' => $UsernameData['status'] ?? null,
+                    'username' => $UsernameData['username'] ?? $username,
                     'data_limit' => $UsernameData['data_limit'] ?? 0,
-                    'expire' => $UsernameData['expire'] ? $UsernameData['expire'] : 0,
+                    'expire' => !empty($UsernameData['expire']) ? $UsernameData['expire'] : 0,
                     'online_at' => $online_at,
-                    'used_traffic' => $UsernameData['used_traffic'],
-                    'links' => $UsernameData['links'],
+                    'used_traffic' => $UsernameData['used_traffic'] ?? 0,
+                    'links' => $UsernameData['links'] ?? [],
                     'subscription_url' => $sub_url,
-                    'sub_updated_at' => $UsernameData['sub_updated_at'],
-                    'sub_last_user_agent' => $UsernameData['sub_last_user_agent'],
+                    'sub_updated_at' => $UsernameData['sub_updated_at'] ?? null,
+                    'sub_last_user_agent' => $UsernameData['sub_last_user_agent'] ?? null,
                     'uuid' => null,
-                    'data_limit_reset' => $UsernameData['data_limit_reset_strategy']
+                    'data_limit_reset' => $UsernameData['data_limit_reset_strategy'] ?? null
                 );
             }
         }

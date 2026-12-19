@@ -22,6 +22,7 @@ function mirza_cron_jobs(): array
         ['job' => 'backupbot', 'schedule' => '0 */5 * * *', 'title' => 'پشتیبان‌گیری ربات‌ساز'],
         ['job' => 'lottery', 'schedule' => '*/1 * * * *', 'title' => 'قرعه‌کشی و امتیازات'],
         ['job' => 'shop_alerts', 'schedule' => '*/10 * * * *', 'title' => 'هشدار کمبود موجودی و سفارش دستی فروشگاه'],
+        ['job' => 'outage_radar', 'schedule' => '*/15 * * * *', 'title' => 'به‌روزرسانی رادار اختلال اینترنت کشور'],
     ];
 }
 

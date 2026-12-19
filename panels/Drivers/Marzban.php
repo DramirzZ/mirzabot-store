@@ -202,10 +202,10 @@ class MarzbanPanelDriver extends BasePanelDriver
             );
         }
         $UsernameData = json_decode($UsernameData['body'] ?? '', true);
-        if (is_array($UsernameData) && isset($UsernameData['detail']) && $UsernameData['detail'] != "User successfully deleted") {
+        if (is_array($UsernameData) && isset($UsernameData['detail']) && $UsernameData['detail'] !== "User successfully deleted") {
             $Output = array(
                 'status' => 'Unsuccessful',
-                'msg' => $UsernameData['detail']
+                'msg' => (string) $UsernameData['detail']
             );
         } else {
             $Output = array(
@@ -224,8 +224,13 @@ class MarzbanPanelDriver extends BasePanelDriver
         $config = $vars['config'];
         if (isPasarguardPanel($Get_Data_Panel)) {
             $result = getuser($username, $name_panel);
-            $result = json_decode($result['body'] ?? '', true);
-            $config['proxy_settings'] = $result['proxy_settings'] ?? [];
+            if (!empty($result['error'])) {
+                return array('status' => false, 'msg' => $result['error']);
+            }
+            $decodedResult = json_decode($result['body'] ?? '', true);
+            if (is_array($decodedResult) && array_key_exists('proxy_settings', $decodedResult)) {
+                $config['proxy_settings'] = $decodedResult['proxy_settings'];
+            }
         }
         $modify = Modifyuser($name_panel, $username, $config);
         if (!empty($modify['error'])) {
@@ -233,10 +238,12 @@ class MarzbanPanelDriver extends BasePanelDriver
                 'status' => false,
                 'msg' => $modify['error']
             );
-        } elseif (!empty($modify['status']) && $modify['status'] == 500) {
+        } elseif (!empty($modify['status']) && (int) $modify['status'] >= 400) {
+            $errBody = json_decode($modify['body'] ?? '', true);
+            $errDetail = is_array($errBody) ? ($errBody['detail'] ?? '') : '';
             return array(
                 'status' => false,
-                'msg' => 'error code : ' . $modify['status']
+                'msg' => $errDetail !== '' ? $errDetail : ('error code : ' . $modify['status'])
             );
         }
         $modifycheck = json_decode($modify['body'], true);
@@ -263,12 +270,17 @@ class MarzbanPanelDriver extends BasePanelDriver
             $status = "active";
         }
         $configs = array("status" => $status);
-        $this->Modifyuser($username, $name_panel, $configs);
-        $Output = array(
+        $res = $this->Modifyuser($username, $name_panel, $configs);
+        if (is_array($res) && array_key_exists('status', $res) && $res['status'] === false) {
+            return array(
+                'status' => 'Unsuccessful',
+                'msg' => $res['msg'] ?? 'Failed to update user status'
+            );
+        }
+        return array(
             'status' => 'successful',
             'msg' => null
         );
-        return $Output;
     }
 
     public function resetUsage(array $vars)

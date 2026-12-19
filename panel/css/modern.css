@@ -263,3 +263,223 @@ button.is-loading {
     flex: 0 0 auto;
   }
 }
+
+/* ==========================================================================
+   Outage Radar & User Diagnostics Components (Obsidian & Crimson Compatible)
+   Zero overrides of global .card / .btn tokens; respects reduced motion.
+   ========================================================================== */
+@keyframes radarPulseDot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-color, var(--ok, #22C55E)) 60%, transparent); }
+  70% { box-shadow: 0 0 0 9px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes radarRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.pulse-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--dot-color, var(--ok, #22C55E));
+  vertical-align: middle;
+  margin-inline-end: 6px;
+  animation: radarPulseDot 2.1s infinite ease-out;
+}
+
+.radar-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  border-inline-start: 4px solid var(--radar-color, var(--ac, #E11D48));
+}
+
+.radar-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.radar-hero-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.radar-dish {
+  width: 88px;
+  height: 88px;
+  flex: 0 0 88px;
+}
+
+.radar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.radar-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.18;
+  stroke-width: 1;
+}
+
+.radar-axis {
+  stroke: currentColor;
+  stroke-opacity: 0.12;
+  stroke-width: 1;
+}
+
+.radar-sweep {
+  transform-origin: 60px 60px;
+  animation: radarRotate 4.8s linear infinite;
+}
+
+.radar-core {
+  filter: drop-shadow(0 0 6px var(--radar-color, var(--ok, #22C55E)));
+}
+
+.radar-eyebrow {
+  font-size: 0.78rem;
+  color: var(--mute, #8B8E9F);
+  margin-bottom: 4px;
+}
+
+.radar-title {
+  margin: 0 0 4px;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.radar-meta {
+  font-size: 0.8rem;
+  color: var(--mute, #8B8E9F);
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.radar-card {
+  padding: 18px 20px;
+  border-top: 2px solid var(--card-signal, var(--ac, #E11D48));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.radar-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.radar-source-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.radar-source-time {
+  font-size: 0.74rem;
+  color: var(--mute, #8B8E9F);
+  margin-top: 2px;
+}
+
+.radar-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-detail {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--text2, inherit);
+}
+
+.radar-spark {
+  width: 100%;
+  height: 74px;
+  display: block;
+}
+
+.radar-caption {
+  font-size: 0.72rem;
+  color: var(--mute, #8B8E9F);
+}
+
+.radar-empty-chart {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--mute, #8B8E9F);
+  border: 1px dashed var(--bd, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+}
+
+.radar-event-list {
+  margin: 0;
+  padding-inline-start: 16px;
+  font-size: 0.8rem;
+  line-height: 1.7;
+}
+
+.radar-ref-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.radar-err {
+  font-size: 0.74rem;
+  color: var(--no, #FB375F);
+}
+
+.diag-card-pad {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.diag-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.diag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: var(--sf2, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.12));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-sweep,
+  .pulse-dot {
+    animation: none !important;
+  }
+}

@@ -163,6 +163,16 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
             <span class="nav-icon"><?= icon('wallet') ?></span><span
               class="nav-label"><?= htmlspecialchars(panelShopT('nav_vouchers'), ENT_QUOTES, 'UTF-8') ?></span>
           </a>
+          <a href="outage_radar.php" class="nav-item <?= $activeNav === 'outage_radar' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?>">
+            <span class="nav-icon"><?= icon('chart') ?></span><span
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_outage_radar'), ENT_QUOTES, 'UTF-8') ?></span>
+          </a>
+          <a href="user_diagnostics.php" class="nav-item <?= $activeNav === 'user_diagnostics' ? 'active' : '' ?>"
+            title="<?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?>">
+            <span class="nav-icon"><?= icon('search') ?></span><span
+              class="nav-label"><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></span>
+          </a>
           <a href="audit_log.php" class="nav-item <?= $activeNav === 'audit_log' ? 'active' : '' ?>"
             title="<?= htmlspecialchars(panelShopT('nav_audit_log'), ENT_QUOTES, 'UTF-8') ?>">
             <span class="nav-icon"><?= icon('invoice') ?></span><span

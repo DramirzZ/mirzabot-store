@@ -34,13 +34,38 @@ try {
     $totalBytes = max(0, (int) ($DataUserOut['data_limit'] ?? 0));
     $expireTs = max(0, (int) ($DataUserOut['expire'] ?? 0));
     header('profile-update-interval: 6');
-    header('content-disposition: attachment; filename="' . preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $nameloc['username']) . '"');
     if ($totalBytes > 0 || $expireTs > 0 || $usedBytes > 0) {
         header("subscription-userinfo: upload=0; download={$usedBytes}; total={$totalBytes}; expire={$expireTs}");
     }
     $payload = implode("\n", $links);
     $format = strtolower(trim((string) ($_GET['format'] ?? '')));
-    $ua = strtolower((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    $rawUa = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../panels/UserDiagnostics.php')) {
+        try {
+            require_once __DIR__ . '/../panels/UserDiagnostics.php';
+            diag_record_sub_fetch($pdo, $nameloc, $rawUa);
+        } catch (Throwable $diagErr) {
+            error_log('sub telemetry error: ' . $diagErr->getMessage());
+        }
+    }
+    $ua = strtolower($rawUa);
+    $isVpnClient = (bool) preg_match('/(v2rayng|v2rayn|shadowrocket|streisand|hiddify|v2box|nekobox|nekoray|karing|foxray|clash|sing-box|curl|wget)/i', $ua);
+    $acceptHtml = str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'text/html');
+    if ($format === '' && !$isVpnClient && $acceptHtml && is_file(__DIR__ . '/portal.php')) {
+        $portalLang = strtolower(trim((string) ($_GET['lang'] ?? 'fa')));
+        if (!in_array($portalLang, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
+            $portalLang = 'fa';
+        }
+        $radarSnap = ['status' => 'unknown', 'label_fa' => 'نامشخص', 'label' => 'Unknown'];
+        if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../panels/OutageRadar.php')) {
+            require_once __DIR__ . '/../panels/OutageRadar.php';
+            $radarSnap = radar_cross_reference($pdo, 'IR', $portalLang);
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        require __DIR__ . '/portal.php';
+        exit;
+    }
+    header('content-disposition: attachment; filename="' . preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $nameloc['username']) . '"');
     $wantsBase64 = $format === 'base64'
         || ($format === '' && preg_match('/(v2rayng|v2rayn|shadowrocket|streisand|hiddify|v2box|nekobox|nekoray|karing|foxray)/i', $ua));
     echo $wantsBase64 ? base64_encode($payload) : $payload;

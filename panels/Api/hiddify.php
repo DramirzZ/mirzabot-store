@@ -9,17 +9,26 @@ function getdatauser($username, $location)
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_HTTPGET, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT_MS, ($GLOBALS['request_exec_timeout'] ?? null) ?: 4000);
+    $allowInsecure = in_array(strtolower(trim((string) (getenv('MIRZA_ALLOW_INSECURE_SSL') ?: '0'))), ['1', 'true', 'on', 'yes'], true);
+    curl_setopt($ch, CURLOPT_TIMEOUT_MS, ($GLOBALS['request_exec_timeout'] ?? null) ?: 10000);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, !$allowInsecure);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $allowInsecure ? 0 : 2);
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Authorization: Basic ' . base64_encode("{$marzban_list_get['secret_code']}:")
     ));
 
     $output = curl_exec($ch);
+    if ($output === false) {
+        return ['message' => curl_error($ch) ?: 'Hiddify request failed', 'error' => true];
+    }
     $data_useer = json_decode($output, true);
+    if (!is_array($data_useer)) {
+        return ['message' => 'Invalid JSON response from Hiddify', 'error' => true];
+    }
     if (isset($data_useer['message']))
         return $data_useer;
-    if (!isset($data_useer) || count($data_useer) == 0)
+    if (count($data_useer) == 0)
         return [];
     foreach ($data_useer as $data) {
         if (!isset($data['name']))

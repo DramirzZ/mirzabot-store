@@ -80,18 +80,18 @@ class MirzaAgentPanelDriver extends BasePanelDriver
                 $UsernameData['subscription_url'] = "https://$domainhosts/sub/" . $invoice['id_invoice'];
             }
             $Output = array(
-                'status' => $UsernameData['status'],
-                'username' => $UsernameData['username'],
-                'data_limit' => $UsernameData['data_limit'],
-                'expire' => $UsernameData['expire'] ? $UsernameData['expire'] : 0,
-                'online_at' => $UsernameData['online_at'],
-                'used_traffic' => $UsernameData['used_traffic'],
-                'links' => $UsernameData['links'],
-                'subscription_url' => $UsernameData['subscription_url'],
-                'sub_updated_at' => $UsernameData['sub_updated_at'],
-                'sub_last_user_agent' => $UsernameData['sub_last_user_agent'],
-                'uuid' => $UsernameData['uuid'],
-                'data_limit_reset' => $UsernameData['data_limit_reset']
+                'status' => $UsernameData['status'] ?? null,
+                'username' => $UsernameData['username'] ?? $username,
+                'data_limit' => $UsernameData['data_limit'] ?? 0,
+                'expire' => !empty($UsernameData['expire']) ? $UsernameData['expire'] : 0,
+                'online_at' => $UsernameData['online_at'] ?? null,
+                'used_traffic' => $UsernameData['used_traffic'] ?? 0,
+                'links' => $UsernameData['links'] ?? [],
+                'subscription_url' => $UsernameData['subscription_url'] ?? null,
+                'sub_updated_at' => $UsernameData['sub_updated_at'] ?? null,
+                'sub_last_user_agent' => $UsernameData['sub_last_user_agent'] ?? null,
+                'uuid' => $UsernameData['uuid'] ?? null,
+                'data_limit_reset' => $UsernameData['data_limit_reset'] ?? null
             );
         }
         return $Output;

@@ -125,12 +125,12 @@ class MarzneshinPanelDriver extends BasePanelDriver
                     'username' => $UsernameData['username'],
                     'data_limit' => $UsernameData['data_limit'],
                     'expire' => $expiretime,
-                    'online_at' => $UsernameData['online_at'],
-                    'used_traffic' => $UsernameData['used_traffic'],
+                    'online_at' => $UsernameData['online_at'] ?? null,
+                    'used_traffic' => $UsernameData['used_traffic'] ?? 0,
                     'links' => $links_user,
-                    'subscription_url' => $UsernameData['subscription_url'],
-                    'sub_updated_at' => $UsernameData['sub_updated_at'],
-                    'sub_last_user_agent' => $UsernameData['sub_last_user_agent'],
+                    'subscription_url' => $UsernameData['subscription_url'] ?? null,
+                    'sub_updated_at' => $UsernameData['sub_updated_at'] ?? null,
+                    'sub_last_user_agent' => $UsernameData['sub_last_user_agent'] ?? null,
                     'uuid' => null
                 );
             }
@@ -217,16 +217,26 @@ class MarzneshinPanelDriver extends BasePanelDriver
         $DataUserOut = $vars['DataUserOut'];
         $name_panel = $vars['name_panel'];
         $username = $vars['username'];
-        if ($DataUserOut['status'] == "active") {
-            disableduser($name_panel, $username);
+        if (($DataUserOut['status'] ?? '') == "active") {
+            $resp = disableduser($name_panel, $username);
         } else {
-            enableuser($name_panel, $username);
+            $resp = enableuser($name_panel, $username);
         }
-        $Output = array(
+        if (!is_array($resp)) {
+            return array('status' => 'Unsuccessful', 'msg' => 'Invalid response from Marzneshin panel');
+        }
+        if (!empty($resp['error'])) {
+            return array('status' => 'Unsuccessful', 'msg' => $resp['error']);
+        }
+        if (isset($resp['status']) && (int) $resp['status'] >= 400) {
+            $decoded = json_decode($resp['body'] ?? '', true);
+            $detail = is_array($decoded) ? ($decoded['detail'] ?? $decoded['message'] ?? '') : '';
+            return array('status' => 'Unsuccessful', 'msg' => $detail !== '' ? $detail : 'HTTP ' . $resp['status']);
+        }
+        return array(
             'status' => 'successful',
             'msg' => null
         );
-        return $Output;
     }
 
     public function resetUsage(array $vars)

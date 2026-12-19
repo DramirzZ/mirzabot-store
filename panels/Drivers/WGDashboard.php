@@ -59,10 +59,11 @@ class WGDashboardPanelDriver extends BasePanelDriver
                     'msg' => $download_config['error']
                 );
             }
-            $download_config = json_decode($download_config['body'], true)['data'];
+            $downloadDecoded = json_decode($download_config['body'] ?? '', true);
+            $download_config = is_array($downloadDecoded) ? ($downloadDecoded['data'] ?? []) : [];
             $Output['status'] = 'successful';
             $Output['username'] = $usernameC;
-            $Output['subscription_url'] = strval($download_config['file']);
+            $Output['subscription_url'] = strval($download_config['file'] ?? '');
             $Output['configs'] = [];
         }
         return $Output;
@@ -302,7 +303,13 @@ class WGDashboardPanelDriver extends BasePanelDriver
             );
             deletejob($panel['name_panel'], $datam);
         } else {
-            $this->ResetUserDataUsage($username_account, $panel['name_panel']);
+            $resetRes = $this->ResetUserDataUsage($username_account, $panel['name_panel']);
+            if (is_array($resetRes) && isset($resetRes['status']) && $resetRes['status'] === false) {
+                return array(
+                    'status' => false,
+                    'msg' => $resetRes['msg'] ?? 'Failed to reset WGDashboard usage'
+                );
+            }
         }
         $log = setjob($panel['name_panel'], "total_data", $new_limit / pow(1024, 3), $datauser['id']);
         return array(

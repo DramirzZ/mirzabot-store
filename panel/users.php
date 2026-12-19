@@ -115,6 +115,7 @@ include __DIR__ . '/inc/layout_head.php';
             <?php if ($search || $status || $role): ?>
                 <a href="users.php" class="btn-link" style="font-size:.78rem;white-space:nowrap"><?= $textbotlang['panel']['usersAllStatuses'] ?></a>
             <?php endif; ?>
+            <a href="user_diagnostics.php<?= $search !== '' ? '?username=' . urlencode($search) : '' ?>" class="btn btn-ghost" style="white-space:nowrap"><?= htmlspecialchars(panelShopT('nav_user_diagnostics'), ENT_QUOTES, 'UTF-8') ?></a>
         </form>
     </div>
 
