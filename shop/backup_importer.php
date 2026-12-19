@@ -430,7 +430,7 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
         }
     };
 
-    $stats = ['users' => 0, 'categories' => 0, 'panels' => 0, 'products' => 0, 'discounts' => 0, 'payments' => 0, 'shop_products' => 0, 'shop_stock' => 0];
+    $stats = ['users' => 0, 'categories' => 0, 'panels' => 0, 'products' => 0, 'invoices' => 0, 'discounts' => 0, 'payments' => 0, 'shop_products' => 0, 'shop_stock' => 0];
     $panelIdToName = [];
     $serviceIdToConfig = [];
     $catIdToName = [];
@@ -461,7 +461,7 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
         $ins = $pdo->prepare("
             INSERT INTO user (id, step, username, Balance, number, User_Status, lang, register, agent, limit_usertest, roll_Status, verify)
             VALUES (?, 'home', 'none', ?, ?, ?, 'fa', ?, 'f', 1, 0, 'none')
-            ON DUPLICATE KEY UPDATE Balance = GREATEST(Balance, VALUES(Balance)), number = IF(number='none' OR number='', VALUES(number), number)
+            ON DUPLICATE KEY UPDATE Balance = VALUES(Balance), number = IF(VALUES(number) != 'none' AND VALUES(number) != '', VALUES(number), number)
         ");
         foreach ($rows as $r) {
             $id = (string) ($r['id'] ?? '');
@@ -621,15 +621,78 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
             if ($checkPay->fetchColumn()) {
                 continue;
             }
-            $rawTime = (string) ($pr['time'] ?? $pr['created_at'] ?? date('Y/m/d H:i:s'));
-            $method = (string) ($pr['Payment_Method'] ?? $pr['gateway'] ?? $pr['method'] ?? 'imported');
-            $rawStatus = strtolower((string) ($pr['payment_Status'] ?? $pr['status'] ?? 'paid'));
-            $status = in_array($rawStatus, ['paid', 'completed', 'success', 'confirmed', '1', 'true'], true) ? 'paid' : 'Unpaid';
+            $rawTime = (string) ($pr['time'] ?? $pr['payment_time'] ?? $pr['created_at'] ?? date('Y/m/d H:i:s'));
+            $method = (string) ($pr['Payment_Method'] ?? $pr['gw_type'] ?? $pr['gateway'] ?? $pr['method'] ?? 'imported');
+            $rawStatus = strtolower((string) ($pr['payment_Status'] ?? $pr['payment_status'] ?? $pr['status'] ?? 'paid'));
+            $status = in_array($rawStatus, ['paid', 'completed', 'success', 'confirmed', 'accepted', '1', 'true'], true) ? 'paid' : 'Unpaid';
             $ref = (string) ($pr['dec_not_confirmed'] ?? $pr['ref_id'] ?? $pr['authority'] ?? '');
             $insPay->execute([$uid, $ordId, $rawTime, $price, $method, $status, $ref]);
             $stats['payments']++;
         }
         break;
+    }
+
+    // 4d. Active VPN Subscriptions & Orders -> invoice
+    if ($tableExists('subscription') || $tableExists('invoice')) {
+        $latestInvBySub = [];
+        $latestInvByUser = [];
+        if ($tableExists('invoice')) {
+            $iRows = $pdo->query("SELECT * FROM " . $tbl('invoice') . " ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($iRows as $ir) {
+                $sid = (int) ($ir['subscription_id'] ?? 0);
+                $un = trim((string) ($ir['username'] ?? ''));
+                if ($sid > 0) {
+                    $latestInvBySub[$sid] = $ir;
+                }
+                if ($un !== '') {
+                    $latestInvByUser[$un] = $ir;
+                }
+            }
+        }
+
+        $checkInv = $pdo->prepare("SELECT id_invoice FROM invoice WHERE username = ? AND Service_location = ? LIMIT 1");
+        $insInv = $pdo->prepare("
+            INSERT INTO invoice
+            (id_invoice, id_user, username, Service_location, time_sell, name_product, price_product, Volume, Service_time, uuid, note, Status, payable_amount, discount_code, sales_channel)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'bot')
+        ");
+
+        if ($tableExists('subscription')) {
+            $subRows = $pdo->query("SELECT * FROM " . $tbl('subscription') . " ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($subRows as $sr) {
+                $uname = trim((string) ($sr['username'] ?? ''));
+                $uid = (string) ($sr['user_id'] ?? '');
+                if ($uname === '' || $uid === '') {
+                    continue;
+                }
+                $invMeta = $latestInvBySub[(int) $sr['id']] ?? $latestInvByUser[$uname] ?? [];
+                $loc = trim((string) ($invMeta['server_name'] ?? ''));
+                if ($loc === '') {
+                    $loc = $panelIdToName[(int) ($sr['server_id'] ?? 0)] ?? 'main';
+                }
+                $checkInv->execute([$uname, $loc]);
+                if ($checkInv->fetchColumn()) {
+                    continue;
+                }
+                $idInv = 'DD' . (int) $sr['id'] . '_' . substr(md5($uname . ':' . $loc), 0, 6);
+                $rawDate = $sr['insert_date'] ?? ($invMeta['creation_date'] ?? '');
+                $timeSell = is_numeric($rawDate) ? (string) $rawDate : (!empty($rawDate) ? (string) (strtotime((string) $rawDate) ?: time()) : (string) time());
+                $prodName = trim((string) ($invMeta['product_name'] ?? (!empty($sr['is_test']) ? 'اکانت تست' : 'سرویس انتقال‌یافته')));
+                $price = max(0, (int) round((float) ($invMeta['product_price'] ?? $invMeta['total_amount'] ?? 0)));
+                $vol = max(0, (float) ($invMeta['product_traffic'] ?? 0));
+                $days = (int) ($invMeta['product_expiry'] ?? 0);
+                if (($invMeta['product_expiry_unit'] ?? 'day') === 'hour' && $days > 0) {
+                    $days = max(1, (int) ceil($days / 24));
+                }
+                $uuid = (string) ($sr['uuid'] ?? '');
+                $note = (string) ($sr['account_note'] ?? '');
+                $st = !empty($sr['delete_requested']) ? 'disabled' : 'active';
+                $payable = max(0, (int) round((float) ($invMeta['payable_amount'] ?? $price)));
+                $disc = (string) ($invMeta['gift_code'] ?? '');
+                $insInv->execute([$idInv, $uid, $uname, $loc, $timeSell, $prodName, (string) $price, (string) $vol, (string) $days, $uuid, $note, $st, (string) $payable, $disc]);
+                $stats['invoices']++;
+            }
+        }
     }
 
     // 5. Custom Digital Products & Stock -> shop_categories, shop_products, shop_stock_items
@@ -692,7 +755,7 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
 function backupImportDdBotSql(PDO $pdo, string $sql): array
 {
     $prefix = '_dd_tmp_';
-    $wanted = ['user', 'product_category', 'panel', 'product', 'service', 'gift_code', 'payment_report', 'payment', 'payments', 'transaction', 'transactions', 'custom_product', 'custom_product_stock'];
+    $wanted = ['user', 'product_category', 'panel', 'product', 'service', 'subscription', 'invoice', 'gift_code', 'payment_report', 'payment', 'payments', 'transaction', 'transactions', 'custom_product', 'custom_product_stock'];
     $statements = backupSplitSqlStatements(preg_replace('/^\xEF\xBB\xBF/', '', $sql));
     $errors = [];
 
@@ -752,11 +815,12 @@ function backupImportDdBotSql(PDO $pdo, string $sql): array
         'skipped' => 0,
         'errors' => $errors,
         'summary' => sprintf(
-            'DD Bot Auto-Converted: %d users, %d categories, %d panels, %d VPN products, %d discounts, %d payments, %d shop products, %d stock items',
+            'DD Bot Auto-Converted: %d users, %d categories, %d panels, %d VPN products, %d subscriptions/invoices, %d discounts, %d payments, %d shop products, %d stock items',
             $stats['users'],
             $stats['categories'],
             $stats['panels'],
             $stats['products'],
+            $stats['invoices'],
             $stats['discounts'],
             $stats['payments'],
             $stats['shop_products'],
