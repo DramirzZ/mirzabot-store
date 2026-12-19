@@ -570,8 +570,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     return;
 } elseif ($text === '/radar' || $datain === 'user_radar_status') {
     require_once __DIR__ . '/core/UserBotHub.php';
-    $baseUrl = isset($domainhosts) ? ('https://' . preg_replace('#^https?://#i', '', (string) $domainhosts)) : '';
-    $pl = user_hub_radar_payload($pdo, (string) ($user['lang'] ?? 'fa'), $baseUrl);
+    $statusUrl = (string) config_get('setting', 'public_status_url', '');
+    $pl = user_hub_radar_payload($pdo, (string) ($user['lang'] ?? 'fa'), $statusUrl);
     if ($datain === 'user_radar_status') {
         Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     } else {

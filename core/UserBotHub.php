@@ -218,54 +218,122 @@ function user_hub_menu_payload(string $lang = 'fa'): array
     ];
 }
 
-function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $baseUrl = ''): array
+function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBaseUrl = ''): array
 {
     $l = user_hub_lang($lang);
     $tx = user_hub_texts($l);
 
-    $radar = ['status' => 'unknown', 'label' => '—', 'score' => null];
+    $radarStatus = 'unknown';
     if (is_file(__DIR__ . '/../panels/OutageRadar.php')) {
         try {
             require_once __DIR__ . '/../panels/OutageRadar.php';
-            $radar = radar_cross_reference($pdo, 'IR', $l);
+            $r = radar_cross_reference($pdo, 'IR', $l);
+            $radarStatus = (string) ($r['status'] ?? 'unknown');
         } catch (Throwable $e) {
         }
     }
-    $dot = match ((string) ($radar['status'] ?? 'unknown')) {
-        'normal'       => '🟢',
-        'degraded'     => '🟡',
-        'major_outage' => '🔴',
-        default        => '⚪',
-    };
 
-    $msg = $tx['radar_head'];
-    $msg .= sprintf($tx['radar_ir'], $dot . ' ' . htmlspecialchars((string) ($radar['label'] ?: $radar['status']), ENT_QUOTES, 'UTF-8'));
-    if ($radar['score'] !== null) {
-        $msg .= sprintf($tx['radar_score'], (string) (int) $radar['score']);
-    }
-
-    $msg .= $tx['radar_srv'];
-    $healthMap = ['by_id' => []];
+    // Aggregate panel health internally — NEVER expose panel names, counts, percentages, or latency
+    $upCnt = 0;
+    $degCnt = 0;
+    $downCnt = 0;
     if (is_file(__DIR__ . '/NodeHealthGuard.php')) {
         require_once __DIR__ . '/NodeHealthGuard.php';
         $healthMap = node_health_badge_map($pdo);
-    }
-    try {
-        $panels = $pdo->query("SELECT id, name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($panels as $p) {
-            $h = $healthMap['by_id'][(int) $p['id']] ?? ['badge' => '⚪', 'latency_ms' => 0, 'status' => 'unknown'];
-            $lat = !empty($h['latency_ms']) ? (' · ' . (int) $h['latency_ms'] . 'ms') : '';
-            $msg .= '• ' . $h['badge'] . ' <b>' . htmlspecialchars((string) $p['name_panel'], ENT_QUOTES, 'UTF-8') . "</b>{$lat}\n";
+        foreach ($healthMap['by_id'] as $h) {
+            $st = (string) ($h['status'] ?? 'unknown');
+            if ($st === 'up') {
+                $upCnt++;
+            } elseif ($st === 'degraded') {
+                $degCnt++;
+            } elseif ($st === 'down') {
+                $downCnt++;
+            }
         }
-    } catch (Throwable $e) {
+    }
+    $tot = $upCnt + $degCnt + $downCnt;
+    if ($tot === 0) {
+        $svcBand = 'unknown';
+    } elseif ($downCnt === $tot || ($upCnt === 0 && $downCnt > 0)) {
+        $svcBand = 'down';
+    } elseif ($downCnt > 0 || $degCnt > 0 || $radarStatus === 'major_outage') {
+        $svcBand = 'fluct';
+    } else {
+        $svcBand = 'good';
     }
 
-    $msg .= $tx['radar_note'];
+    $bandText = [
+        'fa' => [
+            'svc_good'    => '🟢 وضعیت اتصال اشتراک مناسب و پایدار است.',
+            'svc_fluct'   => '🟡 اتصال در برخی اپراتورها با نوسان همراه است.',
+            'svc_down'    => '🔴 اختلال شدید — اتصال موقتاً قطع یا ناپایدار است.',
+            'svc_unknown' => '⚪ در حال بررسی وضعیت اتصال.',
+            'net_good'    => '🟢 وضعیت اینترنت کشور عادی و پایدار است.',
+            'net_fluct'   => '🟡 افت کیفیت و نوسان در اینترنت کشور مشاهده می‌شود.',
+            'net_down'    => '🔴 اختلال گسترده در اینترنت کشور گزارش شده است.',
+            'net_unknown' => '⚪ در حال بررسی وضعیت اینترنت کشور.',
+        ],
+        'en' => [
+            'svc_good'    => '🟢 Subscription connection is healthy and stable.',
+            'svc_fluct'   => '🟡 Minor connection fluctuations on some ISPs.',
+            'svc_down'    => '🔴 Severe disruption — connection is temporarily down.',
+            'svc_unknown' => '⚪ Checking connection status.',
+            'net_good'    => '🟢 National internet conditions are normal.',
+            'net_fluct'   => '🟡 Partial internet degradation detected.',
+            'net_down'    => '🔴 Widespread internet disruption detected.',
+            'net_unknown' => '⚪ Checking internet status.',
+        ],
+        'ar' => [
+            'svc_good'    => '🟢 حالة اتصال الاشتراك مستقرة ومناسبة.',
+            'svc_fluct'   => '🟡 تذبذب بسيط في الاتصال لدى بعض المزودين.',
+            'svc_down'    => '🔴 انقطاع أو اضطراب مؤقت في الاتصال.',
+            'svc_unknown' => '⚪ جارٍ فحص حالة الاتصال.',
+            'net_good'    => '🟢 حالة الإنترنت طبيعية ومستقرة.',
+            'net_fluct'   => '🟡 تراجع جزئي في جودة الإنترنت.',
+            'net_down'    => '🔴 انقطاع واسع في الإنترنت.',
+            'net_unknown' => '⚪ جارٍ فحص حالة الإنترنت.',
+        ],
+        'ru' => [
+            'svc_good'    => '🟢 Подключение стабильно и работает штатно.',
+            'svc_fluct'   => '🟡 Небольшие колебания у отдельных провайдеров.',
+            'svc_down'    => '🔴 Сбой — соединение временно недоступно.',
+            'svc_unknown' => '⚪ Проверка статуса соединения.',
+            'net_good'    => '🟢 Сеть работает в обычном режиме.',
+            'net_fluct'   => '🟡 Зафиксировано снижение качества сети.',
+            'net_down'    => '🔴 Зафиксирован масштабный сбой интернета.',
+            'net_unknown' => '⚪ Проверка состояния сети.',
+        ],
+        'zh' => [
+            'svc_good'    => '🟢 订阅连接状态良好且稳定。',
+            'svc_fluct'   => '🟡 部分运营商线路存在轻微波动。',
+            'svc_down'    => '🔴 严重中断 — 连接暂时不可用。',
+            'svc_unknown' => '⚪ 正在检测连接状态。',
+            'net_good'    => '🟢 本地网络整体正常。',
+            'net_fluct'   => '🟡 检测到局部网络波动。',
+            'net_down'    => '🔴 检测到大规模网络中断。',
+            'net_unknown' => '⚪ 正在检测网络状态。',
+        ],
+    ][$l];
+
+    $netKey = match ($radarStatus) {
+        'normal'       => 'net_good',
+        'degraded'     => 'net_fluct',
+        'major_outage' => 'net_down',
+        default        => 'net_unknown',
+    };
+
+    $msg = $tx['radar_head'];
+    $msg .= $bandText['svc_' . $svcBand] . "\n";
+    $msg .= $bandText[$netKey] . "\n";
 
     $kb = [];
-    $statusUrl = trim($baseUrl) !== '' ? (rtrim($baseUrl, '/') . '/status.php?lang=' . $l) : '';
-    if ($statusUrl !== '' && preg_match('#^https?://#i', $statusUrl)) {
-        $kb[] = [['text' => $tx['btn_status_web'], 'url' => $statusUrl]];
+    $publicUrl = trim($statusBaseUrl);
+    if ($publicUrl === '' && function_exists('config_get')) {
+        $publicUrl = trim((string) config_get('setting', 'public_status_url', ''));
+    }
+    if ($publicUrl !== '' && preg_match('#^https?://#i', $publicUrl)) {
+        $sep = str_contains($publicUrl, '?') ? '&' : '?';
+        $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l]];
     }
     $kb[] = [
         ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_status'],
