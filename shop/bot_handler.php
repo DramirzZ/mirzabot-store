@@ -285,7 +285,14 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
                     [menuInlineBtn('shop', 'btn_back', shopT('btn_back', $user), 'shop_home')],
                 ],
             ]);
-            sendmessage($from_id, shopT('api_key_card', $user, ['key' => $key, 'base' => $base]), $kb, 'HTML');
+            if (str_starts_with($key, 'sha256:')) {
+                $displayKey = ($user['lang'] ?? 'fa') === 'fa'
+                    ? '🔒 [کلید ذخیره و رمزنگاری شده است — برای دریافت کلید جدید روی Revoke بزنید]'
+                    : '🔒 [Key is hashed and stored securely — click Revoke to issue a new key]';
+            } else {
+                $displayKey = $key;
+            }
+            sendmessage($from_id, shopT('api_key_card', $user, ['key' => $displayKey, 'base' => $base]), $kb, 'HTML');
             return true;
         }
     }

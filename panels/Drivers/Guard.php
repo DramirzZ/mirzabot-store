@@ -218,9 +218,23 @@ class GuardPanelDriver extends BasePanelDriver
         $DataUserOut = $vars['DataUserOut'];
 
         if (($DataUserOut['status'] ?? '') === 'active') {
-            disableduser_guard($name_panel, $username);
+            $res = disableduser_guard($name_panel, $username);
         } else {
-            enableuser_guard($name_panel, $username);
+            $res = enableuser_guard($name_panel, $username);
+        }
+
+        if (!empty($res['error'])) {
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $res['error'],
+            ];
+        }
+        if (($res['status'] ?? 500) >= 400) {
+            $err = json_decode($res['body'] ?? '', true);
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $err['detail'] ?? $err['message'] ?? ('error code : ' . ($res['status'] ?? '?')),
+            ];
         }
 
         return [

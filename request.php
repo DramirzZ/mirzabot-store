@@ -7,10 +7,17 @@ class CurlRequest {
     private $timeout = null;
     private $authToken = null;
     private $cookie = null;
-    public function __construct($url) {
+    private $verifySsl = true;
+    public function __construct($url, $verifySsl = null) {
         global $request_exec_timeout;
         $this->url = $url;
         $this->timeout = $request_exec_timeout;
+        if ($verifySsl !== null) {
+            $this->verifySsl = (bool) $verifySsl;
+        } else {
+            $envSkip = strtolower(trim((string) (getenv('MIRZA_ALLOW_INSECURE_SSL') ?: '0')));
+            $this->verifySsl = !in_array($envSkip, ['1', 'true', 'on', 'yes'], true);
+        }
     }
 
     public function setHeaders(array $headers) {
@@ -41,7 +48,8 @@ class CurlRequest {
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, strtoupper($method));
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT_MS, $this->timeout);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $this->verifySsl);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $this->verifySsl ? 2 : 0);
 
         $finalHeaders = $this->prepareHeaders();
         if (!empty($finalHeaders)) {

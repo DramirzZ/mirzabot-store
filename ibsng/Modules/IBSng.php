@@ -462,8 +462,9 @@ class IBSng
         curl_setopt($this->handler, CURLOPT_RETURNTRANSFER, TRUE);
 //        curl_setopt($this->handler, CURLOPT_FOLLOWLOCATION, TRUE);
         curl_setopt($this->handler, CURLOPT_USERAGENT, $this->agent);
-        curl_setopt($this->handler, CURLOPT_SSL_VERIFYHOST, false);
-        curl_setopt($this->handler, CURLOPT_SSL_VERIFYPEER, false);
+        $allowInsecureSsl = in_array(strtolower(trim((string) (getenv('MIRZA_ALLOW_INSECURE_SSL') ?: '0'))), ['1', 'true', 'on', 'yes'], true);
+        curl_setopt($this->handler, CURLOPT_SSL_VERIFYHOST, $allowInsecureSsl ? 0 : 2);
+        curl_setopt($this->handler, CURLOPT_SSL_VERIFYPEER, !$allowInsecureSsl);
         curl_setopt($this->handler, CURLOPT_COOKIEFILE, $this->getCookie());
         curl_setopt($this->handler, CURLOPT_COOKIEJAR, $this->getCookie());
         $output = curl_exec($this->handler);

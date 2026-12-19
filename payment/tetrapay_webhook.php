@@ -86,6 +86,12 @@ if ($payment['payment_Status'] === 'paid') {
     tetrapay_webhook_respond(200, 'already paid');
 }
 
+$storedToken = trim((string) ($payment['dec_not_confirmed'] ?? ''));
+if ($storedToken !== '' && $token !== '' && !hash_equals($storedToken, $token)) {
+    error_log("tetrapay webhook: token mismatch for {$orderId}");
+    tetrapay_webhook_respond(400, 'token mismatch');
+}
+
 $billedToman = (int) $payment['price'];
 $expectedRials = (string) ($billedToman * 10);
 if ($amountRials !== $expectedRials) {
@@ -123,11 +129,11 @@ if (!empty($setting['Channel_Report']) && $paymentreports) {
     $buyer = select("user", "*", "id", $payment['id_user'], "select");
     $text_report = sprintf(
         "💳 <b>پرداخت موفق (وبهوک تتراپی)</b>\n👤 کاربر: @%s (<code>%s</code>)\n💰 مبلغ: %s تومان\n🧾 سفارش: <code>%s</code>\n🔑 توکن: <code>%s</code>",
-        $buyer['username'] ?? '-',
-        $payment['id_user'],
+        htmlspecialchars((string) ($buyer['username'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+        htmlspecialchars((string) $payment['id_user'], ENT_QUOTES, 'UTF-8'),
         number_format($billedToman),
-        $payment['id_order'],
-        $token
+        htmlspecialchars((string) $payment['id_order'], ENT_QUOTES, 'UTF-8'),
+        htmlspecialchars($token, ENT_QUOTES, 'UTF-8')
     );
     telegram('sendmessage', [
         'chat_id' => $setting['Channel_Report'],

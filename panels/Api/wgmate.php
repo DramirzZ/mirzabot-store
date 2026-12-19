@@ -2,13 +2,14 @@
 function request_wgmate($location, $method, $path, $body = null)
 {
     $panel = select("marzban_panel", "*", "name_panel", $location, "select");
+    $allowInsecureSsl = in_array(strtolower(trim((string) (getenv('MIRZA_ALLOW_INSECURE_SSL') ?: '0'))), ['1', 'true', 'on', 'yes'], true);
     $ch = curl_init(rtrim($panel['url_panel'], '/') . '/api' . $path);
     curl_setopt_array($ch, array(
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT_MS => ($GLOBALS['request_exec_timeout'] ?? null) ?: 30000,
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_SSL_VERIFYHOST => false,
+        CURLOPT_SSL_VERIFYPEER => !$allowInsecureSsl,
+        CURLOPT_SSL_VERIFYHOST => $allowInsecureSsl ? 0 : 2,
         CURLOPT_HTTPHEADER => array(
             'Accept: application/json',
             'Content-Type: application/json',

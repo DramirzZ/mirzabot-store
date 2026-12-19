@@ -16,6 +16,30 @@ function shopApiJson(int $code, array $payload): never
     exit;
 }
 
+function shopApiRateLimit(string $bucket, int $maxRequests = 60, int $windowSeconds = 60): void
+{
+    $file = sys_get_temp_dir() . '/mirza_shop_rl_' . hash('sha256', $bucket) . '.json';
+    $now = time();
+    $hits = @json_decode((string) @file_get_contents($file), true);
+    if (!is_array($hits)) {
+        $hits = [];
+    }
+    $hits = array_values(array_filter($hits, fn($t) => is_int($t) && ($now - $t) < $windowSeconds));
+    if (count($hits) >= $maxRequests) {
+        header('Retry-After: ' . $windowSeconds);
+        shopApiJson(429, ['error' => 'Rate limit exceeded']);
+    }
+    $hits[] = $now;
+    @file_put_contents($file, json_encode($hits), LOCK_EX);
+    @chmod($file, 0600);
+}
+
+$cfIp = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+$clientIp = ($cfIp !== '' && filter_var($cfIp, FILTER_VALIDATE_IP))
+    ? $cfIp
+    : (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+shopApiRateLimit('ip:' . $clientIp, 120, 60);
+
 // Extract X-API-Key header
 $apiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
 if ($apiKey === '' && function_exists('getallheaders')) {
@@ -33,20 +57,10 @@ if ($apiKey === '') {
 
 $user = shopFindUserByApiKey($pdo, $apiKey);
 if (!$user) {
+    shopApiRateLimit('badkey:' . $clientIp, 15, 60);
     shopApiJson(401, ['error' => 'Invalid or revoked API key']);
 }
-
-// Lightweight per-key rate limit (120 requests / 60 seconds)
-$rlFile = sys_get_temp_dir() . '/shop_api_rl_' . hash('sha256', $apiKey);
-$rlNow = time();
-$rlData = @json_decode(@file_get_contents($rlFile) ?: '[]', true);
-$rlData = is_array($rlData) ? array_values(array_filter($rlData, fn($t) => ($rlNow - (int) $t) < 60)) : [];
-if (count($rlData) >= 120) {
-    header('Retry-After: 60');
-    shopApiJson(429, ['error' => 'Rate limit exceeded. Try again shortly.']);
-}
-$rlData[] = $rlNow;
-@file_put_contents($rlFile, json_encode($rlData), LOCK_EX);
+shopApiRateLimit('user:' . (string) $user['id'], 60, 60);
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $route = trim((string) ($_GET['route'] ?? ''), '/');

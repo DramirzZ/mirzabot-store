@@ -92,7 +92,15 @@ class MarzbanPanelDriver extends BasePanelDriver
             }
             $UsernameData['subscription_url'] = absoluteSubscriptionUrl($UsernameData['subscription_url'] ?? '', $Get_Data_Panel['url_panel']);
             if (isPasarguardPanel($Get_Data_Panel)) {
-                $UsernameData['expire'] = strtotime($UsernameData['expire'] ?? '');
+                $rawExpire = $UsernameData['expire'] ?? null;
+                if ($rawExpire === null || $rawExpire === '' || $rawExpire === 0 || $rawExpire === '0') {
+                    $UsernameData['expire'] = null;
+                } elseif (is_numeric($rawExpire)) {
+                    $UsernameData['expire'] = (int) $rawExpire;
+                } else {
+                    $parsedExpire = strtotime((string) $rawExpire);
+                    $UsernameData['expire'] = $parsedExpire !== false ? $parsedExpire : null;
+                }
                 $links = $UsernameData['links'] ?? outputlink($UsernameData['subscription_url']."/links");
                 if(isBase64($links)) {
                     $links = base64_decode($links);

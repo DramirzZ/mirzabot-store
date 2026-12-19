@@ -3,7 +3,7 @@
 function token_guard(array $panel, bool $forceRefresh = false)
 {
     static $tokenCache = [];
-    $cacheKey = $panel['name_panel'] ?? ($panel['url_panel'] ?? '');
+    $cacheKey = (string) ($panel['name_panel'] ?? ($panel['url_panel'] ?? ''));
     if (!$forceRefresh && !empty($tokenCache[$cacheKey])) {
         return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
     }
@@ -25,6 +25,15 @@ function token_guard(array $panel, bool $forceRefresh = false)
         }
         $tokenCache[$cacheKey] = $password;
         return ['status' => 200, 'token' => $password];
+    }
+
+    $cacheFile = sys_get_temp_dir() . '/mirza_guard_tok_' . hash('sha256', $cacheKey) . '.json';
+    if (!$forceRefresh && is_file($cacheFile)) {
+        $cached = json_decode((string) @file_get_contents($cacheFile), true);
+        if (is_array($cached) && !empty($cached['token']) && (int) ($cached['exp'] ?? 0) > time() + 60) {
+            $tokenCache[$cacheKey] = (string) $cached['token'];
+            return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
+        }
     }
 
     $req = new CurlRequest(rtrim($panel['url_panel'], '/') . '/api/admins/token');
@@ -50,6 +59,9 @@ function token_guard(array $panel, bool $forceRefresh = false)
     }
 
     $tokenCache[$cacheKey] = $decoded['token'];
+    $ttl = isset($decoded['expires_in']) && is_numeric($decoded['expires_in']) ? max(120, (int) $decoded['expires_in']) : 3000;
+    @file_put_contents($cacheFile, json_encode(['token' => $decoded['token'], 'exp' => time() + $ttl]), LOCK_EX);
+    @chmod($cacheFile, 0600);
     return ['status' => 200, 'token' => $decoded['token']];
 }
 

@@ -13,7 +13,7 @@
 [![中文](https://img.shields.io/badge/lang-中文-yellow.svg)](docs/README.zh.md)
 [![Quick-Start EN](https://img.shields.io/badge/QuickStart-EN-crimson.svg)](docs/QUICKSTART.en.md)
 [![راهنمای نصب فارسی](https://img.shields.io/badge/QuickStart-فارسی-crimson.svg)](docs/QUICKSTART.fa.md)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 
 </div>
 
@@ -103,8 +103,17 @@ Edit `config.php` and set your MySQL credentials (`dbname`, `usernamedb`, `passw
    curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<your-domain>/index.php"
    ```
 
-### Step 4: Nginx Rewrite Rule (Only if using Nginx instead of Apache)
+### Step 4: Nginx Security & Rewrite Rules (Only if using Nginx instead of Apache)
+Because `.htaccess` files are ignored by Nginx, add these rules inside your `server {}` block if deploying on Nginx:
 ```nginx
+# Block sensitive directories and files
+location ~ ^/(install|storage|db|lang|vendor)/ { deny all; return 403; }
+location ~ ^/cronbot/(?!run\.php$).*\.php$ { deny all; return 403; }
+location = /api/utils.php { deny all; return 403; }
+location ~* \.(json|sql|zip|txt|sh|lock|log)$ { deny all; return 403; }
+location ~ /\.git { deny all; return 404; }
+
+# Rewrite Reseller REST API routes
 location /shop_api/v1/ {
     rewrite ^/shop_api/v1/(.*)$ /shop_api/v1.php?route=$1 last;
 }
@@ -193,4 +202,4 @@ curl -X POST https://<your-domain>/shop_api/v1/order \
 ## 🙏 Credits & License
 
 - Built upon the open-source [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) project. Full credit to the original MirzaBot authors and contributors.
-- Released under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
+- Released under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).

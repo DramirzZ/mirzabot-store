@@ -116,11 +116,11 @@ if (claimPaymentPaid($orderId)) {
         $buyer = select("user", "*", "id", $payment['id_user'], "select");
         $text_report = sprintf(
             "💳 <b>پرداخت موفق (تتراپی)</b>\n👤 کاربر: @%s (<code>%s</code>)\n💰 مبلغ: %s تومان\n🧾 سفارش: <code>%s</code>\n🔑 توکن: <code>%s</code>",
-            $buyer['username'] ?? '-',
-            $payment['id_user'],
+            htmlspecialchars((string) ($buyer['username'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string) $payment['id_user'], ENT_QUOTES, 'UTF-8'),
             number_format($billed),
-            $orderId,
-            $token
+            htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars($token, ENT_QUOTES, 'UTF-8')
         );
         telegram('sendmessage', [
             'chat_id' => $setting['Channel_Report'],

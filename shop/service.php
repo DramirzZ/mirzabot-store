@@ -33,12 +33,13 @@ function shopGetOrCreateApiKey(PDO $pdo, string $userId, bool $regenerate = fals
     }
 
     $newKey = 'SHOP_' . bin2hex(random_bytes(16));
+    $hashedKey = 'sha256:' . hash('sha256', $newKey);
     if ($existing) {
         $upd = $pdo->prepare("UPDATE shop_api_keys SET api_key = ?, is_active = 1, created_at = NOW() WHERE user_id = ?");
-        $upd->execute([$newKey, $userId]);
+        $upd->execute([$hashedKey, $userId]);
     } else {
         $ins = $pdo->prepare("INSERT INTO shop_api_keys (user_id, api_key, is_active) VALUES (?, ?, 1)");
-        $ins->execute([$userId, $newKey]);
+        $ins->execute([$userId, $hashedKey]);
     }
     return $newKey;
 }
@@ -46,13 +47,25 @@ function shopGetOrCreateApiKey(PDO $pdo, string $userId, bool $regenerate = fals
 function shopFindUserByApiKey(PDO $pdo, string $apiKey): ?array
 {
     shopEnsureSchema($pdo);
-    $stmt = $pdo->prepare("SELECT user_id FROM shop_api_keys WHERE api_key = ? AND is_active = 1 LIMIT 1");
-    $stmt->execute([$apiKey]);
-    $userId = $stmt->fetchColumn();
-    if (!$userId) {
+    $hashedKey = 'sha256:' . hash('sha256', $apiKey);
+    $stmt = $pdo->prepare("SELECT user_id, api_key FROM shop_api_keys WHERE api_key = ? AND is_active = 1 LIMIT 1");
+    $stmt->execute([$hashedKey]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        // Backwards-compatible lookup for legacy plaintext keys; auto-upgrade to hashed on first valid hit.
+        $legacyStmt = $pdo->prepare("SELECT user_id, api_key FROM shop_api_keys WHERE api_key = ? AND is_active = 1 LIMIT 1");
+        $legacyStmt->execute([$apiKey]);
+        $legacyRow = $legacyStmt->fetch(PDO::FETCH_ASSOC);
+        if ($legacyRow && hash_equals((string) $legacyRow['api_key'], $apiKey)) {
+            $row = $legacyRow;
+            $pdo->prepare("UPDATE shop_api_keys SET api_key = ? WHERE user_id = ? AND api_key = ?")->execute([$hashedKey, $legacyRow['user_id'], $apiKey]);
+        }
+    }
+    if (!$row) {
         return null;
     }
-    $pdo->prepare("UPDATE shop_api_keys SET last_used_at = NOW() WHERE api_key = ?")->execute([$apiKey]);
+    $userId = $row['user_id'];
+    $pdo->prepare("UPDATE shop_api_keys SET last_used_at = NOW() WHERE user_id = ?")->execute([$userId]);
     $uStmt = $pdo->prepare("SELECT * FROM user WHERE id = ? LIMIT 1");
     $uStmt->execute([$userId]);
     $user = $uStmt->fetch(PDO::FETCH_ASSOC);
@@ -109,8 +122,10 @@ function shopPurchaseProduct(
         $status = 'completed';
 
         if ($type === 'stock') {
-            $sStmt = $pdo->prepare("SELECT id, item_data FROM shop_stock_items WHERE product_id = ? AND is_sold = 0 ORDER BY id ASC LIMIT {$quantity} FOR UPDATE");
-            $sStmt->execute([$productId]);
+            $sStmt = $pdo->prepare("SELECT id, item_data FROM shop_stock_items WHERE product_id = ? AND is_sold = 0 ORDER BY id ASC LIMIT ? FOR UPDATE");
+            $sStmt->bindValue(1, $productId, PDO::PARAM_INT);
+            $sStmt->bindValue(2, $quantity, PDO::PARAM_INT);
+            $sStmt->execute();
             $rows = $sStmt->fetchAll(PDO::FETCH_ASSOC);
             if (count($rows) < $quantity) {
                 $pdo->rollBack();

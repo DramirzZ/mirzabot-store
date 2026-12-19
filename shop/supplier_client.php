@@ -1,5 +1,25 @@
 <?php
 
+function supplierIsSafeUrl(string $url): bool
+{
+    $parts = parse_url($url);
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = (string) ($parts['host'] ?? '');
+    if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+        return false;
+    }
+    $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
+    if (empty($ips)) {
+        return false;
+    }
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function supplierApiRequest(array $supplier, string $method, string $path, ?array $body = null): array
 {
     $baseUrl = rtrim((string) ($supplier['base_url'] ?? ''), '/');
@@ -10,8 +30,12 @@ function supplierApiRequest(array $supplier, string $method, string $path, ?arra
     if ($baseUrl === '' || $apiKey === '') {
         return ['status' => 0, 'error' => 'Supplier base_url or api_key not configured'];
     }
+    $targetUrl = $baseUrl . $path;
+    if (!supplierIsSafeUrl($targetUrl)) {
+        return ['status' => 0, 'error' => 'Blocked unsafe or private supplier URL'];
+    }
 
-    $ch = curl_init($baseUrl . $path);
+    $ch = curl_init($targetUrl);
     $headers = [
         'X-API-Key: ' . $apiKey,
         'Accept: application/json',
@@ -20,6 +44,9 @@ function supplierApiRequest(array $supplier, string $method, string $path, ?arra
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 25,
         CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_CUSTOMREQUEST => strtoupper($method),
     ];
     if ($body !== null) {
