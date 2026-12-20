@@ -1057,10 +1057,10 @@ $list_marzban_panel_userschange = json_encode($list_marzban_panel_users_change);
 
 //------------------  [ listpanelusers test ]----------------//
 $list_marzban_panel_usertest = ['inline_keyboard' => []];
-foreach ($allPanelRows as $result) {
-    if ($result['TestAccount'] != "ONTestAccount" || !in_array($result['agent'], [$users['agent'], "all"]))
+foreach ($activePanelRows as $result) {
+    if ($result['TestAccount'] != "ONTestAccount")
         continue;
-    if ($result['hide_user'] != null and in_array($from_id, json_decode($result['hide_user'], true)))
+    if ($result['hide_user'] != null and in_array($from_id, json_decode($result['hide_user'], true) ?: []))
         continue;
     $list_marzban_panel_usertest['inline_keyboard'][] = [
         ['text' => $result['name_panel'], 'callback_data' => "locationtest_{$result['code_panel']}"]

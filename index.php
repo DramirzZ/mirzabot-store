@@ -3334,14 +3334,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     if ($user['number'] == "none" && $setting['get_number'] == "onAuthenticationphone")
         return;
-    $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
+    $testPanelStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE status = 'active' AND TestAccount = 'ONTestAccount' AND (agent = ? OR agent = 'all') ORDER BY display_order, id");
+    $testPanelStmt->execute([$user['agent']]);
+    $activeTestPanels = $testPanelStmt->fetchAll(PDO::FETCH_ASSOC);
+    $locationproduct = count($activeTestPanels);
     if ($locationproduct == 0) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
     }
     if ($locationproduct == 1) {
-        $panel = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "select");
-        $location = $panel['code_panel'];
+        $location = $activeTestPanels[0]['code_panel'];
     } else {
         if (isset($dataget[1])) {
             $location = $dataget[1];
@@ -3353,7 +3355,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         }
     }
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $location, "select");
-    if ($marzban_list_get == false || $marzban_list_get['TestAccount'] != "ONTestAccount" || in_array($from_id, json_decode($marzban_list_get['hide_user'] ?? '[]', true) ?: [])) {
+    if ($marzban_list_get == false || ($marzban_list_get['status'] ?? '') !== 'active' || $marzban_list_get['TestAccount'] != "ONTestAccount" || in_array($from_id, json_decode($marzban_list_get['hide_user'] ?? '[]', true) ?: [])) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
     }
@@ -4862,7 +4864,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, strtr($textbotlang['users']['Major']['minBalance'], ['{PaySetting}' => $PaySetting]), null, 'HTML');
         return;
     }
-    $locationproduct = $pdo->prepare("SELECT * FROM marzban_panel ORDER BY display_order, id");
+    $locationproduct = $pdo->prepare("SELECT * FROM marzban_panel WHERE status = 'active' ORDER BY display_order, id");
     $locationproduct->execute();
     if (($locationproduct)->rowCount() == 0) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');

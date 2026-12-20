@@ -570,7 +570,7 @@ foreach ([
     ];
 }
 
-$vpnPanels = db_fetchAll($pdo, "SELECT name_panel, type, status FROM marzban_panel ORDER BY display_order, id");
+$vpnPanels = db_fetchAll($pdo, "SELECT name_panel, type, status FROM marzban_panel WHERE status = 'active' ORDER BY display_order, id");
 $vpnCats = db_fetchAll($pdo, "SELECT id, remark, parent_id, display_order FROM category ORDER BY display_order, id");
 foreach ($vpnCats as &$vc) {
     $vc['style'] = menuStyleNormalize((string) ($allStyles['vpn_cat'][(string) $vc['id']]['style'] ?? ''));
@@ -578,7 +578,7 @@ foreach ($vpnCats as &$vc) {
 }
 unset($vc);
 
-$vpnProds = db_fetchAll($pdo, "SELECT id, name_product, price_product, Volume_constraint, Service_time, Location, agent, note, category, limit_ip, status_product, is_custom_volume, min_volume, max_volume FROM product ORDER BY display_order, id");
+$vpnProds = db_fetchAll($pdo, "SELECT p.id, p.name_product, p.price_product, p.Volume_constraint, p.Service_time, p.Location, p.agent, p.note, p.category, p.limit_ip, p.status_product, p.is_custom_volume, p.min_volume, p.max_volume FROM product p WHERE p.Location = '/all' OR EXISTS (SELECT 1 FROM marzban_panel mp WHERE mp.name_panel = p.Location AND mp.status = 'active') ORDER BY p.display_order, p.id");
 foreach ($vpnProds as &$vp) {
     $vp['style'] = menuStyleNormalize((string) ($allStyles['vpn_prod'][(string) $vp['id']]['style'] ?? ''));
     $vp['hidden'] = ($vp['status_product'] === 'disable') || menuBtnIsHidden('vpn_prod', (string) $vp['id']);
