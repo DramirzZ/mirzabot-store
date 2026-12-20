@@ -4062,8 +4062,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $catRow = select("category", "*", "id", $catId, "select");
     $categorynames = $catRow['remark'] ?? '';
     $parentCatId = (int) ($catRow['parent_id'] ?? 0);
-    $userdate = json_decode($user['Processing_value'], true);
+    $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    if (!is_array($userdate) || empty($userdate['name_panel'])) {
+        Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_panel_user);
+        return;
+    }
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+    if (empty($marzban_list_get)) {
+        Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_panel_user);
+        return;
+    }
     $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
     $datakeyboard = in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)
         ? "prodcutservices_"

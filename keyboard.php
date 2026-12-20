@@ -1427,6 +1427,7 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
             $resultper = ($result['price_product'] * $pricediscount) / 100;
             $result['price_product'] = $result['price_product'] - $resultper;
         }
+        $result['name_product'] = trim(strip_tags((string) $result['name_product']));
         $priceSuffix = !empty($result['is_custom_volume'])
             ? (' - هر گیگ ' . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman'])
             : (" - " . number_format($result['price_product']) . $textbotlang['common']['labels']['toman']);

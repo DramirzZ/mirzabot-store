@@ -435,11 +435,12 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
     $serviceIdToConfig = [];
     $catIdToName = [];
 
-    // 0. Product Categories -> category
+    // 0. Product Categories -> category (preserve parent_id hierarchy)
     if ($tableExists('product_category')) {
-        $cRows = $pdo->query("SELECT id, name, sort_order FROM " . $tbl('product_category') . " ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        $cRows = $pdo->query("SELECT id, name, sort_order, parent_id FROM " . $tbl('product_category') . " ORDER BY sort_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
         $checkCat = $pdo->prepare("SELECT id FROM category WHERE remark = ? LIMIT 1");
-        $insCat = $pdo->prepare("INSERT INTO category (remark, display_order) VALUES (?, ?)");
+        $insCat = $pdo->prepare("INSERT INTO category (remark, display_order, parent_id) VALUES (?, ?, 0)");
+        $ddCatToLocalId = [];
         foreach ($cRows as $cr) {
             $cleanName = trim(strip_tags((string) ($cr['name'] ?? '')));
             if ($cleanName === '') {
@@ -447,11 +448,22 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
             }
             $catIdToName[(int) $cr['id']] = $cleanName;
             $checkCat->execute([$cleanName]);
-            if ($checkCat->fetchColumn()) {
+            if ($existingCid = $checkCat->fetchColumn()) {
+                $ddCatToLocalId[(int) $cr['id']] = (int) $existingCid;
                 continue;
             }
             $insCat->execute([$cleanName, (int) ($cr['sort_order'] ?? 0)]);
+            $ddCatToLocalId[(int) $cr['id']] = (int) $pdo->lastInsertId();
             $stats['categories']++;
+        }
+        $updParent = $pdo->prepare("UPDATE category SET parent_id = ? WHERE id = ? AND (parent_id IS NULL OR parent_id = 0)");
+        foreach ($cRows as $cr) {
+            $ddPid = (int) ($cr['parent_id'] ?? 0);
+            $localId = $ddCatToLocalId[(int) $cr['id']] ?? 0;
+            $localPid = $ddPid > 0 ? ($ddCatToLocalId[$ddPid] ?? 0) : 0;
+            if ($localId > 0 && $localPid > 0 && $localPid !== $localId) {
+                $updParent->execute([$localPid, $localId]);
+            }
         }
     }
 
@@ -539,7 +551,7 @@ function backupMigrateFromDdBotTables(PDO $pdo, string $prefix = '_dd_tmp_', ?st
             VALUES (?, ?, ?, ?, ?, ?, 'f', ?, ?, ?, ?, ?, ?)
         ");
         foreach ($prRows as $p) {
-            $name = trim((string) ($p['product_name'] ?? ''));
+            $name = trim(strip_tags((string) ($p['product_name'] ?? '')));
             if ($name === '') {
                 continue;
             }
