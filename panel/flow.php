@@ -451,6 +451,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'add_product') {
+        $kind = (string) ($payload['kind'] ?? '');
+        $name = trim((string) ($payload['name'] ?? ''));
+        $price = max(0, (int) ($payload['price'] ?? 0));
+        if ($name === '' || !in_array($kind, ['vpn_product', 'shop_product'], true)) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'نام محصول الزامی است']);
+            exit;
+        }
+        if ($kind === 'vpn_product') {
+            $loc = trim((string) ($payload['Location'] ?? ''));
+            if ($loc === '') {
+                $loc = (string) ($pdo->query("SELECT name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order, id LIMIT 1")->fetchColumn() ?: '/all');
+            }
+            $cat = trim((string) ($payload['category'] ?? ''));
+            $vol = $parseDecimalVol($payload['Volume_constraint'] ?? '30');
+            $days = max(0, (int) ($payload['Service_time'] ?? 30));
+            $code = 'fp_' . bin2hex(random_bytes(4));
+            $pdo->prepare("INSERT INTO product (code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, category, status_product, display_order, limit_ip, is_custom_volume, min_volume, max_volume) VALUES (?, ?, ?, ?, ?, ?, 'f', ?, 'active', 0, 0, 0, 0, 0)")
+                ->execute([$code, $name, $price, $vol, $loc, $days, $cat !== '' ? $cat : null]);
+            $nid = (int) $pdo->lastInsertId();
+            $pdo->prepare("UPDATE product SET display_order = ? WHERE id = ?")->execute([$nid, $nid]);
+            echo json_encode([
+                'ok' => true,
+                'item' => [
+                    'id' => $nid, 'name_product' => $name, 'price_product' => $price,
+                    'Volume_constraint' => $vol, 'Service_time' => $days, 'Location' => $loc,
+                    'agent' => 'f', 'note' => '', 'category' => $cat, 'limit_ip' => 0,
+                    'status_product' => 'active', 'is_custom_volume' => 0, 'min_volume' => 0, 'max_volume' => 0,
+                    'style' => '', 'hidden' => false,
+                ],
+            ]);
+            exit;
+        }
+        $catId = max(1, (int) ($payload['category_id'] ?? 1));
+        $pdo->prepare("INSERT INTO shop_products (category_id, name, description, product_type, price, is_active) VALUES (?, ?, '', 'stock', ?, 1)")
+            ->execute([$catId, $name, $price]);
+        $nid = (int) $pdo->lastInsertId();
+        echo json_encode([
+            'ok' => true,
+            'item' => [
+                'id' => $nid, 'category_id' => $catId, 'name' => $name, 'description' => '',
+                'product_type' => 'stock', 'price' => $price, 'is_active' => 1, 'style' => '', 'hidden' => false,
+            ],
+        ]);
+        exit;
+    }
+
+    if ($action === 'delete_node') {
+        $kind = (string) ($payload['kind'] ?? '');
+        $id = (int) ($payload['id'] ?? 0);
+        if ($id <= 0 || !in_array($kind, ['vpn_cat', 'shop_cat', 'vpn_product', 'shop_product'], true)) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'شناسه نامعتبر است']);
+            exit;
+        }
+        $styles = menuStylesLoad();
+        if ($kind === 'vpn_cat') {
+            $oldRemark = (string) ($pdo->query("SELECT remark FROM category WHERE id = {$id}")->fetchColumn() ?: '');
+            $pdo->prepare("UPDATE category SET parent_id = 0 WHERE parent_id = ?")->execute([$id]);
+            if ($oldRemark !== '') {
+                $pdo->prepare("UPDATE product SET category = NULL WHERE category = ?")->execute([$oldRemark]);
+            }
+            $pdo->prepare("DELETE FROM category WHERE id = ? LIMIT 1")->execute([$id]);
+            unset($styles['vpn_cat'][(string) $id]);
+        } elseif ($kind === 'shop_cat') {
+            $pdo->prepare("UPDATE shop_categories SET parent_id = 0 WHERE parent_id = ?")->execute([$id]);
+            $pdo->prepare("DELETE FROM shop_categories WHERE id = ? LIMIT 1")->execute([$id]);
+            unset($styles['shop_cat'][(string) $id]);
+        } elseif ($kind === 'vpn_product') {
+            $pdo->prepare("DELETE FROM product WHERE id = ? LIMIT 1")->execute([$id]);
+            unset($styles['vpn_prod'][(string) $id]);
+        } elseif ($kind === 'shop_product') {
+            $pdo->prepare("DELETE FROM shop_stock_items WHERE product_id = ? AND is_sold = 0")->execute([$id]);
+            $pdo->prepare("DELETE FROM shop_products WHERE id = ? LIMIT 1")->execute([$id]);
+            unset($styles['shop_prod'][(string) $id]);
+        }
+        menuStylesSave($styles);
+        echo json_encode(['ok' => true, 'deleted_id' => $id, 'kind' => $kind]);
+        exit;
+    }
+
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'Unknown action']);
     exit;
@@ -610,6 +692,12 @@ $treeData = [
     'shopCats' => $shopCats,
     'shopProds' => $shopProds,
 ];
+
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'tree_data') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($treeData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
 
 $pageTitle = panelShopT('nav_flow');
 $pageLede = $panelLang === 'fa'
@@ -1466,8 +1554,93 @@ include __DIR__ . '/inc/layout_head.php';
         document.getElementById('saveNewSubBtn').onclick = function(){
             var name = document.getElementById('newSubName').value.trim();
             if (!name) { showToast('نام زیردسته الزامی است', 'error'); return; }
-            api({ action: 'add_subcategory', table: table, parent_id: parentId, name: name }, function(){ window.location.reload(); });
+            api({ action: 'add_subcategory', table: table, parent_id: parentId, name: name }, function(res){
+                var nid = Number(res.id || 0);
+                if (table === 'category') {
+                    DATA.vpnCats.push({ id: nid, remark: name, parent_id: Number(parentId || 0), display_order: nid, style: '', hidden: false });
+                    collapsedMap['vcat-' + parentId] = false;
+                    selectedUid = 'vcat-' + nid;
+                } else {
+                    DATA.shopCats.push({ id: nid, name: name, parent_id: Number(parentId || 0), sort_order: nid, is_active: 1, style: '', hidden: false });
+                    collapsedMap['scat-' + parentId] = false;
+                    selectedUid = 'scat-' + nid;
+                }
+                renderAll();
+            });
         };
+    }
+
+    function openAddProduct(kind, catNameOrId, parentLabel) {
+        var isVpn = kind === 'vpn_product';
+        document.getElementById('insTitle').textContent = isVpn ? '➕ بسته VPN جدید' : '➕ محصول فروشگاه جدید';
+        document.getElementById('insSub').textContent = 'داخل دسته: ' + parentLabel;
+        document.getElementById('insHeadAction').innerHTML = '';
+        var body = document.getElementById('insBody');
+        var foot = document.getElementById('insFoot');
+        var locOpts = '<option value="/all">همه پنل‌ها (/all)</option>' + DATA.vpnPanels.map(function(pl){
+            return '<option value="' + esc(pl.name_panel) + '">' + esc(pl.name_panel) + '</option>';
+        }).join('');
+        body.innerHTML = '<div class="ins-sec" style="display:flex;flex-direction:column;gap:10px">'
+            + '<div class="field"><label>نام محصول / بسته</label><input type="text" id="np_name" class="input" placeholder="مثلاً 30 گیگ یک‌ماهه"></div>'
+            + '<div class="ins-grid2">'
+            + '  <div class="field"><label>قیمت (تومان)</label><input type="number" id="np_price" class="input" value="100000"></div>'
+            + (isVpn ? '  <div class="field"><label>پنل</label><select id="np_loc" class="select">' + locOpts + '</select></div>' : '')
+            + '</div>'
+            + (isVpn ? '<div class="ins-grid2"><div class="field"><label>حجم (GB)</label><input type="number" step="any" id="np_vol" class="input" value="30"></div><div class="field"><label>مدت (روز)</label><input type="number" id="np_days" class="input" value="30"></div></div>' : '')
+            + '</div>';
+        foot.style.display = 'flex';
+        foot.innerHTML = '<button type="button" class="btn btn-primary" id="saveNewProdBtn" style="width:100%">💾 ساخت و نمایش آنی روی درخت</button>';
+        document.getElementById('saveNewProdBtn').onclick = function(){
+            var nm = document.getElementById('np_name').value.trim();
+            if (!nm) { showToast('نام محصول الزامی است', 'error'); return; }
+            var payload = { action: 'add_product', kind: kind, name: nm, price: Number(document.getElementById('np_price').value || 0) };
+            if (isVpn) {
+                payload.category = catNameOrId;
+                payload.Location = document.getElementById('np_loc').value;
+                payload.Volume_constraint = document.getElementById('np_vol').value;
+                payload.Service_time = Number(document.getElementById('np_days').value || 30);
+            } else {
+                payload.category_id = Number(catNameOrId || 1);
+            }
+            api(payload, function(res){
+                if (res && res.item) {
+                    if (isVpn) {
+                        DATA.vpnProds.push(res.item);
+                        selectedUid = 'vprod-' + res.item.id;
+                    } else {
+                        DATA.shopProds.push(res.item);
+                        selectedUid = 'sprod-' + res.item.id;
+                    }
+                    renderAll();
+                }
+            });
+        };
+    }
+
+    function deleteNodeLive(kind, id, label) {
+        if (!window.confirm('آیا از حذف «' + label + '» مطمئن هستید؟ این عملیات برگشت‌پذیر نیست.')) return;
+        api({ action: 'delete_node', kind: kind, id: id }, function(){
+            if (kind === 'vpn_cat') {
+                var removed = DATA.vpnCats.find(function(x){ return Number(x.id) === Number(id); });
+                DATA.vpnCats = DATA.vpnCats.filter(function(x){ return Number(x.id) !== Number(id); });
+                DATA.vpnCats.forEach(function(x){ if (Number(x.parent_id) === Number(id)) x.parent_id = 0; });
+                if (removed) DATA.vpnProds.forEach(function(p){ if (p.category === removed.remark) p.category = ''; });
+            } else if (kind === 'shop_cat') {
+                DATA.shopCats = DATA.shopCats.filter(function(x){ return Number(x.id) !== Number(id); });
+                DATA.shopCats.forEach(function(x){ if (Number(x.parent_id) === Number(id)) x.parent_id = 0; });
+            } else if (kind === 'vpn_product') {
+                DATA.vpnProds = DATA.vpnProds.filter(function(x){ return Number(x.id) !== Number(id); });
+            } else if (kind === 'shop_product') {
+                DATA.shopProds = DATA.shopProds.filter(function(x){ return Number(x.id) !== Number(id); });
+            }
+            selectedUid = null;
+            document.getElementById('insTitle').textContent = 'حذف شد ✅';
+            document.getElementById('insSub').textContent = label;
+            document.getElementById('insHeadAction').innerHTML = '';
+            document.getElementById('insBody').innerHTML = '<div class="ins-empty">آیتم با موفقیت حذف شد. روی هر گره دیگر کلیک کنید.</div>';
+            document.getElementById('insFoot').style.display = 'none';
+            renderAll();
+        });
     }
 
     function openInspector(node) {
@@ -1517,7 +1690,16 @@ include __DIR__ . '/inc/layout_head.php';
             var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             body.querySelectorAll('.mv-op').forEach(function(mb){
                 mb.onclick = function(){
-                    api({ action: 'save_button', section: b.section, key: b.key, label: document.getElementById('insBtnLabel').value.trim(), style: getStyle(), move: mb.getAttribute('data-mv') }, function(){ window.location.reload(); });
+                    api({ action: 'save_button', section: b.section, key: b.key, label: document.getElementById('insBtnLabel').value.trim(), style: getStyle(), move: mb.getAttribute('data-mv') }, function(){
+                        fetch('flow.php?ajax=tree_data', { credentials: 'same-origin' })
+                            .then(function(r){ return r.json(); })
+                            .then(function(fresh){
+                                if (fresh && fresh.mainRows) {
+                                    Object.keys(fresh).forEach(function(k){ DATA[k] = fresh[k]; });
+                                    renderAll();
+                                }
+                            });
+                    });
                 };
             });
             document.getElementById('insSaveBtn').onclick = function(){
@@ -1550,10 +1732,13 @@ include __DIR__ . '/inc/layout_head.php';
                 + (isVpn ? '' : '<label class="switch-row"><span>دسته فعال و قابل مشاهده باشد</span><input type="checkbox" id="insCatActive"' + (Number(c.is_active) === 1 ? ' checked' : '') + '></label>')
                 + '</div>'
                 + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
-                + '<button type="button" class="btn btn-ghost" id="insAddSub" style="width:100%">➕ ساخت زیردسته جدید داخل همین دسته</button>'
+                + (Number(c.id) > 0 ? '<div class="ins-grid2"><button type="button" class="btn btn-ghost btn-sm" id="insAddSub">➕ زیردسته جدید</button><button type="button" class="btn btn-ghost btn-sm" id="insAddProd">➕ محصول جدید</button></div>' : '')
                 + '</div>';
             foot.style.display = 'flex';
-            foot.innerHTML = '<button type="button" class="btn btn-primary" id="insSaveCat" style="width:100%">💾 ذخیره تغییرات دسته</button>';
+            foot.style.gap = '8px';
+            foot.innerHTML = (Number(c.id) > 0
+                ? '<button type="button" class="btn btn-primary" id="insSaveCat" style="flex:1">💾 ذخیره تغییرات</button><button type="button" class="btn btn-no" id="insDelCat">🗑 حذف</button>'
+                : '<button type="button" class="btn btn-primary" id="insSaveCat" style="width:100%">💾 ذخیره تغییرات دسته</button>');
 
             var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             document.getElementById('insSaveCat').onclick = function(){
@@ -1578,7 +1763,12 @@ include __DIR__ . '/inc/layout_head.php';
                     renderAll();
                 });
             };
-            document.getElementById('insAddSub').onclick = function(){ openAddSubcategory(node.table, c.id, isVpn ? c.remark : c.name); };
+            var addSubEl = document.getElementById('insAddSub');
+            if (addSubEl) addSubEl.onclick = function(){ openAddSubcategory(node.table, c.id, isVpn ? c.remark : c.name); };
+            var addProdEl = document.getElementById('insAddProd');
+            if (addProdEl) addProdEl.onclick = function(){ openAddProduct(isVpn ? 'vpn_product' : 'shop_product', isVpn ? c.remark : c.id, isVpn ? c.remark : c.name); };
+            var delCatEl = document.getElementById('insDelCat');
+            if (delCatEl) delCatEl.onclick = function(){ deleteNodeLive(isVpn ? 'vpn_cat' : 'shop_cat', c.id, isVpn ? c.remark : c.name); };
             return;
         }
 
@@ -1626,7 +1816,9 @@ include __DIR__ . '/inc/layout_head.php';
                 + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه محصول در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
                 + '</div>';
             foot.style.display = 'flex';
-            foot.innerHTML = '<button type="button" class="btn btn-primary" id="vp_save" style="width:100%">💾 ذخیره تمام مشخصات بسته</button>';
+            foot.style.gap = '8px';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="vp_save" style="flex:1">💾 ذخیره بسته</button><button type="button" class="btn btn-no" id="vp_del">🗑 حذف</button>';
+            document.getElementById('vp_del').onclick = function(){ deleteNodeLive('vpn_product', p.id, p.name_product); };
 
             var cbCustom = document.getElementById('vp_custom');
             cbCustom.onchange = function(){
@@ -1694,7 +1886,9 @@ include __DIR__ . '/inc/layout_head.php';
                 + '<div class="ins-sec"><div class="ins-sec-title">رنگ دکمه در تلگرام (تغییر آنی)</div>' + colorSwatchesHtml(node.style || '') + '</div>'
                 + '</div>';
             foot.style.display = 'flex';
-            foot.innerHTML = '<button type="button" class="btn btn-primary" id="sp_save" style="width:100%">💾 ذخیره تغییرات محصول</button>';
+            foot.style.gap = '8px';
+            foot.innerHTML = '<button type="button" class="btn btn-primary" id="sp_save" style="flex:1">💾 ذخیره محصول</button><button type="button" class="btn btn-no" id="sp_del">🗑 حذف</button>';
+            document.getElementById('sp_del').onclick = function(){ deleteNodeLive('shop_product', sp.id, sp.name); };
             var getStyle = bindSwatches(body, node.style || '', function(st){ applyInstantColor(node, st); });
             document.getElementById('sp_save').onclick = function(){
                 var payload = {

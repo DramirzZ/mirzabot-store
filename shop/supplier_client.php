@@ -215,8 +215,9 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
 
     $categoryId = (int) ($supplier['category_id'] ?? 0);
     if ($categoryId <= 0) {
-        $cStmt = $pdo->prepare("INSERT INTO shop_categories (name, description, is_active) VALUES (?, ?, 1)");
-        $cStmt->execute([$supplier['name'], 'Auto-synced from ' . $supplier['name']]);
+        // Never expose external API supplier store name to end users
+        $cStmt = $pdo->prepare("INSERT INTO shop_categories (name, description, is_active) VALUES (?, '', 1)");
+        $cStmt->execute(['محصولات دیجیتال ویژه']);
         $categoryId = (int) $pdo->lastInsertId();
         $pdo->prepare("UPDATE shop_suppliers SET category_id = ? WHERE id = ?")->execute([$categoryId, $supplierId]);
     }
@@ -268,6 +269,15 @@ function supplierSyncProducts(PDO $pdo, int $supplierId): array
         }
         $seenIds[] = $remoteId;
         $desc = trim((string) ($item['description'] ?? $item['category'] ?? ''));
+        $supName = trim((string) ($supplier['name'] ?? ''));
+        $supHost = (string) (parse_url((string) ($supplier['base_url'] ?? ''), PHP_URL_HOST) ?? '');
+        if ($supName !== '') {
+            $desc = str_ireplace($supName, '', $desc);
+        }
+        if ($supHost !== '') {
+            $desc = str_ireplace([$supHost, preg_replace('/^api\./i', '', $supHost)], '', $desc);
+        }
+        $desc = trim(preg_replace('/\s{2,}/', ' ', $desc));
         $rawPrice = $item['price'] ?? $item['unit_price'] ?? null;
         $basePrice = is_numeric($rawPrice) ? (float) $rawPrice : 0.0;
         $stock = (int) ($item['stock'] ?? $item['quantity'] ?? $item['available'] ?? 0);
