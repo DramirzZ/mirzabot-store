@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
         flash('error', $textbotlang['panel']['settingsCurrentPasswordWrong']);
     } elseif ($new !== $confirm) {
         flash('error', $textbotlang['panel']['settingsNewPasswordMismatch']);
-    } elseif (strlen($new) < 6) {
+    } elseif (mb_strlen($new, 'UTF-8') < 6) {
         flash('error', $textbotlang['panel']['settingsPasswordMinLength']);
     } else {
         update("admin", "password", password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]), "username", $_SESSION['admin_user']);

@@ -56,7 +56,6 @@ $result = receipt_match_waiting_order($pdo, $parsed, 'sms', static function (arr
         CURLOPT_POSTFIELDS     => ['chat_id' => (string) $pay['id_user'], 'text' => $msg, 'parse_mode' => 'HTML'],
     ]);
     curl_exec($ch);
-    curl_close($ch);
 });
 
 echo json_encode($result, JSON_UNESCAPED_UNICODE);

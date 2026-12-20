@@ -396,7 +396,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                     $res = curl_exec($ch);
                     $dec = json_decode((string) $res, true);
-                    curl_close($ch);
                     if (!empty($dec['ok'])) {
                         $okCnt++;
                     } else {

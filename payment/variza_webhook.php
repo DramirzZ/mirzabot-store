@@ -89,7 +89,7 @@ if (!$payment) {
 }
 
 // Already settled — idempotent. The retry policy sends up to 5 times.
-if ($payment['payment_Status'] === 'paid') {
+if (isPaymentFullySettled($payment)) {
     variza_webhook_respond(200, 'already paid');
 }
 
@@ -109,17 +109,19 @@ if (!claimPaymentPaid($order_id)) {
 
 try {
     DirectPayment($order_id, __DIR__ . "/../images.jpg");
+    markPaymentDeliveryStatus($order_id, 'done');
 } catch (Throwable $e) {
+    markPaymentDeliveryStatus($order_id, 'failed');
     error_log("variza webhook: DirectPayment failed for {$order_id}: " . $e->getMessage());
     variza_webhook_respond(500, 'delivery failed');
 }
 
 // Cashback like every other gateway.
-$cashback = intval(getPaySettingValue('chashbackvariza', '0'));
+$cashback = (int) getPaySettingValue('chashbackvariza', '0');
 if ($cashback > 0) {
     $buyer = select("user", "*", "id", $payment['id_user'], "select");
-    if ($buyer) {
-        $reward = intval($billed * $cashback / 100);
+    if (is_array($buyer)) {
+        $reward = (int) round(($billed * $cashback) / 100);
         if ($reward > 0) {
             addBalance($payment['id_user'], $reward);
             $text_gift = sprintf($textbotlang['paymentGateway']['giftReport'], $reward);

@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($isCorrect && $admin && $admin['rule'] === 'administrator') {
 
-      if (!str_starts_with($admin['password'], '$2')) {
+      if (!$storedIsHash) {
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
         update("admin", "password", $hash, "username", $username);
       }

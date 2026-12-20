@@ -53,7 +53,6 @@ function dlq_replay(PDO $pdo, int $dlqId): array
     $res = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
-    curl_close($ch);
 
     $ok = ($code >= 200 && $code < 300);
     $pdo->prepare("UPDATE webhook_dlq SET attempts = attempts + 1, last_http_code = ?, last_error = ?, status = ?, updated_at = ? WHERE id = ?")

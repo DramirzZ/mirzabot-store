@@ -41,7 +41,6 @@ function ops_probe_panels(PDO $pdo): array
             $errno = curl_errno($ch);
             $err = curl_error($ch);
             $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
             $latencyMs = (int) round((microtime(true) - $t0) * 1000);
 
             if ($errno === 0 && $httpCode > 0 && $httpCode < 500) {

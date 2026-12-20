@@ -41,10 +41,9 @@ function tetraPayRequest(string $method, string $path, ?array $body = null): arr
     $raw = curl_exec($ch);
     $err = curl_error($ch);
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
-    if ($err !== '') {
-        return ['status' => 0, 'error' => $err];
+    if ($raw === false || $err !== '') {
+        return ['status' => 0, 'error' => $err !== '' ? $err : 'curl_exec_failed'];
     }
 
     $decoded = json_decode((string) $raw, true);

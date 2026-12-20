@@ -12,7 +12,7 @@ require_once __DIR__ . '/../core/RetentionService.php';
 require_once __DIR__ . '/../core/BillingService.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    exit(0);
+    return;
 }
 
 $ManagePanel = new ManagePanel();

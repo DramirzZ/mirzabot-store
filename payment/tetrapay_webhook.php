@@ -82,12 +82,12 @@ if ($payment['Payment_Method'] !== 'tetrapay') {
     tetrapay_webhook_respond(400, 'gateway mismatch');
 }
 
-if ($payment['payment_Status'] === 'paid') {
+if (isPaymentFullySettled($payment)) {
     tetrapay_webhook_respond(200, 'already paid');
 }
 
 $storedToken = trim((string) ($payment['dec_not_confirmed'] ?? ''));
-if ($storedToken !== '' && $token !== '' && !hash_equals($storedToken, $token)) {
+if ($storedToken !== '' && ($token === '' || !hash_equals($storedToken, $token))) {
     error_log("tetrapay webhook: token mismatch for {$orderId}");
     tetrapay_webhook_respond(400, 'token mismatch');
 }
@@ -105,16 +105,18 @@ if (!claimPaymentPaid($payment['id_order'])) {
 
 try {
     DirectPayment($payment['id_order'], __DIR__ . "/../images.jpg");
+    markPaymentDeliveryStatus($payment['id_order'], 'done');
 } catch (Throwable $e) {
+    markPaymentDeliveryStatus($payment['id_order'], 'failed');
     error_log("tetrapay webhook: DirectPayment failed for {$payment['id_order']}: " . $e->getMessage());
     tetrapay_webhook_respond(500, 'delivery failed');
 }
 
-$cashback = intval(getPaySettingValue('chashbacktetrapay', '0'));
+$cashback = (int) getPaySettingValue('chashbacktetrapay', '0');
 if ($cashback > 0) {
     $buyer = select("user", "*", "id", $payment['id_user'], "select");
-    if ($buyer) {
-        $reward = intval($billedToman * $cashback / 100);
+    if (is_array($buyer)) {
+        $reward = (int) round(($billedToman * $cashback) / 100);
         if ($reward > 0) {
             addBalance($payment['id_user'], $reward);
             $text_gift = sprintf($textbotlang['paymentGateway']['giftReport'], $reward);

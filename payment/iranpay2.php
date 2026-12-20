@@ -123,7 +123,7 @@ if ($Payment_report['payment_Status'] == "expire") {
 $setting = config_all('setting');
 $price = $Payment_report['price'];
 
-if ($Payment_report['payment_Status'] == "paid") {
+if (isPaymentFullySettled($Payment_report)) {
     cubepay_emit('already', $page_texts, $data_order_id, $price, $page_lang);
     return;
 }
@@ -141,7 +141,7 @@ if ($isSignedCallback) {
     }
     $paymentAccepted = $signatureValid
         && $callback_status === 'paid'
-        && (float) $callback_amount >= (float) $price;
+        && (int) round((float) $callback_amount) >= (int) $price;
     $response = [
         'order_id' => $callback_order_id,
         'status' => $callback_status,
@@ -152,21 +152,22 @@ if ($isSignedCallback) {
     $ch = curl_init('https://cubevps.ir/smspay/api/verify-payment.php');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['authority' => $authority]));
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Content-Type: application/json',
         'Authorization: Bearer ' . $token_cubepay
     ));
     $result = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $response = json_decode($result, true);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $response = ($result !== false) ? json_decode($result, true) : null;
 
-    $amount_rial = intval($price) * 10;
+    $amount_rial = (int) $price * 10;
     $isVerifiedForThisOrder = is_array($response)
         && isset($response['order_id'], $response['amount'])
         && (string) $response['order_id'] === (string) $data_order_id
-        && intval($response['amount']) >= $amount_rial;
+        && (int) $response['amount'] >= $amount_rial;
 
     $paymentAccepted = (($httpCode == 200 && !empty($response['success'])) || $httpCode == 409)
         && $isVerifiedForThisOrder;
@@ -183,27 +184,32 @@ if (!claimPaymentPaid($Payment_report['id_order']))
 $textbotlang = languagechange();
 try {
     DirectPayment($data_order_id, "../images.jpg");
+    markPaymentDeliveryStatus($Payment_report['id_order'], 'done');
 } catch (Throwable $directPaymentError) {
+    markPaymentDeliveryStatus($Payment_report['id_order'], 'failed');
     error_log("DirectPayment failed for order {$data_order_id}: " . $directPaymentError->getMessage());
     return;
 }
-$pricecashback = config_get('pay', "chashbackiranpay2");
+$pricecashback = (int) config_get('pay', "chashbackiranpay2");
 $Balance_id = select("user", "*", "id", $Payment_report['id_user'], "select");
-if ($pricecashback != "0") {
-    $result_cashback = ($Payment_report['price'] * $pricecashback) / 100;
-    addBalance($Balance_id['id'], $result_cashback);
-    $pricecashback = number_format($pricecashback);
-    $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result_cashback);
-    sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+if ($pricecashback > 0 && is_array($Balance_id) && !empty($Balance_id['id'])) {
+    $result_cashback = (int) round(((int) $Payment_report['price'] * $pricecashback) / 100);
+    if ($result_cashback > 0) {
+        addBalance($Balance_id['id'], $result_cashback);
+        $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result_cashback);
+        sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+    }
 }
 $paymentreports = config_get('topic', "paymentreport");
-$text_reportpayment = sprintf($textbotlang['paymentGateway']['reportTronado'], $Balance_id['username'], $Balance_id['id'], $price);
+$buyerUsername = is_array($Balance_id) ? (string) ($Balance_id['username'] ?? '-') : '-';
+$buyerId = is_array($Balance_id) ? (string) ($Balance_id['id'] ?? $Payment_report['id_user']) : (string) $Payment_report['id_user'];
+$text_reportpayment = sprintf($textbotlang['paymentGateway']['reportTronado'], $buyerUsername, $buyerId, $price);
 $database = json_encode($response);
 $statement = $pdo->prepare("UPDATE payment_report SET dec_not_confirmed = :dec_not_confirmed WHERE id_order = :id_order");
 $statement->bindValue(':dec_not_confirmed', $database);
 $statement->bindValue(':id_order', $Payment_report['id_order']);
 $statement->execute();
-if (strlen($setting['Channel_Report']) > 0) {
+if (!empty($setting['Channel_Report'])) {
     telegram('sendmessage', [
         'chat_id' => $setting['Channel_Report'],
         'message_thread_id' => $paymentreports,

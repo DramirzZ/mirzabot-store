@@ -7,7 +7,7 @@ require_once __DIR__ . '/../panels/OutageRadar.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     error_log('cron outage_radar: PDO not initialized');
-    exit(1);
+    return;
 }
 
 try {

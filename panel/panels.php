@@ -108,7 +108,6 @@ function panelProbeConnection(array $panel): array
         curl_exec($ch);
         $err = curl_error($ch);
         $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
         $ms = (int) round((microtime(true) - $start) * 1000);
 
         if ($err !== '') {

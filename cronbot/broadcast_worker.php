@@ -9,12 +9,12 @@ require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../core/BroadcastEngine.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    exit(0);
+    return;
 }
 
 $botToken = (string) ($APIKEY ?? '');
 if ($botToken === '') {
-    exit(0);
+    return;
 }
 
 $sendFn = static function (string $chatId, string $html) use ($botToken): array {
@@ -31,8 +31,7 @@ $sendFn = static function (string $chatId, string $html) use ($botToken): array 
         ],
     ]);
     $raw = curl_exec($ch);
-    curl_close($ch);
-    $dec = json_decode((string) $raw, true);
+    $dec = is_string($raw) ? json_decode($raw, true) : null;
     if (!empty($dec['ok'])) {
         usleep(40000);
         return ['ok' => true];

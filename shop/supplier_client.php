@@ -59,9 +59,8 @@ function supplierApiRequest(array $supplier, string $method, string $path, ?arra
     $raw = curl_exec($ch);
     $err = curl_error($ch);
     $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
-    if ($err !== '') {
+    if ($raw === false || $err !== '') {
         return ['status' => 0, 'error' => $err];
     }
 
@@ -98,7 +97,6 @@ function supplierFetchLiveUsdtToman(): array
         ]);
         $raw = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
         if ($code !== 200 || !is_string($raw) || $raw === '') {
             return null;
         }
@@ -182,7 +180,6 @@ function supplierNotifyRateFailure(PDO $pdo, string $supplierName, float $keptRa
         ]);
         $res = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
         if ($code === 200 && is_string($res) && str_contains($res, '"ok":true')) {
             $sentAny = true;
         }

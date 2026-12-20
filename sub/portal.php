@@ -83,8 +83,12 @@ if ($expireTs > 0) {
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
 $scheme = $isHttps ? 'https' : 'http';
-$rawHost = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+$configuredHost = isset($domainhosts) ? trim(preg_replace('#^https?://#i', '', (string) $domainhosts), " /\t\r\n") : '';
+$rawHost = $configuredHost !== '' ? $configuredHost : (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
 $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', $rawHost) ?: 'localhost';
+if ($configuredHost !== '') {
+    $scheme = 'https';
+}
 $subUrl = $scheme . '://' . $host . '/sub/' . rawurlencode($token);
 $subUrlRaw = $subUrl . '?format=base64';
 $encSubUrl = rawurlencode($subUrl);

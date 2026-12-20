@@ -98,7 +98,6 @@ function security_alert_admin_login(string $botToken, string $adminChatId, strin
         CURLOPT_POSTFIELDS     => ['chat_id' => $adminChatId, 'text' => $msg, 'parse_mode' => 'HTML'],
     ]);
     curl_exec($ch);
-    curl_close($ch);
 }
 
 /**

@@ -44,7 +44,7 @@ if (!$payment) {
     iranpay4_finish(false, $failedTitle, 'این سفارش پیدا نشد.');
 }
 
-if ($payment['payment_Status'] === 'paid') {
+if (isPaymentFullySettled($payment)) {
     iranpay4_finish(true, $successTitle, 'این پرداخت قبلاً تایید شده است.');
 }
 
@@ -97,7 +97,9 @@ if (!claimPaymentPaid($order_id)) {
 
 try {
     DirectPayment($order_id, "../images.jpg");
+    markPaymentDeliveryStatus($order_id, 'done');
 } catch (Throwable $error) {
+    markPaymentDeliveryStatus($order_id, 'failed');
     error_log("iranpay4: DirectPayment failed for {$order_id}: " . $error->getMessage());
     iranpay4_finish(false, $failedTitle, 'پرداخت تایید شد ولی تحویل سرویس خطا داد. با پشتیبانی تماس بگیرید.');
 }
@@ -111,9 +113,9 @@ $statement->execute();
 
 $buyer = select("user", "*", "id", $payment['id_user'], "select");
 
-$cashback = intval(getPaySettingValue('chashbackiranpay4', '0'));
-if ($cashback > 0 && $buyer) {
-    $reward = intval($price * $cashback / 100);
+$cashback = (int) getPaySettingValue('chashbackiranpay4', '0');
+if ($cashback > 0 && is_array($buyer) && !empty($buyer['id'])) {
+    $reward = (int) round(($price * $cashback) / 100);
     if ($reward > 0) {
         addBalance($payment['id_user'], $reward);
         sendmessage(
@@ -125,7 +127,7 @@ if ($cashback > 0 && $buyer) {
     }
 }
 
-if ($buyer && strlen((string) ($setting['Channel_Report'] ?? '')) > 0) {
+if (is_array($buyer) && !empty($setting['Channel_Report'])) {
     $paymentreports = config_get('topic', "paymentreport");
     telegram('sendmessage', [
         'chat_id' => $setting['Channel_Report'],

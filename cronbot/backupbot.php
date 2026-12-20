@@ -1,9 +1,18 @@
 <?php
 chdir(__DIR__);
+date_default_timezone_set('Asia/Tehran');
 require_once '../config.php';
 require_once '../function.php';
-$textbotlang = languagechange();
+$textbotlang = languagechange(null, 'fa');
 require_once '../botapi.php';
+
+$backupLock = @fopen(__DIR__ . '/.backupbot.lock', 'c+');
+if ($backupLock === false || !flock($backupLock, LOCK_EX | LOCK_NB)) {
+    if (is_resource($backupLock)) {
+        fclose($backupLock);
+    }
+    return;
+}
 
 function backupCollectFiles($source, $localName, &$map)
 {
@@ -152,6 +161,8 @@ $destination = getcwd();
 $setting = config_all('setting');
 $canSendReport = !isTelegramChatIdEmpty($setting['Channel_Report'] ?? '');
 if (!$canSendReport) {
+    flock($backupLock, LOCK_UN);
+    fclose($backupLock);
     return;
 }
 $sourcefir = dirname($destination);
@@ -182,17 +193,27 @@ $dbhost = empty($dbhost) ? "localhost" : $dbhost;
 $isDumped = false;
 
 if (isExecAvailable()) {
-    $command = 'mysqldump -h ' . escapeshellarg($dbhost)
-        . ' -u ' . escapeshellarg($usernamedb)
-        . ' -p' . escapeshellarg($passworddb)
-        . ' --no-tablespaces --ssl-mode=DISABLED ' . escapeshellarg($dbname)
-        . ' > ' . escapeshellarg($backup_file_name) . ' 2>/dev/null';
-    $output = [];
-    $return_var = 0;
-    exec($command, $output, $return_var);
-    $isDumped = $return_var === 0 && is_file($backup_file_name) && filesize($backup_file_name) > 0;
-    if (!$isDumped) {
-        @unlink($backup_file_name);
+    $cnfFile = tempnam(sys_get_temp_dir(), 'mycnf_');
+    if ($cnfFile !== false) {
+        @chmod($cnfFile, 0600);
+        $safePass = str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $passworddb);
+        $safeUser = str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $usernamedb);
+        $safeHost = str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $dbhost);
+        file_put_contents($cnfFile, "[client]\nhost=\"{$safeHost}\"\nuser=\"{$safeUser}\"\npassword=\"{$safePass}\"\n");
+        try {
+            $command = 'mysqldump --defaults-extra-file=' . escapeshellarg($cnfFile)
+                . ' --no-tablespaces --ssl-mode=DISABLED ' . escapeshellarg($dbname)
+                . ' > ' . escapeshellarg($backup_file_name) . ' 2>/dev/null';
+            $output = [];
+            $return_var = 0;
+            exec($command, $output, $return_var);
+            $isDumped = $return_var === 0 && is_file($backup_file_name) && filesize($backup_file_name) > 0;
+            if (!$isDumped) {
+                @unlink($backup_file_name);
+            }
+        } finally {
+            @unlink($cnfFile);
+        }
     }
 }
 
@@ -206,6 +227,8 @@ if (!$isDumped) {
         'message_thread_id' => $reportbackup,
         'text' => $textbotlang['keyboard']['backupError'],
     ]);
+    flock($backupLock, LOCK_UN);
+    fclose($backupLock);
     return;
 }
 
@@ -216,3 +239,5 @@ telegram('sendDocument', [
     'caption' => $textbotlang['Admin']['report']['backupCaption'],
 ]);
 unlink($backup_file_name);
+flock($backupLock, LOCK_UN);
+fclose($backupLock);

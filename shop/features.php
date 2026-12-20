@@ -218,7 +218,6 @@ function shopEmitOrderWebhook(PDO $pdo, array $order, string $event): void
             CURLOPT_FOLLOWLOCATION => false,
         ]);
         curl_exec($ch);
-        curl_close($ch);
     } catch (Throwable $e) {
         error_log('shopEmitOrderWebhook error: ' . $e->getMessage());
     }

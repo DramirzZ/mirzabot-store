@@ -44,6 +44,8 @@ $data = json_encode($data);
 $ch = curl_init('https://panel.aqayepardakht.ir/api/v2/verify');
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLINFO_HEADER_OUT, true);
+curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+curl_setopt($ch, CURLOPT_TIMEOUT, 15);
 curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
 
@@ -51,37 +53,40 @@ curl_setopt($ch, CURLOPT_HTTPHEADER, array(
 'Content-Type: application/json',
 'Content-Length: ' . strlen($data))
 );
-$result = curl_exec($ch);
-$result = json_decode($result);
-if (is_object($result) && $result->code == "1") {
+$rawResult = curl_exec($ch);
+$result = ($rawResult !== false) ? json_decode($rawResult) : null;
+if (is_object($result) && ($result->code ?? '') == "1") {
     $payment_status = $textbotlang['paymentGateway']['statusSuccess'];
     $price = $Payment_report;
     $dec_payment_status = $textbotlang['paymentGateway']['descThanks'];
     $Payment_report = select("payment_report", "*", "id_order", $invoice_id,"select");
-    if(claimPaymentPaid($invoice_id)){
+    if(is_array($Payment_report) && claimPaymentPaid($invoice_id)){
     $textbotlang = languagechange();
     try {
         DirectPayment($invoice_id,"../images.jpg");
+        markPaymentDeliveryStatus($invoice_id, 'done');
     } catch (Throwable $directPaymentError) {
+        markPaymentDeliveryStatus($invoice_id, 'failed');
         error_log("DirectPayment failed for order {$invoice_id}: " . $directPaymentError->getMessage());
         return;
     }
-    $pricecashback = config_get('pay', "chashbackaqaypardokht");
+    $pricecashback = (int) config_get('pay', "chashbackaqaypardokht");
     $__q16 = $pdo->prepare("SELECT * FROM user WHERE id = ? LIMIT 1");
     $__q16->bindValue(1, $Payment_report['id_user'], PDO::PARAM_STR);
     $__q16->execute();
     $Balance_id = $__q16->fetch(PDO::FETCH_ASSOC);
-    if($pricecashback != "0"){
-        $result = ($Payment_report['price'] * $pricecashback) / 100;
-        addBalance($Balance_id['id'], $result);
-        $pricecashback =  number_format($pricecashback);
-        $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result);
-        sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+    if($pricecashback > 0 && is_array($Balance_id) && !empty($Balance_id['id'])){
+        $result = (int) round(((int) $Payment_report['price'] * $pricecashback) / 100);
+        if ($result > 0) {
+            addBalance($Balance_id['id'], $result);
+            $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result);
+            sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+        }
     }
     $paymentreports = config_get('topic', "paymentreport");
-
-$text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $Payment_report['id_user'], $Balance_id['username'], $price);
-    if (strlen($setting['Channel_Report']) > 0) {
+    $buyerUsername = is_array($Balance_id) ? (string) ($Balance_id['username'] ?? '-') : '-';
+$text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $Payment_report['id_user'], $buyerUsername, $price);
+    if (!empty($setting['Channel_Report'])) {
         telegram('sendmessage',[
         'chat_id' => $setting['Channel_Report'],
         'message_thread_id' => $paymentreports,

@@ -941,29 +941,8 @@ function mini_purchase(array $data, string $method): void
     }
     $price_product = $product['price_product'];
 
-    $charged = false;
-    if ($price_product > 0) {
-        if ($user_info['agent'] == "n2") {
-            $min_balance = intval($user_info['maxbuyagent']) != 0 ? -intval($user_info['maxbuyagent']) : PHP_INT_MIN;
-            $error_msg = $textbotlang['users']['Balance']['maxpurchasereached'];
-        } else {
-            $min_balance = 0;
-            $error_msg = $textbotlang['users']['Balance']['lessThanPrice'];
-        }
-        $stmt = $pdo->prepare("UPDATE user SET Balance = Balance - :price WHERE id = :id AND Balance - :price_check >= :min_balance");
-        $stmt->execute([':price' => $price_product, ':id' => $user_info['id'], ':price_check' => $price_product, ':min_balance' => $min_balance]);
-        if ($stmt->rowCount() === 0) {
-            http_response_code(500);
-            echo json_encode(array(
-                'status' => false,
-                'msg' => $error_msg
-            ));
-            return;
-        }
-        $charged = true;
-    }
-
     $randomString = bin2hex(random_bytes(4));
+    $charged = false;
 
     $rolledBack = false;
     $refundOnFailure = function () use ($pdo, $user_info, $price_product, $randomString, &$charged, &$rolledBack) {
@@ -997,7 +976,6 @@ function mini_purchase(array $data, string $method): void
         $username_ac = strtolower($username_ac);
         $DataUserOut = $ManagePanel->DataUser($panel['name_panel'], $username_ac);
         if (isset($DataUserOut['username']) || rowExists("invoice", "username", $username_ac)) {
-            $refundOnFailure();
             http_response_code(500);
             echo json_encode(array(
                 'status' => false,
@@ -1009,11 +987,44 @@ function mini_purchase(array $data, string $method): void
             'volume' => false,
             'time' => false,
         ));
-        $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
         $Status = "active";
         $date = time();
         $custom_note = isset($data['custom_note']) && strlen(strval($data['custom_note'])) > 1 ? $data['custom_note'] : null;
-        $stmt->execute([$user_info['id'], $randomString, $username_ac, $date, $panel['name_panel'], $product['name_product'], $price_product, $product['Volume_constraint'], $product['Service_time'], $Status, $custom_note, $user_info['affiliates'], $notifctions]);
+
+        // Atomic transaction: wallet deduction + invoice insert together (zero balance-loss window)
+        $pdo->beginTransaction();
+        try {
+            if ($price_product > 0) {
+                if ($user_info['agent'] == "n2") {
+                    $min_balance = intval($user_info['maxbuyagent']) != 0 ? -intval($user_info['maxbuyagent']) : PHP_INT_MIN;
+                    $error_msg = $textbotlang['users']['Balance']['maxpurchasereached'];
+                } else {
+                    $min_balance = 0;
+                    $error_msg = $textbotlang['users']['Balance']['lessThanPrice'];
+                }
+                $stmt = $pdo->prepare("UPDATE user SET Balance = Balance - :price WHERE id = :id AND Balance - :price_check >= :min_balance");
+                $stmt->execute([':price' => $price_product, ':id' => $user_info['id'], ':price_check' => $price_product, ':min_balance' => $min_balance]);
+                if ($stmt->rowCount() === 0) {
+                    $pdo->rollBack();
+                    http_response_code(500);
+                    echo json_encode(array(
+                        'status' => false,
+                        'msg' => $error_msg
+                    ));
+                    return;
+                }
+                $charged = true;
+            }
+            $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
+            $stmt->execute([$user_info['id'], $randomString, $username_ac, $date, $panel['name_panel'], $product['name_product'], $price_product, $product['Volume_constraint'], $product['Service_time'], $Status, $custom_note, $user_info['affiliates'], $notifctions]);
+            $pdo->commit();
+        } catch (Throwable $txErr) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $charged = false;
+            throw $txErr;
+        }
         $datetimestep = strtotime("+" . $product['Service_time'] . "days");
         if ($product['Service_time'] == 0) {
             $datetimestep = 0;

@@ -1222,7 +1222,7 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
             $generated = $text;
             break;
         case 'customUsernameRandom':
-            $generated = $text . "_" . rand(1000000, 9999999);
+            $generated = $text . "_" . random_int(1000000, 9999999);
             break;
         case 'customTextRandom':
             $generated = $namecustome . "_" . $randomString;
@@ -1365,11 +1365,50 @@ function paymentOrder($order_id): array
 function claimPaymentPaid($order_id)
 {
     global $pdo;
-    $stmt = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid' WHERE id_order = :id_order AND payment_Status <> 'paid'");
-    $stmt->bindValue(':id_order', $order_id);
-    $stmt->execute();
-    clearSelectCache('payment_report');
-    return $stmt->rowCount() >= 1;
+    try {
+        $stmt = $pdo->prepare(
+            "UPDATE payment_report
+             SET payment_Status = 'paid', delivery_status = 'claiming'
+             WHERE id_order = :id_order
+               AND (payment_Status <> 'paid' OR delivery_status IN ('pending', 'failed'))"
+        );
+        $stmt->bindValue(':id_order', $order_id);
+        $stmt->execute();
+        clearSelectCache('payment_report');
+        return $stmt->rowCount() >= 1;
+    } catch (Throwable $e) {
+        $stmt = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid' WHERE id_order = :id_order AND payment_Status <> 'paid'");
+        $stmt->bindValue(':id_order', $order_id);
+        $stmt->execute();
+        clearSelectCache('payment_report');
+        return $stmt->rowCount() >= 1;
+    }
+}
+
+function markPaymentDeliveryStatus($order_id, string $status): void
+{
+    global $pdo;
+    if (!in_array($status, ['pending', 'claiming', 'done', 'failed'], true)) {
+        return;
+    }
+    try {
+        $stmt = $pdo->prepare("UPDATE payment_report SET delivery_status = :st WHERE id_order = :id_order");
+        $stmt->execute([':st' => $status, ':id_order' => $order_id]);
+        clearSelectCache('payment_report');
+    } catch (Throwable $e) {
+    }
+}
+
+function isPaymentFullySettled(?array $payment): bool
+{
+    if (!is_array($payment)) {
+        return false;
+    }
+    if (($payment['payment_Status'] ?? '') !== 'paid') {
+        return false;
+    }
+    $delivery = (string) ($payment['delivery_status'] ?? 'done');
+    return $delivery === 'done' || $delivery === 'claiming';
 }
 
 function DirectPayment($order_id, $image = 'images.jpg')
@@ -2564,8 +2603,8 @@ function applyKeyboardLabels($rows, array $labels)
 function languagechange($path_dir = null, string $lang = 'fa')
 {
     global $from_id;
-    $user_lang = select("user", "*", "id", $from_id);
-    $lang = $user_lang ? $user_lang['lang'] : $lang;
+    $user_lang = (!empty($from_id) && $from_id !== 0) ? select("user", "*", "id", $from_id) : false;
+    $lang = (is_array($user_lang) && !empty($user_lang['lang'])) ? $user_lang['lang'] : $lang;
     $allowed = ['fa', 'en', 'ar', 'ru', 'zh'];
     if (!in_array($lang, $allowed, true))
         $lang = 'fa';

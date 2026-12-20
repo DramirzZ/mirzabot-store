@@ -4,15 +4,25 @@ date_default_timezone_set('Asia/Tehran');
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../function.php';
-$textbotlang = languagechange();
-if(!is_file('info'))return;
-if(!is_file('users.json'))return;
-
-
-$userid = json_decode(file_get_contents('users.json'));
-if(is_file('info')){
-$info = json_decode(file_get_contents('info'),true);
+$textbotlang = languagechange(null, 'fa');
+if (!is_file('info') || !is_file('users.json')) {
+    return;
 }
+
+$sendLock = @fopen(__DIR__ . '/.sendmessage.lock', 'c+');
+if ($sendLock === false || !flock($sendLock, LOCK_EX | LOCK_NB)) {
+    if (is_resource($sendLock)) {
+        fclose($sendLock);
+    }
+    return;
+}
+
+try {
+$userid = json_decode((string) file_get_contents('users.json'));
+if (!is_array($userid)) {
+    $userid = [];
+}
+$info = json_decode((string) file_get_contents('info'), true) ?: [];
 $count = 0;
 if(count($userid) == 0){
     if(isset($info['id_admin'])){
@@ -76,13 +86,12 @@ $keyboardaddbalance = json_encode([
             ],
         ]
     ]);
-for ($i = 0; $i < 20; $i++) {
-    if (!isset($userid[0])) {
-        break;
+$batch = array_splice($userid, 0, 20);
+foreach ($batch as $iduser) {
+    if (!is_object($iduser) || empty($iduser->id)) {
+        continue;
     }
-    $iduser = $userid[0];
-    unset($userid[0]);
-    $userid = array_values($userid);
+    $meesage = ['ok' => false, 'description' => ''];
     if ($info['type'] == "unpinmessage") {
         unpinmessage($iduser->id);
     } elseif ($info['type'] == "sendmessage" or $info['type'] == "xdaynotmessage") {
@@ -102,25 +111,29 @@ for ($i = 0; $i < 20; $i++) {
             $meesage = sendmessage($iduser->id, $info['message'], $keyboardaddbalance, 'HTML');
         }
 
-        if ($meesage['ok'] == false and $meesage['description'] == "Forbidden: bot was blocked by the user") {
+        if (is_array($meesage) && ($meesage['ok'] ?? false) === false && ($meesage['description'] ?? '') === "Forbidden: bot was blocked by the user") {
             $invoicecount = select("invoice", "*", "id_user", $iduser->id, "count");
             $userinfo = select("user", "Balance", "id", $iduser->id, "select");
-            if ($invoicecount == 0 and $userinfo['Balance'] == 0) {
+            if ($invoicecount == 0 && is_array($userinfo) && (int) ($userinfo['Balance'] ?? 0) === 0) {
                 $Id_user = $iduser->id;
                 $stmt = $pdo->prepare("DELETE FROM user WHERE id = :mp1");
                 $stmt->execute([':mp1' => $Id_user]);
             }
         }
 
-        if ($meesage['ok'] and $info['pingmessage'] == "yes") {
+        if (is_array($meesage) && !empty($meesage['ok']) && ($info['pingmessage'] ?? '') === "yes" && !empty($meesage['result']['message_id'])) {
             pinmessage($iduser->id, $meesage['result']['message_id']);
         }
     } elseif ($info['type'] == "forwardmessage") {
         $meesage = forwardMessage($info['id_admin'], $info['message'], $iduser->id);
-        if ($meesage['ok'] and $info['pingmessage'] == "yes") {
+        if (is_array($meesage) && !empty($meesage['ok']) && ($info['pingmessage'] ?? '') === "yes" && !empty($meesage['result']['message_id'])) {
             pinmessage($iduser->id, $meesage['result']['message_id']);
         }
     }
 }
 
-file_put_contents('users.json',json_encode($userid,true));
+file_put_contents('users.json', json_encode($userid), LOCK_EX);
+} finally {
+    flock($sendLock, LOCK_UN);
+    fclose($sendLock);
+}

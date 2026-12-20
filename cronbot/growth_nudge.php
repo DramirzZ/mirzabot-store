@@ -10,11 +10,11 @@ require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../panels.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    exit(0);
+    return;
 }
 
 if (config_get('setting', 'onboard_nudge_enabled', '1') === '0') {
-    exit(0);
+    return;
 }
 
 $now = time();

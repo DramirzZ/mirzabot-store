@@ -21,11 +21,16 @@ function get_userwg($username, $namepanel)
             'wg-dashboard-apikey: ' . $marzban_list_get['password_panel']
         ),
     ));
-    $response = json_decode(curl_exec($curl), true);
-    if (!$response['status'])
-        return $response;
-    $configurationPeers = $response['data']['configurationPeers'];
-    $configurationRestrictedPeers = $response['data']['configurationRestrictedPeers'];
+    $raw = curl_exec($curl);
+    if ($raw === false) {
+        return ['status' => false, 'message' => curl_error($curl) ?: 'curl_exec_failed'];
+    }
+    $response = json_decode($raw, true);
+    if (!is_array($response) || empty($response['status'])) {
+        return is_array($response) ? $response : ['status' => false, 'message' => 'invalid_json'];
+    }
+    $configurationPeers = is_array($response['data']['configurationPeers'] ?? null) ? $response['data']['configurationPeers'] : [];
+    $configurationRestrictedPeers = is_array($response['data']['configurationRestrictedPeers'] ?? null) ? $response['data']['configurationRestrictedPeers'] : [];
     $output = [];
     foreach ($configurationPeers as $userinfo) {
         if ($userinfo['name'] == $username) {

@@ -130,14 +130,16 @@ function getusers($location, $status)
         return $Check_token;
     }
     $url = $marzban_list_get['url_panel'] . '/api/users?status=' . $status;
-    if (!isset($Check_token['access_token']))
-        return;
+    if (!isset($Check_token['access_token'])) {
+        return ['error' => 'missing_access_token'];
+    }
     $header_value = 'Bearer ';
 
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_HTTPGET, true);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
     curl_setopt($ch, CURLOPT_TIMEOUT_MS, ($GLOBALS['request_exec_timeout'] ?? null) ?: 10000);
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Accept: application/json',
@@ -145,16 +147,20 @@ function getusers($location, $status)
     ));
 
     $output = curl_exec($ch);
+    if ($output === false) {
+        return ['error' => curl_error($ch) ?: 'curl_exec_failed'];
+    }
     $data_useer = json_decode($output, true);
-    return $data_useer;
+    return is_array($data_useer) ? $data_useer : ['error' => 'invalid_json'];
 }
 #-----------------------------#
 function getinbounds($location)
 {
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $location, "select");
     $Check_token = token_panel($marzban_list_get['code_panel']);
-    if (!isset($Check_token['access_token']))
-        return null;
+    if (!isset($Check_token['access_token'])) {
+        return ['error' => 'missing_access_token'];
+    }
     $url = $marzban_list_get['url_panel'] . '/api/inbounds';
     $header_value = 'Bearer ';
 
@@ -162,6 +168,7 @@ function getinbounds($location)
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_HTTPGET, true);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
     curl_setopt($ch, CURLOPT_TIMEOUT_MS, ($GLOBALS['request_exec_timeout'] ?? null) ?: 10000);
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Accept: application/json',
@@ -169,8 +176,11 @@ function getinbounds($location)
     ));
 
     $output = curl_exec($ch);
+    if ($output === false) {
+        return ['error' => curl_error($ch) ?: 'curl_exec_failed'];
+    }
     $inbounds = json_decode($output, true);
-    return $inbounds;
+    return is_array($inbounds) ? $inbounds : ['error' => 'invalid_json'];
 }
 #-----------------------------#
 function ResetUserDataUsage($username_account, $location)
@@ -231,8 +241,10 @@ function pasarguardFetchDefaultGroupIds(array $panel, string $token): array
         ],
     ]);
     $out = curl_exec($ch);
-    curl_close($ch);
-    $decoded = json_decode((string) $out, true);
+    if ($out === false) {
+        return [];
+    }
+    $decoded = json_decode($out, true);
     $groups = is_array($decoded['groups'] ?? null) ? $decoded['groups'] : [];
     if (empty($groups) || empty($groups[0]['id'])) {
         return [];
@@ -358,8 +370,9 @@ function Get_System_Stats($location)
 {
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $location, "select");
     $Check_token = token_panel($marzban_list_get['code_panel']);
-    if (!isset($Check_token['access_token']))
-        return null;
+    if (!isset($Check_token['access_token'])) {
+        return ['error' => 'missing_access_token'];
+    }
     $url = $marzban_list_get['url_panel'] . '/api/system';
     $header_value = 'Bearer ';
 
@@ -367,6 +380,7 @@ function Get_System_Stats($location)
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_HTTPGET, true);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
     curl_setopt($ch, CURLOPT_TIMEOUT_MS, ($GLOBALS['request_exec_timeout'] ?? null) ?: 10000);
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Accept: application/json',
@@ -374,8 +388,11 @@ function Get_System_Stats($location)
     ));
 
     $output = curl_exec($ch);
+    if ($output === false) {
+        return ['error' => curl_error($ch) ?: 'curl_exec_failed'];
+    }
     $Get_System_Stats = json_decode($output, true);
-    return $Get_System_Stats;
+    return is_array($Get_System_Stats) ? $Get_System_Stats : ['error' => 'invalid_json'];
 }
 //----------------------------------
 function removeuser($location, $username)

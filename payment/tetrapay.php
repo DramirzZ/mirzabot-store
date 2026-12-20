@@ -53,7 +53,7 @@ if ($payment['Payment_Method'] !== 'tetrapay') {
     tetrapay_finish(false, $failedTitle, 'این سفارش مربوط به درگاه تتراپی نیست.');
 }
 
-if ($payment['payment_Status'] === 'paid') {
+if (isPaymentFullySettled($payment)) {
     tetrapay_finish(true, $successTitle, 'پرداخت شما قبلاً با موفقیت تأیید شده است.');
 }
 
@@ -91,17 +91,19 @@ $orderId = (string) $payment['id_order'];
 if (claimPaymentPaid($orderId)) {
     try {
         DirectPayment($orderId, __DIR__ . "/../images.jpg");
+        markPaymentDeliveryStatus($orderId, 'done');
     } catch (Throwable $e) {
+        markPaymentDeliveryStatus($orderId, 'failed');
         error_log("tetrapay callback DirectPayment error for {$orderId}: " . $e->getMessage());
         tetrapay_finish(false, $failedTitle, 'پرداخت انجام شد اما تحویل سرویس با خطا مواجه شد. لطفاً با پشتیبانی تماس بگیرید.');
     }
 
     $billed = (int) $payment['price'];
-    $cashback = intval(getPaySettingValue('chashbacktetrapay', '0'));
+    $cashback = (int) getPaySettingValue('chashbacktetrapay', '0');
     if ($cashback > 0) {
         $buyer = select("user", "*", "id", $payment['id_user'], "select");
-        if ($buyer) {
-            $reward = intval($billed * $cashback / 100);
+        if (is_array($buyer)) {
+            $reward = (int) round(($billed * $cashback) / 100);
             if ($reward > 0) {
                 addBalance($payment['id_user'], $reward);
                 $text_gift = sprintf($textbotlang['paymentGateway']['giftReport'], $reward);

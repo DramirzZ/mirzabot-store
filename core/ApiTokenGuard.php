@@ -96,7 +96,6 @@ function blacklist_sync_feed(PDO $pdo, string $feedUrl, string $source = 'remote
     ]);
     $raw = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     if ($raw === false || $code >= 400 || strlen((string) $raw) > 524288) {
         return ['ok' => false, 'error' => 'fetch_failed_' . $code];
     }

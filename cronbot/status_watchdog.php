@@ -10,7 +10,7 @@ require_once __DIR__ . '/../core/OpsService.php';
 require_once __DIR__ . '/../core/NodeHealthGuard.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    exit(0);
+    return;
 }
 
 try {

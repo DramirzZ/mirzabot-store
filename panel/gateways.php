@@ -106,7 +106,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $ch = curl_init("https://api.telegram.org/bot{$botTok}/sendMessage");
                         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 5, CURLOPT_POSTFIELDS => ['chat_id' => $uid, 'text' => $txt, 'parse_mode' => 'HTML']]);
                         curl_exec($ch);
-                        curl_close($ch);
                     });
                 }
             }
@@ -123,7 +122,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $ch = curl_init("https://api.telegram.org/bot{$botTok}/sendMessage");
                         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 5, CURLOPT_POSTFIELDS => ['chat_id' => $uid, 'text' => $txt, 'parse_mode' => 'HTML']]);
                         curl_exec($ch);
-                        curl_close($ch);
                     });
                 }
             }

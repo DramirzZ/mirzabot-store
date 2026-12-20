@@ -42,7 +42,8 @@ curl_setopt_array($curl, array(
   CURLOPT_RETURNTRANSFER => true,
   CURLOPT_ENCODING => '',
   CURLOPT_MAXREDIRS => 10,
-  CURLOPT_TIMEOUT => 20,
+  CURLOPT_CONNECTTIMEOUT => 5,
+  CURLOPT_TIMEOUT => 15,
   CURLOPT_FOLLOWLOCATION => true,
   CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
   CURLOPT_CUSTOMREQUEST => 'POST',
@@ -57,36 +58,43 @@ curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode([
   "authority" => $Authority,
   "description" => $Payment_reports['id_user']
         ]));
-$response = curl_exec($curl);
-$response = json_decode($response,true);
+$rawResponse = curl_exec($curl);
+$response = ($rawResponse !== false) ? json_decode($rawResponse, true) : null;
+if (!is_array($response)) {
+    $response = [];
+}
 $payment_status = $textbotlang['paymentGateway']['zarinpalErrors'][$response['errors']['code'] ?? ''] ?? '';
  if(($response['data']['message'] ?? '') == "Verified" || ($response['data']['message'] ?? '') == "Paid"){
     $payment_status = $textbotlang['paymentGateway']['statusSuccess'];
     $dec_payment_status = $textbotlang['paymentGateway']['descThanks'];
     $Payment_report = select("payment_report", "*", "id_order", $invoice_id,"select");
-    if(claimPaymentPaid($invoice_id)){
+    if(is_array($Payment_report) && claimPaymentPaid($invoice_id)){
     $textbotlang = languagechange();
     try {
         DirectPayment($invoice_id,"../images.jpg");
+        markPaymentDeliveryStatus($invoice_id, 'done');
     } catch (Throwable $directPaymentError) {
+        markPaymentDeliveryStatus($invoice_id, 'failed');
         error_log("DirectPayment failed for order {$invoice_id}: " . $directPaymentError->getMessage());
         return;
     }
-    $pricecashback = config_get('pay', "chashbackzarinpal");
+    $pricecashback = (int) config_get('pay', "chashbackzarinpal");
     $Balance_id = select("user","*","id",$Payment_report['id_user'],"select");
-    if($pricecashback != "0"){
-        $result = ($Payment_report['price'] * $pricecashback) / 100;
-        addBalance($Balance_id['id'], $result);
-        $pricecashback =  number_format($pricecashback);
-        $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result);
-        sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+    if($pricecashback > 0 && is_array($Balance_id) && !empty($Balance_id['id'])){
+        $result = (int) round(((int) $Payment_report['price'] * $pricecashback) / 100);
+        if ($result > 0) {
+            addBalance($Balance_id['id'], $result);
+            $text_report = sprintf($textbotlang['paymentGateway']['giftReport'], $result);
+            sendmessage($Balance_id['id'], $text_report, null, 'HTML');
+        }
     }
     $paymentreports = config_get('topic', "paymentreport");
-    $refcode = $response['data']['ref_id'];
-    $cart_number = $response['data']['card_pan'];
-    $price = number_format($price);
-$text_report = sprintf($textbotlang['paymentGateway']['reportZarinpal'], $Payment_report['id_user'], $Balance_id['username'], $price, $refcode, $cart_number);
-    if (strlen($setting['Channel_Report']) > 0) {
+    $refcode = $response['data']['ref_id'] ?? '';
+    $cart_number = $response['data']['card_pan'] ?? '';
+    $price = number_format((int) $price);
+    $buyerUsername = is_array($Balance_id) ? (string) ($Balance_id['username'] ?? '-') : '-';
+$text_report = sprintf($textbotlang['paymentGateway']['reportZarinpal'], $Payment_report['id_user'], $buyerUsername, $price, $refcode, $cart_number);
+    if (!empty($setting['Channel_Report'])) {
         telegram('sendmessage',[
         'chat_id' => $setting['Channel_Report'],
         'message_thread_id' => $paymentreports,

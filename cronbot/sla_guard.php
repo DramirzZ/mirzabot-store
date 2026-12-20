@@ -9,7 +9,7 @@ require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../core/SlaGuarantee.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    exit(0);
+    return;
 }
 
 try {

@@ -21,18 +21,39 @@ function shopApiRateLimit(string $bucket, int $maxRequests = 60, int $windowSeco
 {
     $file = sys_get_temp_dir() . '/mirza_shop_rl_' . hash('sha256', $bucket) . '.json';
     $now = time();
-    $hits = @json_decode((string) @file_get_contents($file), true);
-    if (!is_array($hits)) {
-        $hits = [];
+    $fh = @fopen($file, 'c+');
+    if ($fh === false) {
+        return;
     }
-    $hits = array_values(array_filter($hits, fn($t) => is_int($t) && ($now - $t) < $windowSeconds));
-    if (count($hits) >= $maxRequests) {
+    @chmod($file, 0600);
+    $exceeded = false;
+    try {
+        if (flock($fh, LOCK_EX)) {
+            rewind($fh);
+            $raw = stream_get_contents($fh);
+            $hits = is_string($raw) && $raw !== '' ? json_decode($raw, true) : [];
+            if (!is_array($hits)) {
+                $hits = [];
+            }
+            $hits = array_values(array_filter($hits, fn($t) => is_int($t) && ($now - $t) < $windowSeconds));
+            if (count($hits) >= $maxRequests) {
+                $exceeded = true;
+            } else {
+                $hits[] = $now;
+                rewind($fh);
+                ftruncate($fh, 0);
+                fwrite($fh, (string) json_encode($hits));
+                fflush($fh);
+            }
+            flock($fh, LOCK_UN);
+        }
+    } finally {
+        fclose($fh);
+    }
+    if ($exceeded) {
         header('Retry-After: ' . $windowSeconds);
         shopApiJson(429, ['error' => 'Rate limit exceeded']);
     }
-    $hits[] = $now;
-    @file_put_contents($file, json_encode($hits), LOCK_EX);
-    @chmod($file, 0600);
 }
 
 $cfIp = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
