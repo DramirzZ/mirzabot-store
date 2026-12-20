@@ -1410,6 +1410,9 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
     }
     $countorder = null;
     while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        if (function_exists('isTestProductRow') && isTestProductRow($result)) {
+            continue;
+        }
         $hide_panel = json_decode((string) ($result['hide_panel'] ?? ''), true);
         if (is_array($hide_panel) && in_array($location, $hide_panel))
             continue;
@@ -1473,14 +1476,17 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
 function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPrefix = "categorynames_", $parentId = 0)
 {
     global $pdo, $textbotlang;
-    $stmts = $pdo->prepare("SELECT category, COUNT(*) AS c FROM product WHERE (Location = :location OR Location = '/all') AND agent = :agent GROUP BY category");
+    $stmts = $pdo->prepare("SELECT category, name_product, code_product, price_product, Service_time, Volume_constraint FROM product WHERE (Location = :location OR Location = '/all') AND agent = :agent");
     $stmts->bindParam(':location', $location, PDO::PARAM_STR);
     $stmts->bindParam(':agent', $agent);
     $stmts->execute();
     $categoryCounts = [];
     foreach ($stmts->fetchAll(PDO::FETCH_ASSOC) as $catRow) {
+        if (function_exists('isTestProductRow') && isTestProductRow($catRow)) {
+            continue;
+        }
         $categoryKey = mb_strtolower(trim((string) $catRow['category']), 'UTF-8');
-        $categoryCounts[$categoryKey] = ($categoryCounts[$categoryKey] ?? 0) + (int) $catRow['c'];
+        $categoryCounts[$categoryKey] = ($categoryCounts[$categoryKey] ?? 0) + 1;
     }
     $stmt = $pdo->prepare("SELECT * FROM category ORDER BY display_order, id");
     $stmt->execute();

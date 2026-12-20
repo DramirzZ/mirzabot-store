@@ -1123,7 +1123,12 @@ include __DIR__ . '/inc/layout_head.php';
         var nodes = [];
         DATA.vpnCats.filter(function(c){ return Number(c.parent_id || 0) === Number(parentId); }).forEach(function(c){
             var subCats = buildVpnCatTree(c.id);
-            var prods = DATA.vpnProds.filter(function(p){ return String(p.category || '').trim() === String(c.remark || '').trim(); }).map(function(p){
+            var isTestProd = function(p) {
+                var nm = String(p.name_product || '').replace(/<[^>]*>/g, '').toLowerCase();
+                var hasT = nm.indexOf('تست') >= 0 || nm.indexOf('test') >= 0;
+                return hasT && (Number(p.price_product) <= 0 || (Number(p.Service_time) <= 3 && Number(p.Volume_constraint) <= 2));
+            };
+            var prods = DATA.vpnProds.filter(function(p){ return !isTestProd(p) && String(p.category || '').trim() === String(c.remark || '').trim(); }).map(function(p){
                 var act = p.status_product !== 'disable' && !p.hidden;
                 return {
                     uid: 'vprod-' + p.id,
@@ -1185,7 +1190,12 @@ include __DIR__ . '/inc/layout_head.php';
             var msgCat = msgNode('users.sell.selectCategory');
             msgCat.vertical = false;
             msgCat.children = buildVpnCatTree(0);
-            msgCat.products = DATA.vpnProds.filter(function(p){ return !p.category; }).map(function(p){
+            var isTestProd = function(p) {
+                var nm = String(p.name_product || '').replace(/<[^>]*>/g, '').toLowerCase();
+                var hasT = nm.indexOf('تست') >= 0 || nm.indexOf('test') >= 0;
+                return hasT && (Number(p.price_product) <= 0 || (Number(p.Service_time) <= 3 && Number(p.Volume_constraint) <= 2));
+            };
+            msgCat.products = DATA.vpnProds.filter(function(p){ return !isTestProd(p) && !p.category; }).map(function(p){
                 var act = p.status_product !== 'disable' && !p.hidden;
                 return { uid: 'vprod-' + p.id, type: 'vpn_product', label: p.name_product, style: p.style || '', hidden: !act, active: act, meta: Number(p.price_product).toLocaleString('en-US') + ' ت', right: formatVpnVolumeLabel(p), raw: p };
             });
@@ -1209,7 +1219,30 @@ include __DIR__ . '/inc/layout_head.php';
                 });
             });
         } else if (b.key === 'text_usertest') {
-            children = [msgNode('users.usertest.unavailable')];
+            var isTestProd2 = function(p) {
+                var nm = String(p.name_product || '').replace(/<[^>]*>/g, '').toLowerCase();
+                var hasT = nm.indexOf('تست') >= 0 || nm.indexOf('test') >= 0;
+                return hasT && (Number(p.price_product) <= 0 || (Number(p.Service_time) <= 3 && Number(p.Volume_constraint) <= 2));
+            };
+            var testNode = {
+                uid: 'vcat-test-accounts',
+                type: 'cat',
+                table: 'category',
+                kicker: '🧪 بخش اکانت تست',
+                label: 'پلن‌های اکانت تست',
+                sub: 'جداشده از دسته‌بندی‌های فروش',
+                style: '',
+                hidden: false,
+                active: true,
+                raw: { id: 0, remark: 'اکانت تست' },
+                vertical: false,
+                children: [],
+                products: DATA.vpnProds.filter(isTestProd2).map(function(p){
+                    var act = p.status_product !== 'disable' && !p.hidden;
+                    return { uid: 'vprod-' + p.id, type: 'vpn_product', label: p.name_product, style: p.style || '', hidden: !act, active: act, meta: '🧪 تست', right: formatVpnVolumeLabel(p), raw: p };
+                })
+            };
+            children = [testNode, msgNode('users.usertest.unavailable')];
         } else if (b.key === 'text_help' || b.key === 'text_support') {
             children = [msgNode('textbot.rules')];
         }

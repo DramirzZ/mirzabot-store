@@ -158,6 +158,9 @@ function concierge_recommend(PDO $pdo, string $devices, string $usage, string $b
 
     $scored = [];
     foreach ($rows as $r) {
+        if (function_exists('isTestProductRow') && isTestProductRow($r)) {
+            continue;
+        }
         $isCustom = !empty($r['is_custom_volume']);
         $vol = (float) ($r['Volume_constraint'] ?? 0);
         $price = (float) ($r['price_product'] ?? 0);

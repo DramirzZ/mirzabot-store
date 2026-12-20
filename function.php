@@ -11,6 +11,18 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\Writer\PngWriter;
 
 #-----------shell helper utilities------------#
+function isTestProductRow(array $row): bool
+{
+    $name = mb_strtolower(trim(strip_tags((string) ($row['name_product'] ?? ''))), 'UTF-8');
+    $code = strtolower(trim((string) ($row['code_product'] ?? '')));
+    $price = (float) ($row['price_product'] ?? 0);
+    $hasTestWord = str_contains($name, 'تست') || str_contains($name, 'test') || str_contains($code, 'usertest');
+    if (!$hasTestWord) {
+        return false;
+    }
+    return $price <= 0.0 || ((int) ($row['Service_time'] ?? 0) <= 3 && (float) ($row['Volume_constraint'] ?? 0) <= 2.0);
+}
+
 function assertSqlIdentifier($name, $allowFieldExpr = false)
 {
     if ($name === null) {
