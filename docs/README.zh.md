@@ -1,8 +1,10 @@
 <div align="center">
 
-# 🚀 MirzaBot Store — 混合型 VPN 与数字商品 Telegram 商城机器人
+# 🚀 MirzaBot Store
 
-*基于 [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) 的官方 Fork — 扩展 Guard (Erfjab) 面板驱动、TetraPay v1 支付网关、多品类数字商城、分销商 REST API、外部供应商同步及 5 国语言支持*
+**混合自动化 VPN（14 种面板）与多品类数字商品 Telegram 机器人 + 5 语言 Web 管理面板**
+
+*[mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) 的官方社区分支 — 全面安全加固与性能优化，集成 PasarGuard 与 Guard 驱动、TetraPay v1 网关、数字商店与外部供应商 API 同步、30 项智能商业功能、隐私隔离状态页及 `mirzastore` 命令行管理面板。*
 
 [![English](https://img.shields.io/badge/lang-English-blue.svg)](../README.md)
 [![فارسی](https://img.shields.io/badge/lang-فارسی-green.svg)](README.fa.md)
@@ -10,37 +12,63 @@
 [![Русский](https://img.shields.io/badge/lang-Русский-red.svg)](README.ru.md)
 [![中文](https://img.shields.io/badge/lang-中文-yellow.svg)](README.zh.md)
 
+[![在线文档](https://img.shields.io/badge/Live%20Docs-GitHub%20Pages-E11D48.svg)](https://dramirzz.github.io/mirzabot-store/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](../LICENSE)
+
 </div>
 
 ---
 
-## ✨ 核心特性
+## ⚡ 1. 一键自动化安装
 
-- **🛡️ Guard (Erfjab) 面板驱动：** 原生驱动 (`panels/Drivers/Guard.php`)，支持自动 Token 刷新、创建/查询/续费/加流量/延时长/重置流量/重置订阅/启停及删除。
-- **💳 TetraPay v1 支付网关：** 支持下单、服务端权威校验 (`POST /payments/{token}/verify`)、`HMAC-SHA256` 签名 Webhook 以及 Sandbox / Production 切换。
-- **🛒 多品类数字商品商城 (`shop/`)：**
-  - 与 VPN 共享同一钱包余额。
-  - **库存自动秒发 (`stock`)：** 数据库行锁 (`FOR UPDATE`) 防止超卖。
-  - **人工发货 (`manual`)：** 管理员一键交付或自动退款。
-  - **订单记录与找回 (`Order History` / `Recover Order`)。**
-  - **外部供应商 API 同步：** 支持汇率换算与百分比/固定加价，失败自动退款。
-- **🔑 分销商 REST API (`shop_api/v1`)：** 通过 `X-API-Key` 调用 `/me`、`/products`、`/order`、`/orders`、`/order/{code}`、`/stats`。
-- **🌍 5 种语言：** 中文、英语、波斯语、阿拉伯语、俄语。
+支持系统：**Ubuntu 22.04 / 24.04 / 26.04** 与 **Debian 12 / 13**（最低 1 GB 内存，`root` 权限）。
 
-## 🚀 快速部署
 ```bash
-git clone https://github.com/DramirzZ/mirzabot-store.git /var/www/html/mirzabot
-cd /var/www/html/mirzabot
-composer install --no-dev
+bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main/install.sh)
 ```
-1. 在 `config.php` 中配置数据库、机器人 Token、域名与管理员 ID。
-2. 访问 `https://<domain>/table.php` 初始化数据库表，并将 Telegram Webhook 设置为 `https://<domain>/index.php`。
-3. 添加定时任务：
-   ```cron
-   * * * * * php /var/www/html/mirzabot/cronbot/run.php >/dev/null 2>&1
-   */5 * * * * php /var/www/html/mirzabot/cronbot/sync_suppliers.php >/dev/null 2>&1
-   ```
-4. 在后台管理中添加 **`Guard (Erfjab)`** 面板、配置 **`💳 TetraPay`**（Webhook 地址：`/payment/tetrapay_webhook.php`），并在 **`🏪 مدیریت فروشگاه`** 管理商品。
+
+### 交互式向导自动完成以下步骤：
+1. **自动端口冲突检测：** 自动检测 `80` / `443` 是否被占用（如 Xray 节点），智能推荐 **Cloudflare 回源端口 `9443`**（仅放行 Cloudflare IP）或直接 **Let's Encrypt (`443`)**。
+2. **实时验证机器人 Token：** 直接通过 Telegram `getMe` 接口校验 `@BotFather` Token 并获取机器人用户名。
+3. **全栈环境与数据库初始化：** 自动安装 Apache2、MariaDB、PHP 8.4/8.5、`php-apcu`、`OPcache` 调优（`pcre.jit=0`）与 Composer，执行全部迁移（`001`–`031`），生成独立加密密钥 `$panel_enc_key`（`AES-256-GCM`）及 `Argon2id` 强密码管理员账号。
+4. **安全 Webhook 与定时任务：** 使用官方 `X-Telegram-Bot-Api-Secret-Token` 请求头注册 Webhook，配置分钟级定时任务，并安装全局命令 `mirzastore`。
+
+---
+
+## 🎛 2. 服务器命令行管理面板（`mirzastore` — 类 x-ui 风格）
+
+在服务器任意位置输入 **`mirzastore`** 即可呼出 12 项交互式管理菜单：
+
+```bash
+mirzastore
+```
+
+- `mirzastore status` — 查看 Apache、MariaDB、PHP、域名、Git 版本与内存占用。
+- `mirzastore doctor` — 一键全面体检（全仓 PHP Lint、HTTPS、`.htaccess` `403` 防护、Webhook 与 VPN 面板实时连通性）。
+- `mirzastore update` — 零停机从 GitHub 拉取更新并自动执行迁移（完整保留 `config.php`）。
+- `mirzastore token` — 安全切换机器人 Token（保持面板加密密钥不受影响并重设 Webhook）。
+- `mirzastore password` — 重置 Web 面板管理员密码（`Argon2id`）。
+- `mirzastore backup` / `mirzastore restore` — 一键备份与恢复（支持 `.sql`、`.sql.gz` 及加密的 **DD-Bot Pro `.zip`** 备份）。
+
+---
+
+## 🌟 3. 核心功能一览
+
+- **14 种 VPN 面板驱动：** `PasarGuard`、`Guard (Erfjab)`、`Marzban`、`Marzneshin`、`3x-ui`、`Hiddify`、`Rebecca`、`Nexora`、`WGDashboard`、`WG-Mate`、`MikroTik`、`IBSng`、`Mirza Agent`、手动发货。支持二级分类、小数流量（`0.125 GB`）、自定义按 GB 计费套餐及独立测试账号分区。
+- **数字商品商店与供应商 API 同步：** 与 VPN 共用统一钱包，支持原子锁自动发卡（`SELECT ... FOR UPDATE`）、实时汇率同步、百分比/固定利润加价、隐藏上游供应商名称及失败自动退款。
+- **用户智能工具中心与隐私隔离状态页：** 国家断网雷达（IODA + OONI）、3 步智能套餐推荐、最近连接设备与「非本人设备一键重置」（`Revoke_sub`）、自动续费、OTP 账号合并，以及独立状态域名（仅展示定性状态，不暴露面板名称、在线人数或延迟）。
+- **5 语言 Web 管理面板 + 13 项 GPU 微交互动画：** 完整支持中/英/波斯/阿/俄 5 种语言，无刷新可视化树状流程图编辑器（`panel/flow.php`），Telegram 5 页统一功能开关与 Web 面板及定时任务 1:1 同步。
+- **12 种支付网关与原子交付：** 通过 `payment_report.delivery_status` 彻底杜绝重复发货并支持异常安全重试。
+
+---
+
+## 🔒 4. 安全与性能架构
+- **双层 Webhook 鉴权：** 在加载重型模块前先校验 Telegram 官方 IP 段（兼容 Cloudflare）与 `X-Telegram-Bot-Api-Secret-Token` 请求头，伪造请求直接返回 `HTTP 403`。
+- **面板凭据静态加密：** 使用 `AES-256-GCM`（`mgcm:v1:`）与独立 `$panel_enc_key` 加密存储 `marzban_panel.password_panel`。
+- **内部目录拦截与回源限制：** `.htaccess` 对 `/db/`、`/core/`、`/shop/`、`/panels/`、`/cronbot/`、`/storage/`、`/.git/`、`/config.php` 返回 `403`；Apache `9443` 端口仅允许 Cloudflare IPv4/IPv6 访问。
+- **高性能缓存与索引：** `OPcache`（128 MB）+ `APCu` 共享内存缓存（64 MB）+ 5 组数据库复合索引（迁移 `031`）+ 定时任务超时保护。
+
+---
 
 ## 📄 开源协议
-基于 [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot)，遵循 **GPL-3.0** 协议开源。
+基于 [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) 开发，采用 **AGPL-3.0** 协议开源。完整在线文档：**[https://dramirzz.github.io/mirzabot-store/](https://dramirzz.github.io/mirzabot-store/)**

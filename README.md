@@ -2,230 +2,132 @@
 
 # 🚀 MirzaBot Store
 
-**Hybrid Automated VPN & Multi-Product Digital Store Telegram Bot**
+**Hybrid Automated VPN (14 Panels) & Multi-Product Digital Store Telegram Bot + 5-Language Web Admin Panel**
 
-*Official community fork of [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) — extended with Guard (Erfjab) Panel, TetraPay v1 Gateway, Multi-Product Digital Shop, Reseller REST API, External Supplier Sync, and Full 5-Language Support.*
+*Official community fork of [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) — hardened, optimized, and extended with Guard & PasarGuard drivers, TetraPay v1, Digital Store & Supplier API Sync, 30-Feature Smart Commerce OS, Privacy-Hardened Status Page, Visual Flowchart Studio, and `mirzastore` CLI Manager.*
 
 [![English](https://img.shields.io/badge/lang-English-blue.svg)](README.md)
 [![فارسی](https://img.shields.io/badge/lang-فارسی-green.svg)](docs/README.fa.md)
 [![العربية](https://img.shields.io/badge/lang-العربية-brightgreen.svg)](docs/README.ar.md)
 [![Русский](https://img.shields.io/badge/lang-Русский-red.svg)](docs/README.ru.md)
 [![中文](https://img.shields.io/badge/lang-中文-yellow.svg)](docs/README.zh.md)
-[![Quick-Start EN](https://img.shields.io/badge/QuickStart-EN-crimson.svg)](docs/QUICKSTART.en.md)
-[![راهنمای نصب فارسی](https://img.shields.io/badge/QuickStart-فارسی-crimson.svg)](docs/QUICKSTART.fa.md)
+
+[![Live Docs](https://img.shields.io/badge/Live%20Docs-GitHub%20Pages-E11D48.svg)](https://dramirzz.github.io/mirzabot-store/)
+[![QuickStart EN](https://img.shields.io/badge/QuickStart-EN-0F172A.svg)](docs/QUICKSTART.en.md)
+[![راهنمای نصب فارسی](https://img.shields.io/badge/QuickStart-فارسی-0F172A.svg)](docs/QUICKSTART.fa.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 
 </div>
 
 ---
 
-## ⚡ One-Line Installation & CLI Control Panel (`mirzastore`)
+## ⚡ 1. One-Line Automated Installation
 
-Install on any fresh **Ubuntu 22.04 / 24.04 / 26.04** or **Debian 12 / 13** server with a single command:
+Supported OS: **Ubuntu 22.04 / 24.04 / 26.04** and **Debian 12 / 13** (minimum 1 GB RAM, root access).
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main/install.sh)
 ```
 
-The interactive wizard automatically:
-- Detects occupied ports `80`/`443` (e.g. Xray/VPN nodes) and supports **Cloudflare Origin Port (`9443`)** with Cloudflare-only IP restriction or direct **Let's Encrypt (`443`)**.
-- Installs **Apache2, MariaDB, PHP + APCu + OPcache tuning, Composer**, creates the database, runs all migrations (`001`–`031`), and encrypts panel secrets with `AES-256-GCM`.
-- Validates your Telegram bot token live, registers the webhook with `X-Telegram-Bot-Api-Secret-Token`, and configures the cron dispatcher.
+### What the Interactive Wizard Does Step-by-Step
+1. **Port Conflict Detection:** Checks whether ports `80` or `443` are already used (e.g., by Xray/VPN panels). Automatically recommends **Cloudflare Proxied + Origin Port `9443`** (with Cloudflare-only IP allowlist) or direct **Let's Encrypt SSL on Port `443`**.
+2. **Domain & Optional Isolated Status Page:** Prompts for your main bot/panel domain (e.g. `storebot.example.com`) and an optional isolated public status domain (e.g. `status.example.com` where `/panel/*` returns `404`).
+3. **Live Bot Token Verification:** Validates your `@BotFather` token directly against Telegram's `getMe` API and auto-detects `@your_bot`.
+4. **Full Stack & Database Setup:** Installs Apache2, MariaDB, PHP 8.4/8.5, `php-apcu`, `OPcache` tuning (`pcre.jit=0`), and Composer; creates the database, runs all migrations (`001`–`031`), generates a dedicated `$panel_enc_key` for `AES-256-GCM`, and creates your Argon2id web admin account.
+5. **Webhook & Cron:** Registers the Telegram webhook with the official `X-Telegram-Bot-Api-Secret-Token` header (never exposed in URLs/logs), installs the 1-minute cron dispatcher, and links `/usr/local/bin/mirzastore`.
 
-### 🎛 Manage Anytime with `mirzastore` (x-ui style CLI)
+---
 
-After installation, run **`mirzastore`** anywhere on your server to open the interactive control panel:
+## 🎛 2. Server Control Panel (`mirzastore` CLI — x-ui Style)
+
+Run **`mirzastore`** anywhere on your server to open the interactive 12-option management console:
 
 ```bash
 mirzastore
 ```
 
-Direct subcommands are also supported:
-`mirzastore status` · `mirzastore doctor` · `mirzastore update` · `mirzastore backup` · `mirzastore restore` · `mirzastore token` · `mirzastore password` · `mirzastore cron` · `mirzastore logs`
-
----
-
-## ✨ What's New in MirzaBot Store
-
-MirzaBot Store keeps 100% of [MirzaBot](https://github.com/mahdiMGF2/mirzabot)'s battle-tested VPN automation, Web Admin Panel, Telegram Mini App, Reseller/Agent system, Cashback, Referrals, and Discount Codes — and adds:
-
-| Module | Highlights |
-|---|---|
-| **🛡️ Guard (Erfjab) VPN Driver** | Full native driver (`panels/Drivers/Guard.php` + `panels/Api/guard.php`) supporting token auth with auto-refresh, create/read/modify/extend/extra-volume/extra-time/reset/revoke/enable/disable/delete, and automatic service ID assignment. |
-| **💳 TetraPay v1 Gateway** | Complete `POST /payments` link creation (automatic Toman → Rial conversion), server-side `POST /payments/{token}/verify`, HMAC-SHA256 signed webhooks (`X-TetraPay-Signature` + 5-min replay check), Telegram bot pay button, and Sandbox/Production toggle. |
-| **🛒 Multi-Product Digital Store** | Unified wallet (`user.Balance`) shared between VPN and Store. Supports **Instant Stock Auto-Delivery** (`SELECT ... FOR UPDATE` atomic locking), **Manual Fulfillment** (admin approve/refund), **Order History**, and **Recover Order** (`SHP-...`). |
-| **🔗 External Supplier Sync** | Connect external `/api/v1/*` digital suppliers, set custom **currency exchange rate**, apply **percentage (`%`) or fixed markup**, sync live prices & stock via cron, and auto-refund users if an upstream order fails. |
-| **🔑 Reseller REST API (`shop_api/v1`)** | Every user can generate/revoke an `X-API-Key` inside Telegram to check balance, list products/stock, place orders, recover orders, and query stats programmatically. |
-| **🌍 5 Full Languages** | **English (`en`)**, **Persian (`fa`)**, **Arabic (`ar`)**, **Russian (`ru`)**, and **Chinese (`zh`)** across both the bot and the shop module. |
-
----
-
-## 🧩 Supported VPN Panels (14) & Payment Gateways (12)
-
-### VPN Panels
-`Guard (Erfjab)` · `Marzban` · `Marzneshin` · `Pasarguard` · `3x-ui (Sanaei)` · `Hiddify` · `Rebecca` · `Nexora` · `WGDashboard` · `WG-Mate` · `MikroTik` · `IBSng` · `Mirza Agent` · `Manual Sale`
-
-### Payment Gateways
-`TetraPay v1` · `Zarinpal` · `Aqayepardakht` · `IranPay` · `Variza` · `AbanGateway` · `Card-to-Card` · `NOWPayments` · `Plisio` · `CubePay` · `Offline Crypto` · `Telegram Stars`
-
----
-
-## 📁 Project Architecture (Custom Modules)
-
-```text
-mirzabot-store/
-├── panels/
-│   ├── Api/guard.php              # Guard (Erfjab) REST API client & token cache
-│   ├── Drivers/Guard.php          # GuardPanelDriver extending BasePanelDriver
-│   └── PanelRegistry.php          # Registers 'guard' => 'Guard'
-├── payment/
-│   ├── tetrapay_client.php        # TetraPay v1 client & HMAC-SHA256 verifier
-│   ├── tetrapay.php               # Return callback URL + authoritative verify
-│   └── tetrapay_webhook.php       # Signed webhook receiver (payment.paid)
-├── shop/
-│   ├── schema.php                 # Auto-creates shop_* MySQL tables
-│   ├── i18n.php                   # 5-language dictionary (fa/en/ar/ru/zh)
-│   ├── supplier_client.php        # External supplier sync & auto-ordering
-│   ├── service.php                # Atomic purchases, refunds, recovery, API keys
-│   └── bot_handler.php            # User Shop & Admin Shop Telegram handlers
-├── shop_api/
-│   ├── v1.php                     # Reseller REST API (X-API-Key)
-│   └── .htaccess                  # Apache rewrite for /shop_api/v1/*
-├── cronbot/
-│   └── sync_suppliers.php         # Periodic supplier stock & price sync
-├── lang/
-│   └── ar.php                     # Arabic language pack
-└── docs/
-    ├── README.fa.md               # Persian documentation
-    ├── README.ar.md               # Arabic documentation
-    ├── README.ru.md               # Russian documentation
-    └── README.zh.md               # Chinese documentation
-```
-
----
-
-## 🚀 Installation Guide
-
-### Requirements
-- **OS:** Ubuntu 22.04 / 24.04 or Debian 12 / 13
-- **Runtime:** PHP 8.4+ / 8.5+ with `curl`, `pdo_mysql`, `mbstring`, `json`, `gd`
-- **Database:** MySQL 8.0+ or MariaDB 10.6+
-- **Web Server:** Apache (with `mod_rewrite` + `AllowOverride All`) or Nginx + HTTPS (SSL)
-
-### Step 1: Clone & Install Dependencies
-```bash
-git clone https://github.com/DramirzZ/mirzabot-store.git /var/www/html/mirzabot
-cd /var/www/html/mirzabot
-composer install --no-dev
-```
-
-### Step 2: Configure `config.php`
-Edit `config.php` and set your MySQL credentials (`dbname`, `usernamedb`, `passworddb`), Telegram `APIKEY` (bot token), `adminnumber` (admin Telegram ID), and `domainhosts` (your domain without `https://`).
-
-### Step 3: Initialize Database & Webhook
-1. Visit `https://<your-domain>/table.php` once to initialize MirzaBot tables (all `shop_*` tables are auto-created automatically on first request).
-2. Set your Telegram webhook:
-   ```bash
-   curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<your-domain>/index.php"
-   ```
-
-### Step 4: Nginx Security & Rewrite Rules (Only if using Nginx instead of Apache)
-Because `.htaccess` files are ignored by Nginx, add these rules inside your `server {}` block if deploying on Nginx:
-```nginx
-# Block sensitive directories and files
-location ~ ^/(install|storage|db|lang|vendor)/ { deny all; return 403; }
-location ~ ^/cronbot/(?!run\.php$).*\.php$ { deny all; return 403; }
-location = /api/utils.php { deny all; return 403; }
-location ~* \.(json|sql|zip|txt|sh|lock|log)$ { deny all; return 403; }
-location ~ /\.git { deny all; return 404; }
-
-# Rewrite Reseller REST API routes
-location /shop_api/v1/ {
-    rewrite ^/shop_api/v1/(.*)$ /shop_api/v1.php?route=$1 last;
-}
-```
-
-### Step 5: Cron Jobs
-Add MirzaBot's standard cron plus the supplier sync job (`crontab -e`):
-```cron
-* * * * * php /var/www/html/mirzabot/cronbot/run.php >/dev/null 2>&1
-*/5 * * * * php /var/www/html/mirzabot/cronbot/sync_suppliers.php >/dev/null 2>&1
-```
-
----
-
-## ⚙️ Configuration Walkthrough
-
-### 1. Adding Guard (Erfjab) Panel
-1. Open Admin Panel → **Add Panel** → choose **`Guard (Erfjab)`**.
-2. Enter your panel URL (e.g., `https://core.example.com`), admin username, and admin password.
-3. Optional: Use **Set Protocol / Inbound** with an existing Guard username to bind specific Guard `services` IDs to the panel (otherwise all panel services are assigned automatically).
-
-### 2. Setting Up TetraPay v1 Gateway
-1. Open Admin Panel → **Payment Gateways** → **`💳 TetraPay`**.
-2. Set **TetraPay API Key** (Bearer token) and **Webhook Secret** (`whsec_...`).
-3. In your TetraPay dashboard, set the webhook URL to:
-   ```text
-   https://<your-domain>/payment/tetrapay_webhook.php
-   ```
-4. Configure **Min/Max Amount** (in Toman — automatically converted to Rials ×10 for TetraPay API), **Cashback %**, and toggle **Sandbox** for testing before going live.
-
-### 3. Managing the Multi-Product Shop
-Open **`🏪 مدیریت فروشگاه`** in the Admin Panel:
-- **➕ Add Category:** Create product categories.
-- **📦 Add Product:** Format: `category_id | Name | Price (Toman) | stock or manual | Description`
-- **📥 Bulk Charge Stock:** Line 1 = `product_id`, followed by one account/key/license per line.
-- **⏳ Manual Orders:** View pending manual orders and click **✅ Fulfill & Deliver** (sends your message to buyer) or **❌ Cancel & Refund** (refunds buyer's wallet automatically).
-- **🔗 Add External Supplier:** Format: `Name | Base URL | API Key | Exchange Rate | percent or fixed | Markup Value`
-
----
-
-## 🔌 Reseller REST API (`shop_api/v1`)
-
-All endpoints require the header:
-```http
-X-API-Key: SHOP_<user_api_key>
-```
-
-| Method | Endpoint | Description |
+| Menu / Subcommand | Command | Description |
 |---|---|---|
-| `GET` | `/shop_api/v1/me` | Account ID, username, and current wallet balance |
-| `GET` | `/shop_api/v1/products` | Active products with live prices and stock counts |
-| `POST` | `/shop_api/v1/order` | Place an order and receive instant delivery |
-| `GET` | `/shop_api/v1/orders` | List last 50 orders |
-| `GET` | `/shop_api/v1/order/{code}` | Fetch/recover a specific order by code (`SHP-...`) |
-| `GET` | `/shop_api/v1/stats` | Total orders, completed orders, and total spent |
-
-### Example Requests
-```bash
-# 1. Check balance
-curl -H "X-API-Key: SHOP_xxxx" https://<your-domain>/shop_api/v1/me
-
-# 2. List products
-curl -H "X-API-Key: SHOP_xxxx" https://<your-domain>/shop_api/v1/products
-
-# 3. Place an order
-curl -X POST https://<your-domain>/shop_api/v1/order \
-  -H "X-API-Key: SHOP_xxxx" \
-  -H "Content-Type: application/json" \
-  -d '{"product_id": 1, "quantity": 1}'
-```
-
-**Example `POST /shop_api/v1/order` Response (`201 Created`):**
-```json
-{
-  "order_id": "SHP-9F3A21C0",
-  "product_name": "Premium Digital Key",
-  "quantity": 1,
-  "total_price": 150000,
-  "status": "completed",
-  "delivery": "XXXX-YYYY-ZZZZ"
-}
-```
+| `[1]` Install / Re-configure | `mirzastore install` | Run the full step-by-step setup wizard |
+| `[2]` Zero-Downtime Update | `mirzastore update` | Pull latest GitHub `main`, run migrations, preserve `config.php` |
+| `[3]` Health Check & Doctor | `mirzastore doctor` | PHP lint (all files), HTTPS, `.htaccess` `403`, webhook & live VPN panel probe |
+| `[4]` Restart Services | `mirzastore restart` | Cleanly restart MariaDB & Apache2 |
+| `[5]` Reset Panel Password | `mirzastore password` | Set or auto-generate a strong `Argon2id` admin password |
+| `[6]` Change Bot Token | `mirzastore token` | Safe bot switchover (pins `$panel_enc_key`, updates `config.php` & webhook) |
+| `[7]` Instant Backup | `mirzastore backup` | Create gzipped MariaDB dump + `config.php` backup in `/root/mirzastore-backups` |
+| `[8]` Restore Backup | `mirzastore restore` | Import `.sql`, `.sql.gz`, or encrypted **DD-Bot Pro `.zip`** backups |
+| `[9]` Cron Runner & Status | `mirzastore cron` | Execute `cronbot/run.php` immediately and show per-job `duration_ms` |
+| `[10]` Live Logs | `mirzastore logs` | Tail Apache error/access logs or PHP bot `error_log` |
+| `[11]` Security Hardening | `mirzastore harden` | Re-apply PHP/APCu tuning, Cloudflare allowlist & webhook `secret_token` |
+| `[12]` Uninstall | `mirzastore uninstall` | Cleanly remove app files, vhosts & cron (preserves DB for safety) |
 
 ---
 
-## 🙏 Credits & License
+## 🌟 3. Complete Feature Overview
 
-- Built upon the open-source [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot) project. Full credit to the original MirzaBot authors and contributors.
-- Released under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).
+### 🛡 VPN Automation (14 Panel Drivers)
+`PasarGuard` · `Guard (Erfjab)` · `Marzban` · `Marzneshin` · `3x-ui (Sanaei)` · `Hiddify` · `Rebecca` · `Nexora` · `WGDashboard` · `WG-Mate` · `MikroTik` · `IBSng` · `Mirza Agent` · `Manual Sale`
+
+- Supports **subcategories** (`parent_id`), **fractional volumes** (e.g. `0.125 GB`), **custom-volume GB plans** (user picks any GB within min/max at a per-GB rate), and **isolated test accounts** (`🔑 Test Account` separated from paid categories).
+- **Node Health Guard:** Auto-pauses a VPN panel after 3 consecutive health-check failures and auto-resumes when recovered.
+
+### 🛒 Multi-Product Digital Store & External Supplier API
+- Shared unified wallet (`user.Balance`) between VPN and Digital Store.
+- **Instant Stock Auto-Delivery** (`SELECT ... FOR UPDATE` atomic locking) + **Manual Fulfillment** (admin approve/refund) + **Order Recovery** (`SHP-...`).
+- **Generic External Supplier Sync:** Connect external `/api/v1/*` digital suppliers with live online USD/USDT exchange rate sync (with fallback alert to admin), `%` or fixed profit markup, masked supplier names, and automatic user refund if upstream ordering fails.
+
+### 🧠 Smart User Hub & Privacy-Hardened Status Page
+- **User Tools Hub (`📡 Network Radar & Tools`):** Country Internet Outage Radar (IODA + OONI), 3-question offline **Smart Plan Concierge**, **Account Merge OTP** (`/merge`), **Gift Subscriptions**, and Payment Support.
+- **Per-Subscription Security Controls:** Last connected device telemetry, `📱 Connected Devices` log, `🚨 Not My Device (Emergency Reset)` (`Revoke_sub` with cooldown), and `🔄 Auto-Renew` toggle.
+- **Isolated Status Domain (`status.example.com`):** Displays qualitative connectivity bands only (🟢 Stable / 🟡 Fluctuating / 🔴 Disrupted) with **zero** panel names, server types, online user counts, percentages, or latency numbers; `/panel/*` returns `404`.
+
+### 🎨 5-Language Web Admin Panel & Visual Flowchart Studio
+- Full **5-language support** (`en`, `fa`, `ar`, `ru`, `zh`) with RTL/LTR layouts, Obsidian & Crimson theme, zero external CDNs, and **13 GPU-composited micro-animations** (`motion.css` + `motion.js`: button press, sliding tab pill, KPI counters, expanding cards, magnetic buttons, mouse spotlight, icon morphing, expanding pills, slide direction, FLIP table sorting, drag & drop, interruptible WAAPI, and animated undo toast).
+- **Visual Flowchart Studio (`panel/flow.php`):** Zero-reload interactive tree diagram of your entire bot & shop — live edit labels, Telegram button colors, visibility toggles, create/delete categories, subcategories, VPN plans, and digital products in place.
+- **Unified 5-Page Feature Toggles:** All 16 new smart/automation switches and 8 new crons are synchronized 1:1 across the Telegram Admin Menu (`1/5`–`5/5`), Web Panel (`panel/bot_control.php`), bot runtime, and `cronbot/run.php`.
+
+### 💳 12 Payment Gateways & Atomic Delivery
+`TetraPay v1` · `Zarinpal` · `Aqayepardakht` · `IranPay` · `Variza` · `AbanGateway` · `Card-to-Card` · `NOWPayments` · `Plisio` · `CubePay` · `Offline Crypto` · `Telegram Stars`
+- `payment_report.delivery_status` (`pending` → `claiming` → `done`/`failed`) guarantees **zero double-deliveries** and safe webhook retries on transient failures.
+
+---
+
+## 🔒 4. Security & Performance Architecture
+
+| Layer | Implementation |
+|---|---|
+| **Webhook Auth** | Two-layer fail-fast guard in `index.php`: official Telegram IP CIDR check (Cloudflare-aware) + `X-Telegram-Bot-Api-Secret-Token` (`hash_equals`) before loading heavy modules. |
+| **At-Rest Secrets** | `marzban_panel.password_panel` encrypted with `AES-256-GCM` (`mgcm:v1:`) using a dedicated `$panel_enc_key` in `config.php` (`chmod 640`). |
+| **Origin Isolation** | Apache port `9443` restricted to Cloudflare IPv4/IPv6 CIDRs only (no conflict with Xray on `80/443`). |
+| **Web Hardening** | Argon2id admin passwords, per-IP login rate limiting, `HttpOnly + SameSite=Lax` sessions, `_csrf` on all POST forms, SSRF private-IP blocking, `.htaccess` `HTTP 403` on `/db/`, `/core/`, `/shop/`, `/panels/`, `/cronbot/`, `/storage/`, `/vendor/`, `/config.php`, `/.git/`. |
+| **Performance** | `OPcache` (128 MB) + `APCu` shared-memory cache (64 MB) for `config_all()` with instant invalidation on `config_set()`, 5 composite DB indexes (Migration `031`), and 10s cURL / 15s socket timeout caps in `cronbot/run.php`. |
+
+---
+
+## 🔄 5. Zero-Downtime Migration from DD-Bot Pro
+
+1. Install MirzaBot Store on your server using a temporary test bot and verify panels/products.
+2. Export a fresh encrypted backup `.zip` from DD-Bot Pro and import it via `mirzastore restore` (or `panel/backup.php`).
+3. Re-enter plaintext panel passwords once in `panel/panels.php` (DD-Bot exports them encrypted with its own private `enc:` key — our drivers automatically block `enc:` to prevent failed login lockouts, and encrypt your real passwords with `AES-256-GCM`).
+4. In `@BotFather`, run **Revoke current token** on your main bot, then run `mirzastore token` and paste the new token — all users stay on the exact same `@username` with zero downtime.
+
+---
+
+## 🔌 6. Reseller REST API (`shop_api/v1.php`)
+
+Authenticate with `X-API-Key: <YOUR_KEY>` (stored as `sha256:` in DB; supports `Idempotency-Key` header):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /shop_api/v1.php/me` | Account profile, reseller tier & wallet balance |
+| `GET /shop_api/v1.php/products` | Active products, prices & live stock |
+| `POST /shop_api/v1.php/order` | Place order (supports `coupon_code` & `Idempotency-Key`) |
+| `GET /shop_api/v1.php/orders` / `/order/{id}` | Order history & delivered payload |
+| `POST /shop_api/v1.php/voucher/redeem` | Redeem wallet gift voucher |
+| `GET /shop_api/v1.php/stats` | Reseller sales statistics |
+
+---
+
+## 📄 License & Credits
+- Official fork of [mahdiMGF2/mirzabot](https://github.com/mahdiMGF2/mirzabot), released under **AGPL-3.0**.
+- Full bilingual documentation: **[https://dramirzz.github.io/mirzabot-store/](https://dramirzz.github.io/mirzabot-store/)**
