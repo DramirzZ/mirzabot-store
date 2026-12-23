@@ -63,6 +63,25 @@ if (!is_array($data)) {
     variza_webhook_respond(400, 'invalid json');
 }
 
+// Timestamp replay check (reject events older/newer than 15 minutes)
+$tsHeader = trim((string) ($_SERVER['HTTP_X_WEBHOOK_TIMESTAMP'] ?? ''));
+if ($tsHeader === '' && function_exists('getallheaders')) {
+    foreach (getallheaders() as $k => $v) {
+        if (strtolower($k) === 'x-webhook-timestamp') {
+            $tsHeader = trim((string) $v);
+            break;
+        }
+    }
+}
+$rawTs = $tsHeader !== '' ? $tsHeader : (string) ($data['timestamp'] ?? $data['paid_at'] ?? $data['created_at'] ?? '');
+if ($rawTs !== '') {
+    $eventTs = ctype_digit($rawTs) ? (int) $rawTs : (int) strtotime($rawTs);
+    if ($eventTs <= 0 || abs(time() - $eventTs) > 900) {
+        error_log("variza webhook: stale or invalid timestamp ({$rawTs})");
+        variza_webhook_respond(400, 'stale timestamp');
+    }
+}
+
 if (($data['event'] ?? '') !== 'payment.paid') {
     variza_webhook_respond(200, 'ignored');
 }
@@ -80,8 +99,10 @@ $stmt = $pdo->prepare("SELECT * FROM payment_report WHERE dec_not_confirmed = ? 
 $stmt->execute([$slug]);
 $payment = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$payment) {
-    // Fallback: some installs may have slug in id_invoice; try there too.
-    $payment = select("payment_report", "*", "id_invoice", $slug, "select");
+    // Fallback: some installs may have slug in id_invoice; enforce Payment_Method = 'variza'.
+    $fbStmt = $pdo->prepare("SELECT * FROM payment_report WHERE id_invoice = ? AND Payment_Method = 'variza' LIMIT 1");
+    $fbStmt->execute([$slug]);
+    $payment = $fbStmt->fetch(PDO::FETCH_ASSOC) ?: false;
 }
 if (!$payment) {
     error_log("variza webhook: unknown slug {$slug}");
@@ -113,6 +134,9 @@ try {
 } catch (Throwable $e) {
     markPaymentDeliveryStatus($order_id, 'failed');
     error_log("variza webhook: DirectPayment failed for {$order_id}: " . $e->getMessage());
+    if (function_exists('sendPaymentDeliveryFailureNotice')) {
+        sendPaymentDeliveryFailureNotice((string) $payment['id_user'], (string) $order_id);
+    }
     variza_webhook_respond(500, 'delivery failed');
 }
 
@@ -135,13 +159,17 @@ $setting = config_all('setting');
 $paymentreports = config_get('topic', "paymentreport") ?? null;
 if (!empty($setting['Channel_Report']) && $paymentreports) {
     $buyer = select("user", "*", "id", $payment['id_user'], "select");
+    $safeUsername = htmlspecialchars((string) ($buyer['username'] ?? '-'), ENT_QUOTES, 'UTF-8');
+    $safeUserId = htmlspecialchars((string) $payment['id_user'], ENT_QUOTES, 'UTF-8');
+    $safeOrderId = htmlspecialchars((string) $order_id, ENT_QUOTES, 'UTF-8');
+    $safeSlug = htmlspecialchars((string) $slug, ENT_QUOTES, 'UTF-8');
     $text_report = sprintf(
         $textbotlang['paymentGateway']['reportVariza'],
-        $buyer['username'] ?? '-',
-        $payment['id_user'],
+        $safeUsername,
+        $safeUserId,
         number_format($billed),
-        $order_id,
-        $slug
+        $safeOrderId,
+        $safeSlug
     );
     telegram('sendmessage', [
         'chat_id' => $setting['Channel_Report'],

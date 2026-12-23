@@ -3569,7 +3569,7 @@ f,n.n2',
                 ],
         ],
         'textbot' => [
-                'accountWallet' => '🏦 钱包 + 充值',
+                'accountWallet' => '👤 账户 / 更多',
                 'addBalance' => '💰 增加余额',
                 'affiliates' => '👥 收集下线',
                 'afterPay' => '✅ 服务创建成功

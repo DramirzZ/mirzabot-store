@@ -352,6 +352,10 @@ function renderVisual() {
   }
 }
 
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function renderInspector() {
   const box = document.getElementById('visInspector');
   const m = curMenu();
@@ -366,8 +370,8 @@ function renderInspector() {
   box.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:14px">
       <div class="field">
-        <label>شناسه دکمه: <code style="color:var(--ac)">${btn.text}</code></label>
-        <input type="text" class="input" id="inspLabel" value="${curLabel.replace(/"/g,'&quot;')}" placeholder="متن دکمه...">
+        <label>شناسه دکمه: <code style="color:var(--ac)">${escHtml(btn.text)}</code></label>
+        <input type="text" class="input" id="inspLabel" value="${escHtml(curLabel)}" placeholder="متن دکمه...">
       </div>
       <div class="field">
         <label>رنگ دکمه در تلگرام</label>
@@ -472,13 +476,26 @@ function renderPayment() {
     const it = paymentItems[k];
     const row = document.createElement('div');
     row.style.cssText = 'display:grid;grid-template-columns:1fr 220px 160px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--hl)';
+    const safeStyle = ['primary','success','danger',''].includes(it.style || '') ? (it.style || '') : '';
     row.innerHTML = `
-      <div class="field"><label><code>${k}</code></label>
-        <input type="text" class="input" value="${(it.label||'').replace(/"/g,'&quot;')}" oninput="paymentItems['${k}'].label=this.value;document.getElementById('pp-${k}').textContent=this.value">
+      <div class="field"><label><code>${escHtml(k)}</code></label>
+        <input type="text" class="input pay-label-input" value="${escHtml(it.label || '')}">
       </div>
-      <div class="color-pills">${COLOR_OPTS.map(o => `<button type="button" class="cpill ${(it.style||'')===o.val?'active':''}" onclick="paymentItems['${k}'].style='${o.val}';renderPayment()"><span class="sw" style="background:${o.sw}"></span></button>`).join('')}</div>
-      <div><div id="pp-${k}" class="tg-btn ${it.style?'st-'+it.style:''}" style="pointer-events:none;font-size:.76rem;padding:8px">${it.label}</div></div>
+      <div class="color-pills">${COLOR_OPTS.map(o => `<button type="button" class="cpill ${safeStyle===o.val?'active':''}" data-style="${escHtml(o.val)}"><span class="sw" style="background:${escHtml(o.sw)}"></span></button>`).join('')}</div>
+      <div><div class="tg-btn pay-preview ${safeStyle?'st-'+safeStyle:''}" style="pointer-events:none;font-size:.76rem;padding:8px">${escHtml(it.label || '')}</div></div>
     `;
+    const inp = row.querySelector('.pay-label-input');
+    const prev = row.querySelector('.pay-preview');
+    inp.addEventListener('input', () => {
+      paymentItems[k].label = inp.value;
+      prev.textContent = inp.value;
+    });
+    row.querySelectorAll('.cpill').forEach(btnEl => {
+      btnEl.addEventListener('click', () => {
+        paymentItems[k].style = btnEl.dataset.style || '';
+        renderPayment();
+      });
+    });
     body.appendChild(row);
   });
 }

@@ -11,8 +11,8 @@ require __DIR__ . '/../vendor/autoload.php';
 
 $ManagePanel = new ManagePanel();
 
-$invoice_id = htmlspecialchars($_POST['invoice_id'] ?? '', ENT_QUOTES, 'UTF-8');
-$transid = $_POST['transid'] ?? '';
+$invoice_id = trim((string) ($_POST['invoice_id'] ?? ''));
+$transid = trim((string) ($_POST['transid'] ?? ''));
 if ($invoice_id === '' || $transid === '') {
     http_response_code(400);
     exit('invalid request');
@@ -62,14 +62,21 @@ if (is_object($result) && ($result->code ?? '') == "1") {
     $Payment_report = select("payment_report", "*", "id_order", $invoice_id,"select");
     if(is_array($Payment_report) && claimPaymentPaid($invoice_id)){
     $textbotlang = languagechange();
+    $deliveryOk = true;
     try {
         DirectPayment($invoice_id,"../images.jpg");
         markPaymentDeliveryStatus($invoice_id, 'done');
     } catch (Throwable $directPaymentError) {
+        $deliveryOk = false;
         markPaymentDeliveryStatus($invoice_id, 'failed');
         error_log("DirectPayment failed for order {$invoice_id}: " . $directPaymentError->getMessage());
-        return;
+        if (function_exists('sendPaymentDeliveryFailureNotice')) {
+            sendPaymentDeliveryFailureNotice((string) $Payment_report['id_user'], (string) $invoice_id);
+        }
+        $payment_status = 'پرداخت موفق — در انتظار تحویل خودکار';
+        $dec_payment_status = 'پرداخت شما با موفقیت ثبت شد اما تحویل سرویس با تأخیر مواجه شد. سیستم به‌صورت خودکار مجدداً تلاش می‌کند؛ در صورت نیاز کد سفارش ' . htmlspecialchars((string) $invoice_id, ENT_QUOTES, 'UTF-8') . ' را به پشتیبانی ارسال کنید.';
     }
+    if ($deliveryOk) {
     $pricecashback = (int) config_get('pay', "chashbackaqaypardokht");
     $__q16 = $pdo->prepare("SELECT * FROM user WHERE id = ? LIMIT 1");
     $__q16->bindValue(1, $Payment_report['id_user'], PDO::PARAM_STR);
@@ -84,8 +91,9 @@ if (is_object($result) && ($result->code ?? '') == "1") {
         }
     }
     $paymentreports = config_get('topic', "paymentreport");
-    $buyerUsername = is_array($Balance_id) ? (string) ($Balance_id['username'] ?? '-') : '-';
-$text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $Payment_report['id_user'], $buyerUsername, $price);
+    $buyerUsername = htmlspecialchars(is_array($Balance_id) ? (string) ($Balance_id['username'] ?? '-') : '-', ENT_QUOTES, 'UTF-8');
+    $safeUserId = htmlspecialchars((string) $Payment_report['id_user'], ENT_QUOTES, 'UTF-8');
+    $text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $safeUserId, $buyerUsername, $price);
     if (!empty($setting['Channel_Report'])) {
         telegram('sendmessage',[
         'chat_id' => $setting['Channel_Report'],
@@ -93,6 +101,7 @@ $text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $P
         'text' => $text_report,
         'parse_mode' => "HTML"
         ]);
+    }
     }
 }
 }else {
@@ -143,11 +152,11 @@ $text_report = sprintf($textbotlang['paymentGateway']['reportAqayepardakht'], $P
 </head>
 <body>
     <div class="confirmation-box">
-        <h1><?php echo $payment_status ?></h1>
-        <p><?php echo $textbotlang['paymentGateway']['invoiceTransactionNo'] ?><span><?php echo $invoice_id ?></span></p>
-        <p><?php echo $textbotlang['paymentGateway']['invoiceAmount'] ?>  <span><?php echo  $price; ?></span><?php echo $textbotlang['paymentGateway']['invoiceAmountUnit'] ?></p>
+        <h1><?php echo htmlspecialchars((string) $payment_status, ENT_QUOTES, 'UTF-8') ?></h1>
+        <p><?php echo $textbotlang['paymentGateway']['invoiceTransactionNo'] ?><span><?php echo htmlspecialchars((string) $invoice_id, ENT_QUOTES, 'UTF-8') ?></span></p>
+        <p><?php echo $textbotlang['paymentGateway']['invoiceAmount'] ?>  <span><?php echo htmlspecialchars((string) $price, ENT_QUOTES, 'UTF-8'); ?></span><?php echo $textbotlang['paymentGateway']['invoiceAmountUnit'] ?></p>
         <p><?php echo $textbotlang['paymentGateway']['invoiceDate'] ?> <span>  <?php echo jdate('Y/m/d')  ?>  </span></p>
-        <p><?php echo $dec_payment_status ?></p>
+        <p><?php echo htmlspecialchars((string) $dec_payment_status, ENT_QUOTES, 'UTF-8') ?></p>
     </div>
 </body>
 </html>

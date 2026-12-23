@@ -61,13 +61,9 @@ function menuInlineBtn(string $section, string $key, string $defaultLabel, strin
 function menuDefaultMainKeyboard(): array
 {
     return [
-        [['text' => 'text_shop', 'style' => 'primary'], ['text' => 'text_shop_orders']],
-        [['text' => 'text_sell', 'style' => 'success'], ['text' => 'text_extend']],
-        [['text' => 'text_usertest'], ['text' => 'text_wheel_luck']],
-        [['text' => 'text_Purchased_services'], ['text' => 'accountwallet']],
-        [['text' => 'text_affiliates'], ['text' => 'text_Tariff_list']],
-        [['text' => 'text_support'], ['text' => 'text_help']],
-        [['text' => 'text_agentpanel'], ['text' => 'text_requestagent']],
+        [['text' => 'text_sell', 'style' => 'success'], ['text' => 'text_Purchased_services', 'style' => 'primary']],
+        [['text' => 'text_extend'], ['text' => 'text_usertest']],
+        [['text' => 'accountwallet'], ['text' => 'text_support']],
     ];
 }
 
@@ -82,9 +78,11 @@ function menuDefaultShopKeyboard(): array
 function menuDefaultWalletKeyboard(): array
 {
     return [
-        [['text' => 'discount'], ['text' => 'addBalance', 'style' => 'success']],
-        [['text' => 'changeButton', 'style' => 'primary']],
-        [['text' => 'backbtn']],
+        [['text' => 'addBalance', 'style' => 'success'], ['text' => 'discount']],
+        [['text' => 'text_Tariff_list'], ['text' => 'text_wheel_luck']],
+        [['text' => 'text_affiliates'], ['text' => 'text_requestagent']],
+        [['text' => 'text_agentpanel'], ['text' => 'text_help']],
+        [['text' => 'changeButton', 'style' => 'primary'], ['text' => 'backbtn']],
     ];
 }
 

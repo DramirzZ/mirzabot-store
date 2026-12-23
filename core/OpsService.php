@@ -23,8 +23,11 @@ function ops_probe_panels(PDO $pdo): array
         $latencyMs = 0;
         $detail = '';
 
-        if ($url === '' || !preg_match('#^https?://#i', $url)) {
-            $detail = 'invalid_url';
+        if (!function_exists('security_is_safe_public_url') && is_file(__DIR__ . '/SecurityAuth.php')) {
+            require_once __DIR__ . '/SecurityAuth.php';
+        }
+        if ($url === '' || !preg_match('#^https?://#i', $url) || (function_exists('security_is_safe_public_url') && !security_is_safe_public_url($url))) {
+            $detail = 'invalid_or_private_url';
         } else {
             $t0 = microtime(true);
             $ch = curl_init($url);
@@ -34,7 +37,9 @@ function ops_probe_panels(PDO $pdo): array
                 CURLOPT_TIMEOUT        => 6,
                 CURLOPT_CONNECTTIMEOUT => 4,
                 CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_USERAGENT      => 'StoreWatchdog/1.0',
             ]);
             curl_exec($ch);

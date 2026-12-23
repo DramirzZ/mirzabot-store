@@ -39,6 +39,15 @@
   --sw: 252px;
   --scw: 72px;
   --hh: 58px;
+  /* Consolidated design tokens (shared across style.css / modern.css / crimson.css) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --space-sm: 8px;
+  --space-md: 14px;
+  --space-lg: 20px;
+  --tbl-cell-px: 14px;
+  --tbl-cell-py: 11px;
   --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238E95A5' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 
@@ -981,10 +990,64 @@ html[dir="rtl"] .sw-ctrl input:checked + .sw-track::after {
   color: var(--dim);
 }
 
+/* Contextual Tabbed Sub-Views Bar */
+.subview-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 5px;
+  background: var(--sf);
+  border: 1px solid var(--bd);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.subview-tabs::-webkit-scrollbar { display: none; }
+.subview-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--mute);
+  text-decoration: none;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  transition: background .15s ease, color .15s ease;
+}
+.subview-tab:hover {
+  color: var(--text);
+  background: var(--sf2);
+}
+.subview-tab.active {
+  color: var(--btn-ac-text);
+  background: var(--ac);
+}
+
+/* RTL / LTR Logical Alignment & Mobile Table Audit */
+.tbl-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.tbl-wrap th,
+.tbl-wrap td {
+  text-align: start;
+  padding: var(--tbl-cell-py) var(--tbl-cell-px);
+}
 @media (max-width: 768px) {
   .topbar { padding: 0 12px; }
   .content { padding: 14px 12px 84px; }
   .cmd-lbl, .cmd-trigger kbd { display: none; }
+  .subview-tabs { margin-bottom: 14px; padding: 4px; }
+  .subview-tab { padding: 7px 12px; font-size: .77rem; }
+  .tbl-wrap th,
+  .tbl-wrap td { padding: 9px 10px; font-size: .78rem; }
   .bottom-nav {
     background: color-mix(in srgb, var(--sf) 94%, transparent);
     backdrop-filter: blur(12px);

@@ -4,7 +4,11 @@ require_once __DIR__ . '/inc/icons.php';
 if (is_file(__DIR__ . '/../core/SecurityAuth.php')) {
   require_once __DIR__ . '/../core/SecurityAuth.php';
 }
-session_start();
+if (function_exists('panel_start_session')) {
+  panel_start_session();
+} elseif (session_status() === PHP_SESSION_NONE) {
+  session_start();
+}
 
 if (!empty($_SESSION['admin_user'])) {
   header('Location: index.php');

@@ -1,9 +1,15 @@
-name: Release hosting bundle
+name: CI & Release hosting bundle
 
 on:
   push:
+    branches:
+      - main
+      - 'refactor/**'
     tags:
       - '*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       tag:
@@ -14,7 +20,58 @@ permissions:
   contents: write
 
 jobs:
+  lint-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: curl, mbstring, zip, gd, dom, simplexml, xmlwriter, xmlreader, fileinfo, iconv, bcmath, openssl
+
+      - name: PHP 8.2 Syntax Lint
+        run: |
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: Smoke Tests (Security, Menus, 5-Lang Packs)
+        run: |
+          php -r '
+          require "core/SecurityAuth.php";
+          // 1. Untrusted REMOTE_ADDR must ignore spoofed HTTP_CF_CONNECTING_IP
+          $_SERVER["REMOTE_ADDR"] = "203.0.113.50";
+          $_SERVER["HTTP_CF_CONNECTING_IP"] = "1.2.3.4";
+          assert(security_client_ip() === "203.0.113.50", "Spoofed CF header accepted from untrusted IP");
+          // 2. Trusted Cloudflare REMOTE_ADDR honors HTTP_CF_CONNECTING_IP
+          $_SERVER["REMOTE_ADDR"] = "104.16.1.1";
+          $_SERVER["HTTP_CF_CONNECTING_IP"] = "198.51.100.22";
+          assert(security_client_ip() === "198.51.100.22", "Valid CF header rejected");
+          // 3. SSRF guard blocks loopback and private IPs
+          assert(!security_is_safe_public_url("http://127.0.0.1:8080/admin"), "Loopback not blocked");
+          assert(!security_is_safe_public_url("http://169.254.169.254/latest/meta-data/"), "Metadata IP not blocked");
+          assert(!security_is_safe_public_url("http://10.0.0.1/"), "RFC1918 IP not blocked");
+          assert(security_is_safe_public_url("https://8.8.8.8/"), "Public IP blocked");
+          // 4. Default main menu has 6 core actions; secondary actions moved to wallet/more menu
+          require "shop/menu_styles.php";
+          $mainBtns = array_merge(...menuDefaultMainKeyboard());
+          assert(count($mainBtns) === 6, "Expected 6 core main buttons, got " . count($mainBtns));
+          $walletKeys = array_column(array_merge(...menuDefaultWalletKeyboard()), "text");
+          foreach (["text_Tariff_list", "text_wheel_luck", "text_affiliates", "text_requestagent"] as $k) {
+              assert(in_array($k, $walletKeys, true), "Missing $k in wallet menu");
+          }
+          // 5. All 5 language packs load cleanly
+          foreach (["fa", "en", "ar", "ru", "zh"] as $l) {
+              $pack = require "lang/{$l}.php";
+              assert(is_array($pack) && !empty($pack["textbot"]["accountWallet"]), "Invalid lang pack: $l");
+          }
+          echo "ALL SMOKE TESTS PASSED\n";
+          '
+
   bundle:
+    needs: lint-and-smoke
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Resolve tag

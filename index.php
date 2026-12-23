@@ -63,7 +63,7 @@ $setting = config_all('setting');
 $ManagePanel = new ManagePanel();
 $keyboard_check = json_decode($setting['keyboardmain'], true);
 if (is_array($keyboard_check) && preg_match('/[\x{600}-\x{6FF}\x{FB50}-\x{FDFF}]/u', $keyboard_check['keyboard'][0][0]['text'])) {
-    $keyboardmain = '{"keyboard":[[{"text":"text_sell"},{"text":"text_extend"}],[{"text":"text_usertest"},{"text":"text_wheel_luck"}],[{"text":"text_Purchased_services"},{"text":"accountwallet"}],[{"text":"text_affiliates"},{"text":"text_Tariff_list"}],[{"text":"text_support"},{"text":"text_help"}],[{"text":"text_agentpanel"},{"text":"text_requestagent"}]]}';
+    $keyboardmain = '{"keyboard":[[{"text":"text_sell","style":"success"},{"text":"text_Purchased_services","style":"primary"}],[{"text":"text_extend"},{"text":"text_usertest"}],[{"text":"accountwallet"},{"text":"text_support"}]]}';
     config_set('setting', "keyboardmain", $keyboardmain);
 }
 
@@ -7325,7 +7325,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             'parse_mode' => "HTML"
         ]);
     }
-} elseif ($datain == "ّchange_language") {
+} elseif ($datain == "change_language" || $datain == "ّchange_language") {
     $keyboard_language = json_encode([
         'inline_keyboard' => [
             [

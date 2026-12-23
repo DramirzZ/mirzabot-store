@@ -1,9 +1,26 @@
 <?php
 
+function panel_start_session(): void
+{
+    if (session_status() !== PHP_SESSION_NONE) {
+        return;
+    }
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
 function require_auth(): void
 {
-    if (session_status() === PHP_SESSION_NONE)
-        session_start();
+    panel_start_session();
     global $pdo;
     if (empty($_SESSION['admin_user'])) {
         header('Location: login.php');
@@ -31,8 +48,7 @@ function require_auth(): void
 
 function csrf_token(): string
 {
-    if (session_status() === PHP_SESSION_NONE)
-        session_start();
+    panel_start_session();
     if (empty($_SESSION['csrf'])) {
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
     }

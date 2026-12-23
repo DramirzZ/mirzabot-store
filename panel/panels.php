@@ -97,13 +97,21 @@ function panelProbeConnection(array $panel): array
         }
 
         // Generic lightweight HTTPS reachability probe for remaining panel types
+        if (!function_exists('security_is_safe_public_url') && is_file(__DIR__ . '/../core/SecurityAuth.php')) {
+            require_once __DIR__ . '/../core/SecurityAuth.php';
+        }
+        if (function_exists('security_is_safe_public_url') && !security_is_safe_public_url($url)) {
+            return ['ok' => false, 'latency_ms' => 0, 'error' => 'Blocked private or invalid panel URL'];
+        }
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 7,
             CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         ]);
         curl_exec($ch);
         $err = curl_error($ch);

@@ -41,10 +41,12 @@ $replacements = [
     'text_requestagent' => menuBtnConfig('main', 'text_requestagent', $textbotlang['textbot']['requestAgent'])['text'],
 ];
 $temp_addtional_key = [];
-$keyboardLayout = json_decode($setting['keyboardmain'], true);
+$keyboardLayout = json_decode((string) ($setting['keyboardmain'] ?? ''), true);
 $keyboardRows = [];
-if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard'])) {
+if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard']) && !empty($keyboardLayout['keyboard'])) {
     $keyboardRows = $keyboardLayout['keyboard'];
+} else {
+    $keyboardRows = menuDefaultMainKeyboard();
 }
 
 $agentPanelAllowed = $users['agent'] != "f";
@@ -80,51 +82,30 @@ if (!empty($keyboardRows)) {
     $keyboardRows = array_values($keyboardRows);
 }
 
+$mainCbMap = [
+    'text_shop'               => 'shop_home',
+    'text_shop_orders'        => 'shop_orders',
+    'text_sell'               => 'buy',
+    'accountwallet'           => 'account',
+    'text_Tariff_list'        => 'Tariff_list',
+    'text_wheel_luck'         => 'wheel_luck',
+    'text_affiliates'         => 'affiliatesbtn',
+    'text_extend'             => 'extendbtn',
+    'text_support'            => 'supportbtns',
+    'text_Purchased_services' => 'backorder',
+    'text_help'               => 'helpbtns',
+    'text_usertest'           => 'usertestbtn',
+    'text_agentpanel'         => 'agentpanel',
+    'text_requestagent'       => 'requestagent',
+];
+
 if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $trace_keyboard = $keyboardRows;
     foreach ($trace_keyboard as $key => $callback_set) {
         foreach ($callback_set as $keyboard_key => $keyboard) {
-            if ($keyboard['text'] == "text_shop") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "shop_home";
-            }
-            if ($keyboard['text'] == "text_shop_orders") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "shop_orders";
-            }
-            if ($keyboard['text'] == "text_sell") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "buy";
-            }
-            if ($keyboard['text'] == "accountwallet") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "account";
-            }
-            if ($keyboard['text'] == "text_Tariff_list") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "Tariff_list";
-            }
-            if ($keyboard['text'] == "text_wheel_luck") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "wheel_luck";
-            }
-            if ($keyboard['text'] == "text_affiliates") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "affiliatesbtn";
-            }
-            if ($keyboard['text'] == "text_extend") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "extendbtn";
-            }
-            if ($keyboard['text'] == "text_support") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "supportbtns";
-            }
-            if ($keyboard['text'] == "text_Purchased_services") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "backorder";
-            }
-            if ($keyboard['text'] == "text_help") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "helpbtns";
-            }
-            if ($keyboard['text'] == "text_usertest") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "usertestbtn";
-            }
-            if ($keyboard['text'] == "text_agentpanel") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "agentpanel";
-            }
-            if ($keyboard['text'] == "text_requestagent") {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "requestagent";
+            $kName = (string) ($keyboard['text'] ?? '');
+            if (isset($mainCbMap[$kName])) {
+                $trace_keyboard[$key][$keyboard_key]['callback_data'] = $mainCbMap[$kName];
             }
         }
     }
@@ -161,10 +142,16 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
 }
 
 $walletCbMap = [
-    'discount' => ['cb' => 'Discount', 'def' => $textbotlang['textbot']['discount'], 'st' => ''],
-    'addBalance' => ['cb' => 'Add_Balance', 'def' => $textbotlang['textbot']['addBalance'], 'st' => 'success'],
-    'changeButton' => ['cb' => 'ّchange_language', 'def' => $textbotlang['language']['changeButton'], 'st' => 'primary'],
-    'backbtn' => ['cb' => 'backuser', 'def' => $textbotlang['users']['backbtn'], 'st' => ''],
+    'discount'          => ['cb' => 'Discount',        'def' => $textbotlang['textbot']['discount'],       'st' => ''],
+    'addBalance'        => ['cb' => 'Add_Balance',     'def' => $textbotlang['textbot']['addBalance'],     'st' => 'success'],
+    'text_Tariff_list'  => ['cb' => 'Tariff_list',     'def' => $textbotlang['textbot']['tariffList'],     'st' => ''],
+    'text_wheel_luck'   => ['cb' => 'wheel_luck',      'def' => $textbotlang['textbot']['wheelLuck'],      'st' => ''],
+    'text_affiliates'   => ['cb' => 'affiliatesbtn',   'def' => $textbotlang['textbot']['affiliates'],     'st' => ''],
+    'text_requestagent' => ['cb' => 'requestagent',    'def' => $textbotlang['textbot']['requestAgent'],   'st' => ''],
+    'text_agentpanel'   => ['cb' => 'agentpanel',      'def' => $textbotlang['textbot']['agentPanel'],     'st' => ''],
+    'text_help'         => ['cb' => 'helpbtns',        'def' => $textbotlang['textbot']['help'],           'st' => ''],
+    'changeButton'      => ['cb' => 'change_language', 'def' => $textbotlang['language']['changeButton'],  'st' => 'primary'],
+    'backbtn'           => ['cb' => 'backuser',        'def' => $textbotlang['users']['backbtn'],          'st' => ''],
 ];
 $walletRows = [];
 foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
@@ -174,7 +161,12 @@ foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
     $outRow = [];
     foreach ($wRow as $wItem) {
         $wk = (string) ($wItem['text'] ?? '');
-        if (!isset($walletCbMap[$wk]) || menuBtnIsHidden('wallet', $wk)) {
+        if (
+            !isset($walletCbMap[$wk])
+            || menuBtnIsHidden('wallet', $wk)
+            || ($wk === 'text_agentpanel' && !$agentPanelAllowed)
+            || ($wk === 'text_requestagent' && !$agentRequestAllowed)
+        ) {
             continue;
         }
         $wm = $walletCbMap[$wk];

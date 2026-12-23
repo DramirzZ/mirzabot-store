@@ -509,7 +509,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $styles = menuStylesLoad();
         if ($kind === 'vpn_cat') {
-            $oldRemark = (string) ($pdo->query("SELECT remark FROM category WHERE id = {$id}")->fetchColumn() ?: '');
+            $remStmt = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
+            $remStmt->execute([$id]);
+            $oldRemark = (string) ($remStmt->fetchColumn() ?: '');
             $pdo->prepare("UPDATE category SET parent_id = 0 WHERE parent_id = ?")->execute([$id]);
             if ($oldRemark !== '') {
                 $pdo->prepare("UPDATE product SET category = NULL WHERE category = ?")->execute([$oldRemark]);

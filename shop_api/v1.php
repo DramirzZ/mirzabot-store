@@ -56,10 +56,8 @@ function shopApiRateLimit(string $bucket, int $maxRequests = 60, int $windowSeco
     }
 }
 
-$cfIp = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
-$clientIp = ($cfIp !== '' && filter_var($cfIp, FILTER_VALIDATE_IP))
-    ? $cfIp
-    : (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+require_once __DIR__ . '/../core/SecurityAuth.php';
+$clientIp = security_client_ip();
 shopApiRateLimit('ip:' . $clientIp, 120, 60);
 
 // Extract X-API-Key header
@@ -151,14 +149,24 @@ if ($method === 'POST' && $route === 'order') {
         shopApiJson(400, ['error' => 'Invalid JSON body']);
     }
     $idemKey = trim((string) ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? ''));
+    $idemReserved = false;
     if ($idemKey !== '' && strlen($idemKey) <= 128) {
-        $iStmt = $pdo->prepare("SELECT response_code, response_body FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? LIMIT 1");
-        $iStmt->execute([(string) $user['id'], $idemKey]);
-        $cached = $iStmt->fetch(PDO::FETCH_ASSOC);
-        if ($cached) {
-            http_response_code((int) $cached['response_code']);
-            echo (string) $cached['response_body'];
-            exit;
+        $reserveStmt = $pdo->prepare("INSERT IGNORE INTO shop_idempotency_keys (user_id, idem_key, response_code, response_body) VALUES (?, ?, 0, '__IN_PROGRESS__')");
+        $reserveStmt->execute([(string) $user['id'], $idemKey]);
+        if ($reserveStmt->rowCount() === 0) {
+            $iStmt = $pdo->prepare("SELECT response_code, response_body FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? LIMIT 1");
+            $iStmt->execute([(string) $user['id'], $idemKey]);
+            $cached = $iStmt->fetch(PDO::FETCH_ASSOC);
+            if ($cached) {
+                if ((int) $cached['response_code'] === 0) {
+                    shopApiJson(409, ['error' => 'Request with this Idempotency-Key is already in progress']);
+                }
+                http_response_code((int) $cached['response_code']);
+                echo (string) $cached['response_body'];
+                exit;
+            }
+        } else {
+            $idemReserved = true;
         }
     }
 
@@ -168,11 +176,19 @@ if ($method === 'POST' && $route === 'order') {
     $couponCode = trim((string) ($body['coupon_code'] ?? ''));
 
     if ($productId <= 0) {
+        if ($idemReserved) {
+            $pdo->prepare("DELETE FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? AND response_code = 0")
+                ->execute([(string) $user['id'], $idemKey]);
+        }
         shopApiJson(422, ['error' => 'product_id is required']);
     }
 
     // Wave 5: Reseller API Sandbox Mode (X-Sandbox: 1) — zero balance deduction, zero stock touch
     if (trim((string) ($_SERVER['HTTP_X_SANDBOX'] ?? '')) === '1' || !empty($body['sandbox'])) {
+        if ($idemReserved) {
+            $pdo->prepare("DELETE FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? AND response_code = 0")
+                ->execute([(string) $user['id'], $idemKey]);
+        }
         $pStmt = $pdo->prepare("SELECT id, name, sell_price, is_active FROM shop_products WHERE id = ? LIMIT 1");
         $pStmt->execute([$productId]);
         $sp = $pStmt->fetch(PDO::FETCH_ASSOC);
@@ -192,6 +208,10 @@ if ($method === 'POST' && $route === 'order') {
 
     $res = shopPurchaseProduct($pdo, (string) $user['id'], $productId, $quantity, $customerInput, 'api', $couponCode);
     if (empty($res['ok'])) {
+        if ($idemReserved) {
+            $pdo->prepare("DELETE FROM shop_idempotency_keys WHERE user_id = ? AND idem_key = ? AND response_code = 0")
+                ->execute([(string) $user['id'], $idemKey]);
+        }
         $httpCode = ($res['code'] ?? '') === 'INSUFFICIENT_BALANCE' ? 402 : (($res['code'] ?? '') === 'NOT_FOUND' ? 404 : 400);
         shopApiJson($httpCode, ['error' => $res['error'] ?? 'Order failed', 'code' => $res['code'] ?? 'ERROR']);
     }
@@ -204,10 +224,10 @@ if ($method === 'POST' && $route === 'order') {
         'status' => $res['status'],
         'delivery' => $res['delivery_data'],
     ];
-    if ($idemKey !== '' && strlen($idemKey) <= 128) {
+    if ($idemReserved) {
         $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $pdo->prepare("INSERT IGNORE INTO shop_idempotency_keys (user_id, idem_key, response_code, response_body) VALUES (?, ?, 201, ?)")
-            ->execute([(string) $user['id'], $idemKey, $encoded]);
+        $pdo->prepare("UPDATE shop_idempotency_keys SET response_code = 201, response_body = ? WHERE user_id = ? AND idem_key = ?")
+            ->execute([$encoded, (string) $user['id'], $idemKey]);
     }
     shopApiJson(201, $payload);
 }

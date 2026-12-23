@@ -3548,7 +3548,7 @@ f,n.n2',
                 ],
         ],
         'textbot' => [
-                'accountWallet' => '🏦 کیف پول + شارژ',
+                'accountWallet' => '👤 حساب کاربری / بیشتر',
                 'addBalance' => '💰 افزایش موجودی',
                 'affiliates' => '👥 زیر مجموعه گیری',
                 'afterPay' => '✅ سرویس با موفقیت ایجاد شد

@@ -1532,6 +1532,27 @@ function isPaymentFullySettled(?array $payment): bool
     return $delivery === 'done' || $delivery === 'claiming';
 }
 
+function sendPaymentDeliveryFailureNotice(string $userId, string $orderId, ?int $refundAmount = null): void
+{
+    global $textbotlang;
+    $supportLabel = (string) ($textbotlang['textbot']['support'] ?? '☎️ پشتیبانی');
+    $safeOrder = htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8');
+    $msg = "⚠️ <b>پرداخت شما با موفقیت ثبت شد، اما تحویل سرویس با خطای موقت مواجه شد.</b>\n"
+         . "🧾 کد سفارش: <code>{$safeOrder}</code>\n";
+    if ($refundAmount !== null && $refundAmount > 0) {
+        $msg .= "💰 مبلغ <b>" . number_format($refundAmount) . " تومان</b> به کیف پول شما بازگردانده شد.\n";
+    } else {
+        $msg .= "🔄 سیستم به‌صورت خودکار مجدداً تحویل را تلاش می‌کند.\n";
+    }
+    $msg .= "در صورت نیاز، با یک کلیک به پشتیبانی پیام دهید:";
+    $kb = json_encode([
+        'inline_keyboard' => [
+            [['text' => $supportLabel, 'callback_data' => 'supportbtns']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    sendmessage($userId, $msg, $kb, 'HTML');
+}
+
 function DirectPayment($order_id, $image = 'images.jpg')
 {
     global $pdo, $ManagePanel, $textbotlang, $keyboardextendfnished, $keyboard, $Confirm_pay, $from_id, $message_id;
@@ -1634,8 +1655,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
                 releaseDiscountCode($get_invoice['discount_code'], $Balance_id['id']);
                 $pdo->prepare("UPDATE invoice SET discount_code = NULL WHERE id_invoice = ?")->execute([$get_invoice['id_invoice']]);
             }
-            sendmessage($Balance_id['id'], $textbotlang['users']['sell']['errorConfig'], $keyboard, 'HTML');
-            sendmessage($Balance_id['id'], sprintf($textbotlang['users']['Balance']['refundCreateFailed'], number_format($orderPrice)), $keyboard, 'HTML');
+            sendPaymentDeliveryFailureNotice((string) $Balance_id['id'], (string) $order_id, $orderPrice);
             $texterros = sprintf($textbotlang['Admin']['reportgroup']['errorConfigCreate'], $dataoutput['msg'], $Balance_id['id'], $Balance_id['username'], $marzban_list_get['name_panel']);
             if (strlen($setting['Channel_Report']) > 0) {
                 telegram('sendmessage', [
@@ -2942,17 +2962,34 @@ function sanitize_recursive(array $data): array
 
 function check_active_btn($keyboard, $text_var)
 {
-    $trace_keyboard = json_decode($keyboard, true)['keyboard'];
-    $status = false;
+    $decoded = is_string($keyboard) ? json_decode($keyboard, true) : null;
+    $trace_keyboard = is_array($decoded) && isset($decoded['keyboard']) && is_array($decoded['keyboard'])
+        ? $decoded['keyboard']
+        : [];
     foreach ($trace_keyboard as $callback_set) {
-        foreach ($callback_set as $keyboard) {
-            if ($keyboard['text'] == $text_var) {
-                $status = true;
-                break;
+        if (!is_array($callback_set)) {
+            continue;
+        }
+        foreach ($callback_set as $btn) {
+            if (is_array($btn) && ($btn['text'] ?? '') == $text_var) {
+                return true;
             }
         }
     }
-    return $status;
+    // Also allow buttons housed inside the "Account / More" (wallet) menu
+    if (function_exists('menuLayoutLoad') && function_exists('menuDefaultWalletKeyboard')) {
+        foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
+            if (!is_array($wRow)) {
+                continue;
+            }
+            foreach ($wRow as $wBtn) {
+                if (is_array($wBtn) && ($wBtn['text'] ?? '') == $text_var && (!function_exists('menuBtnIsHidden') || !menuBtnIsHidden('wallet', $text_var))) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 function deleteFolder($folderPath)
 {

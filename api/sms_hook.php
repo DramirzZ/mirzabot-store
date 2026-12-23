@@ -25,14 +25,44 @@ if ($secret === '') {
 
 $rawBody = (string) file_get_contents('php://input');
 $sig = trim((string) ($_SERVER['HTTP_X_SMS_SIGNATURE'] ?? ''));
-$expected = hash_hmac('sha256', $rawBody, $secret);
-if ($sig === '' || !hash_equals($expected, $sig)) {
+$tsRaw = trim((string) ($_SERVER['HTTP_X_SMS_TIMESTAMP'] ?? ''));
+$nonceRaw = trim((string) ($_SERVER['HTTP_X_SMS_NONCE'] ?? ''));
+$json = json_decode($rawBody, true);
+if ($tsRaw === '' && is_array($json) && isset($json['timestamp'])) {
+    $tsRaw = trim((string) $json['timestamp']);
+}
+if ($nonceRaw === '' && is_array($json) && isset($json['nonce'])) {
+    $nonceRaw = trim((string) $json['nonce']);
+}
+
+$ts = ctype_digit($tsRaw) ? (int) $tsRaw : ($tsRaw !== '' ? (int) strtotime($tsRaw) : 0);
+if ($ts <= 0 || abs(time() - $ts) > 300) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'invalid_or_expired_timestamp']);
+    exit;
+}
+
+$expectedRaw = hash_hmac('sha256', $rawBody, $secret);
+$expectedTs = hash_hmac('sha256', $tsRaw . '.' . $rawBody, $secret);
+if ($sig === '' || (!hash_equals($expectedTs, $sig) && !hash_equals($expectedRaw, $sig))) {
     http_response_code(401);
     echo json_encode(['ok' => false, 'error' => 'invalid_signature']);
     exit;
 }
 
-$json = json_decode($rawBody, true);
+// Atomic nonce replay protection (300s window)
+$nonceKey = $nonceRaw !== '' ? ($tsRaw . ':' . $nonceRaw) : ($tsRaw . ':' . hash('sha256', $rawBody));
+$nonceFile = sys_get_temp_dir() . '/mirza_sms_nonce_' . hash('sha256', $nonceKey);
+$nfh = @fopen($nonceFile, 'x');
+if ($nfh === false) {
+    http_response_code(409);
+    echo json_encode(['ok' => false, 'error' => 'replay_detected']);
+    exit;
+}
+@chmod($nonceFile, 0600);
+fwrite($nfh, (string) time());
+fclose($nfh);
+
 $smsText = is_array($json) ? (string) ($json['text'] ?? $json['message'] ?? '') : (string) ($_POST['text'] ?? '');
 if (trim($smsText) === '') {
     http_response_code(400);

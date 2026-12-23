@@ -30,7 +30,7 @@ return array_replace_recursive($base, [
         'purchasedServices' => '📦 خدماتي المشتراة',
         'extend' => '♻️ تجديد الاشتراك',
         'userTest' => '🧪 حساب تجريبي',
-        'accountWallet' => '💰 المحفظة والحساب',
+        'accountWallet' => '👤 الحساب / المزيد',
         'addBalance' => '💳 شحن الرصيد',
         'tariffList' => '📋 قائمة الأسعار',
         'support' => '💬 الدعم الفني',

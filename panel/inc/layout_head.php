@@ -10,10 +10,34 @@ $isRtl = in_array($panelLang, ['fa', 'ar'], true);
 
 $railRadar = ['status' => 'unknown', 'label' => '', 'score' => null, 'is_disrupted' => false];
 if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/../../panels/OutageRadar.php')) {
-  try {
-    require_once __DIR__ . '/../../panels/OutageRadar.php';
-    $railRadar = radar_cross_reference($pdo, 'IR', $panelLang);
-  } catch (Throwable $e) {
+  $radarCacheKey = 'mirza_rail_radar_' . $panelLang;
+  $radarCached = null;
+  if (function_exists('apcu_fetch')) {
+    $hit = false;
+    $val = @apcu_fetch($radarCacheKey, $hit);
+    if ($hit && is_array($val)) {
+      $radarCached = $val;
+    }
+  }
+  if ($radarCached === null && isset($_SESSION['rail_radar_cache'][$panelLang])) {
+    $sessEntry = $_SESSION['rail_radar_cache'][$panelLang];
+    if (is_array($sessEntry) && (time() - (int) ($sessEntry['ts'] ?? 0)) < 90 && is_array($sessEntry['data'] ?? null)) {
+      $radarCached = $sessEntry['data'];
+    }
+  }
+  if ($radarCached !== null) {
+    $railRadar = $radarCached;
+  } else {
+    try {
+      require_once __DIR__ . '/../../panels/OutageRadar.php';
+      $railRadar = radar_cross_reference($pdo, 'IR', $panelLang);
+      if (function_exists('apcu_store')) {
+        @apcu_store($radarCacheKey, $railRadar, 90);
+      }
+      $_SESSION['rail_radar_cache'][$panelLang] = ['ts' => time(), 'data' => $railRadar];
+    } catch (Throwable $e) {
+      error_log('layout_head radar_cross_reference error: ' . $e->getMessage());
+    }
   }
 }
 $railDot = match ($railRadar['status'] ?? 'unknown') {
@@ -23,50 +47,85 @@ $railDot = match ($railRadar['status'] ?? 'unknown') {
   default => '#38BDF8',
 };
 
+// 5 consolidated sidebar groups with contextual tabbed sub-views (all legacy URLs preserved)
 $navGroups = [
   'grp_overview' => [
-    ['id' => 'dashboard', 'href' => 'index.php', 'icon' => 'dashboard', 'key' => 'nav_dashboard'],
-    ['id' => 'command_center', 'href' => 'command_center.php', 'icon' => 'chart', 'key' => 'nav_command_center'],
-    ['id' => 'outage_radar', 'href' => 'outage_radar.php', 'icon' => 'server', 'key' => 'nav_outage_radar'],
+    ['id' => 'dashboard',  'href' => 'index.php',      'icon' => 'dashboard', 'key' => 'nav_dashboard',   'tabs' => [
+      ['id' => 'dashboard',      'href' => 'index.php',          'key' => 'nav_dashboard'],
+      ['id' => 'command_center', 'href' => 'command_center.php', 'key' => 'nav_command_center'],
+      ['id' => 'outage_radar',   'href' => 'outage_radar.php',   'key' => 'nav_outage_radar'],
+    ]],
+    ['id' => 'operations', 'href' => 'operations.php', 'icon' => 'chart',     'key' => 'nav_operations',  'tabs' => [
+      ['id' => 'operations', 'href' => 'operations.php', 'key' => 'nav_operations'],
+      ['id' => 'wizard',     'href' => 'wizard.php',     'key' => 'nav_wizard'],
+    ]],
   ],
   'grp_vpn' => [
-    ['id' => 'users', 'href' => 'users.php', 'icon' => 'users', 'key' => 'nav_users'],
-    ['id' => 'user_diagnostics', 'href' => 'user_diagnostics.php', 'icon' => 'search', 'key' => 'nav_user_diagnostics'],
-    ['id' => 'retention', 'href' => 'retention.php', 'icon' => 'heart', 'key' => 'nav_retention'],
-    ['id' => 'growth', 'href' => 'growth.php', 'icon' => 'chart', 'key' => 'nav_growth'],
-    ['id' => 'invoice', 'href' => 'invoice.php', 'icon' => 'invoice', 'key' => 'nav_invoices'],
-    ['id' => 'service', 'href' => 'service.php', 'icon' => 'layers', 'key' => 'nav_services'],
-    ['id' => 'panels', 'href' => 'panels.php', 'icon' => 'server', 'key' => 'nav_panels'],
-    ['id' => 'product', 'href' => 'product.php', 'icon' => 'package', 'key' => 'nav_products'],
-    ['id' => 'category', 'href' => 'category.php', 'icon' => 'folder', 'key' => 'nav_categories'],
+    ['id' => 'users',   'href' => 'users.php',   'icon' => 'users',   'key' => 'nav_users',    'tabs' => [
+      ['id' => 'users',            'href' => 'users.php',            'key' => 'nav_users'],
+      ['id' => 'user_diagnostics', 'href' => 'user_diagnostics.php', 'key' => 'nav_user_diagnostics'],
+      ['id' => 'retention',        'href' => 'retention.php',        'key' => 'nav_retention'],
+      ['id' => 'growth',           'href' => 'growth.php',           'key' => 'nav_growth'],
+    ]],
+    ['id' => 'invoice', 'href' => 'invoice.php', 'icon' => 'invoice', 'key' => 'nav_invoices', 'tabs' => [
+      ['id' => 'invoice', 'href' => 'invoice.php', 'key' => 'nav_invoices'],
+      ['id' => 'service', 'href' => 'service.php', 'key' => 'nav_services'],
+    ]],
+    ['id' => 'panels',  'href' => 'panels.php',  'icon' => 'server',  'key' => 'nav_panels'],
+    ['id' => 'product', 'href' => 'product.php', 'icon' => 'package', 'key' => 'nav_products', 'tabs' => [
+      ['id' => 'product',  'href' => 'product.php',  'key' => 'nav_products'],
+      ['id' => 'category', 'href' => 'category.php', 'key' => 'nav_categories'],
+    ]],
   ],
   'grp_shop' => [
-    ['id' => 'shop', 'href' => 'shop.php', 'icon' => 'store', 'key' => 'nav_shop_api'],
-    ['id' => 'shop_coupons', 'href' => 'shop_coupons.php', 'icon' => 'chart', 'key' => 'nav_coupons'],
-    ['id' => 'shop_vouchers', 'href' => 'shop_vouchers.php', 'icon' => 'wallet', 'key' => 'nav_vouchers'],
-    ['id' => 'shop_keys', 'href' => 'shop_keys.php', 'icon' => 'key', 'key' => 'nav_api_keys'],
-    ['id' => 'b2b', 'href' => 'b2b.php', 'icon' => 'users', 'key' => 'nav_b2b'],
+    ['id' => 'shop',        'href' => 'shop.php',        'icon' => 'store', 'key' => 'nav_shop_api',    'tabs' => [
+      ['id' => 'shop',          'href' => 'shop.php',          'key' => 'nav_shop_api'],
+      ['id' => 'shop_coupons',  'href' => 'shop_coupons.php',  'key' => 'nav_coupons'],
+      ['id' => 'shop_vouchers', 'href' => 'shop_vouchers.php', 'key' => 'nav_vouchers'],
+    ]],
+    ['id' => 'b2b',         'href' => 'b2b.php',         'icon' => 'users', 'key' => 'nav_b2b',         'tabs' => [
+      ['id' => 'b2b',       'href' => 'b2b.php',       'key' => 'nav_b2b'],
+      ['id' => 'shop_keys', 'href' => 'shop_keys.php', 'key' => 'nav_api_keys'],
+    ]],
     ['id' => 'smart_suite', 'href' => 'smart_suite.php', 'icon' => 'chart', 'key' => 'nav_smart_suite'],
   ],
   'grp_bot' => [
     ['id' => 'bot_control', 'href' => 'bot_control.php', 'icon' => 'settings', 'key' => 'nav_bot_control'],
-    ['id' => 'operations', 'href' => 'operations.php', 'icon' => 'chart', 'key' => 'nav_operations'],
-    ['id' => 'wizard', 'href' => 'wizard.php', 'icon' => 'check', 'key' => 'nav_wizard'],
-    ['id' => 'flow', 'href' => 'flow.php', 'icon' => 'layers', 'key' => 'nav_flow'],
-    ['id' => 'keyboard', 'href' => 'keyboard.php', 'icon' => 'edit', 'key' => 'nav_keyboard'],
-    ['id' => 'bottext', 'href' => 'bottext.php', 'icon' => 'invoice', 'key' => 'nav_bottext'],
-  ],
-  'grp_finance' => [
-    ['id' => 'payment', 'href' => 'payment.php', 'icon' => 'card', 'key' => 'nav_payments'],
-    ['id' => 'gateways', 'href' => 'gateways.php', 'icon' => 'wallet', 'key' => 'nav_gateways'],
+    ['id' => 'flow',        'href' => 'flow.php',        'icon' => 'layers',   'key' => 'nav_flow',       'tabs' => [
+      ['id' => 'flow',     'href' => 'flow.php',     'key' => 'nav_flow'],
+      ['id' => 'keyboard', 'href' => 'keyboard.php', 'key' => 'nav_keyboard'],
+      ['id' => 'bottext',  'href' => 'bottext.php',  'key' => 'nav_bottext'],
+    ]],
   ],
   'grp_system' => [
-    ['id' => 'backup', 'href' => 'backup.php', 'icon' => 'server', 'key' => 'nav_backup'],
-    ['id' => 'security', 'href' => 'security.php', 'icon' => 'key', 'key' => 'nav_security'],
-    ['id' => 'audit_log', 'href' => 'audit_log.php', 'icon' => 'invoice', 'key' => 'nav_audit_log'],
+    ['id' => 'payment',  'href' => 'payment.php',  'icon' => 'card',     'key' => 'nav_payments', 'tabs' => [
+      ['id' => 'payment',  'href' => 'payment.php',  'key' => 'nav_payments'],
+      ['id' => 'gateways', 'href' => 'gateways.php', 'key' => 'nav_gateways'],
+    ]],
+    ['id' => 'security', 'href' => 'security.php', 'icon' => 'key',      'key' => 'nav_security', 'tabs' => [
+      ['id' => 'security',  'href' => 'security.php',  'key' => 'nav_security'],
+      ['id' => 'audit_log', 'href' => 'audit_log.php', 'key' => 'nav_audit_log'],
+    ]],
+    ['id' => 'backup',   'href' => 'backup.php',   'icon' => 'server',   'key' => 'nav_backup'],
     ['id' => 'settings', 'href' => 'settings.php', 'icon' => 'settings', 'key' => 'nav_settings'],
   ],
 ];
+
+$activeSubTabs = [];
+$activeParentNav = $activeNav;
+foreach ($navGroups as $_items) {
+  foreach ($_items as $_it) {
+    if (!empty($_it['tabs'])) {
+      foreach ($_it['tabs'] as $_tb) {
+        if ($_tb['id'] === $activeNav) {
+          $activeParentNav = $_it['id'];
+          $activeSubTabs = $_it['tabs'];
+          break 3;
+        }
+      }
+    }
+  }
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>" dir="<?= $isRtl ? 'rtl' : 'ltr' ?>" data-lang="<?= htmlspecialchars($panelLang, ENT_QUOTES, 'UTF-8') ?>">
@@ -115,7 +174,7 @@ $navGroups = [
       if (vars) {
         for (var k in vars) {
           if (Object.prototype.hasOwnProperty.call(vars, k)) {
-            s = s.replace('{' + k + '}', vars[k]);
+            s = s.replaceAll('{' + k + '}', String(vars[k]));
           }
         }
       }
@@ -171,7 +230,7 @@ $navGroups = [
             <?php foreach ($items as $item):
               $lbl = panelShopT($item['key']);
             ?>
-              <a href="<?= $item['href'] ?>" class="nav-item <?= $activeNav === $item['id'] ? 'active' : '' ?>" title="<?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?>">
+              <a href="<?= $item['href'] ?>" class="nav-item <?= $activeParentNav === $item['id'] ? 'active' : '' ?>" title="<?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?>">
                 <span class="nav-icon"><?= icon($item['icon'], 16) ?></span>
                 <span class="nav-label"><?= htmlspecialchars($lbl, ENT_QUOTES, 'UTF-8') ?></span>
               </a>
@@ -241,4 +300,13 @@ $navGroups = [
             <?php if ($pageLede): ?>
               <p><?= htmlspecialchars($pageLede, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
           </div>
+        <?php endif; ?>
+        <?php if (!empty($activeSubTabs)): ?>
+          <nav class="subview-tabs" aria-label="Section views">
+            <?php foreach ($activeSubTabs as $st): ?>
+              <a href="<?= htmlspecialchars($st['href'], ENT_QUOTES, 'UTF-8') ?>" class="subview-tab <?= $activeNav === $st['id'] ? 'active' : '' ?>">
+                <?= htmlspecialchars(panelShopT($st['key']), ENT_QUOTES, 'UTF-8') ?>
+              </a>
+            <?php endforeach; ?>
+          </nav>
         <?php endif; ?>

@@ -3569,7 +3569,7 @@ Follow the steps above, then send the address below:
                 ],
         ],
         'textbot' => [
-                'accountWallet' => '🏦 Wallet + Top-up',
+                'accountWallet' => '👤 Account / More',
                 'addBalance' => '💰 Increase balance',
                 'affiliates' => '👥 Referral collection',
                 'afterPay' => '✅ Service was created successfully
