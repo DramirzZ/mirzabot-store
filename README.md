@@ -19,6 +19,32 @@
 
 ---
 
+## ⚡ One-Line Installation & CLI Control Panel (`mirzastore`)
+
+Install on any fresh **Ubuntu 22.04 / 24.04 / 26.04** or **Debian 12 / 13** server with a single command:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main/install.sh)
+```
+
+The interactive wizard automatically:
+- Detects occupied ports `80`/`443` (e.g. Xray/VPN nodes) and supports **Cloudflare Origin Port (`9443`)** with Cloudflare-only IP restriction or direct **Let's Encrypt (`443`)**.
+- Installs **Apache2, MariaDB, PHP + APCu + OPcache tuning, Composer**, creates the database, runs all migrations (`001`–`031`), and encrypts panel secrets with `AES-256-GCM`.
+- Validates your Telegram bot token live, registers the webhook with `X-Telegram-Bot-Api-Secret-Token`, and configures the cron dispatcher.
+
+### 🎛 Manage Anytime with `mirzastore` (x-ui style CLI)
+
+After installation, run **`mirzastore`** anywhere on your server to open the interactive control panel:
+
+```bash
+mirzastore
+```
+
+Direct subcommands are also supported:
+`mirzastore status` · `mirzastore doctor` · `mirzastore update` · `mirzastore backup` · `mirzastore restore` · `mirzastore token` · `mirzastore password` · `mirzastore cron` · `mirzastore logs`
+
+---
+
 ## ✨ What's New in MirzaBot Store
 
 MirzaBot Store keeps 100% of [MirzaBot](https://github.com/mahdiMGF2/mirzabot)'s battle-tested VPN automation, Web Admin Panel, Telegram Mini App, Reseller/Agent system, Cashback, Referrals, and Discount Codes — and adds:
