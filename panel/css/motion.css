@@ -29,8 +29,7 @@
 }
 .motion-tab-pill {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
+  top: 0;
   left: 0;
   border-radius: 10px;
   background: linear-gradient(135deg, rgba(225, 29, 72, 0.22), rgba(225, 29, 72, 0.08));
@@ -38,10 +37,10 @@
   box-shadow: 0 4px 16px -4px rgba(225, 29, 72, 0.32);
   pointer-events: none;
   z-index: 0;
-  transition: transform 340ms var(--spring-snappy), width 340ms var(--spring-snappy), opacity 200ms ease;
-  will-change: transform, width;
+  transition: transform 340ms var(--spring-snappy), width 340ms var(--spring-snappy), height 340ms var(--spring-snappy), opacity 200ms ease;
+  will-change: transform, width, height;
 }
-.bc-tabs > *, .tabs > *, .seg-tabs > * {
+.bc-tabs > :not(.motion-tab-pill), .tabs > :not(.motion-tab-pill), .seg-tabs > :not(.motion-tab-pill) {
   position: relative;
   z-index: 1;
 }

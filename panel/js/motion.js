@@ -66,9 +66,11 @@
         const barRect = bar.getBoundingClientRect();
         const r = target.getBoundingClientRect();
         const x = r.left - barRect.left + bar.scrollLeft;
+        const y = r.top - barRect.top + bar.scrollTop;
         if (instant) pill.style.transition = 'none';
         pill.style.width = r.width + 'px';
-        pill.style.transform = `translate3d(${x}px, 0, 0)`;
+        pill.style.height = r.height + 'px';
+        pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         if (instant) {
           pill.getBoundingClientRect();
           pill.style.transition = '';
