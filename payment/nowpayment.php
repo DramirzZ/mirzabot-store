@@ -12,13 +12,15 @@ $setting = config_all('setting');
 $paymentreports = config_get('topic', "paymentreport");
 $textbotlang = languagechange();
 $rawBody = (string) file_get_contents("php://input");
+$dataObj = json_decode($rawBody, false);
 $data = json_decode($rawBody, true);
-if (!is_array($data)) {
+if (!is_array($data) || !($dataObj instanceof stdClass)) {
     http_response_code(400);
     return;
 }
 
 // Verify NOWPayments HMAC-SHA512 IPN signature (x-nowpayments-sig)
+// Preserves {} objects vs [] arrays by sorting decoded stdClass objects recursively.
 $ipnSecret = trim((string) (config_get('pay', 'nowpayments_ipn_secret', '') ?: config_get('pay', 'ipn_nowpayment', '')));
 if ($ipnSecret === '' || $ipnSecret === '0') {
     error_log('nowpayment webhook: IPN secret not configured');
@@ -34,17 +36,23 @@ if ($sigHeader === '' && function_exists('getallheaders')) {
         }
     }
 }
-$nowpaySortRecursive = static function (array &$arr) use (&$nowpaySortRecursive): void {
-    ksort($arr);
-    foreach ($arr as &$val) {
-        if (is_array($val)) {
-            $nowpaySortRecursive($val);
+$nowpaySortRecursive = static function ($val) use (&$nowpaySortRecursive) {
+    if ($val instanceof stdClass) {
+        $vars = get_object_vars($val);
+        ksort($vars);
+        $sorted = new stdClass();
+        foreach ($vars as $k => $v) {
+            $sorted->{$k} = $nowpaySortRecursive($v);
         }
+        return $sorted;
     }
+    if (is_array($val)) {
+        return array_map($nowpaySortRecursive, $val);
+    }
+    return $val;
 };
-$sortedPayload = $data;
-$nowpaySortRecursive($sortedPayload);
-$expectedSig = hash_hmac('sha512', (string) json_encode($sortedPayload, JSON_UNESCAPED_SLASHES), $ipnSecret);
+$sortedPayload = $nowpaySortRecursive($dataObj);
+$expectedSig = hash_hmac('sha512', (string) json_encode($sortedPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $ipnSecret);
 if ($sigHeader === '' || !hash_equals($expectedSig, strtolower($sigHeader))) {
     error_log('nowpayment webhook: invalid x-nowpayments-sig');
     http_response_code(401);
@@ -61,13 +69,14 @@ if (isset($data['payment_status'], $data['payment_id']) && $data['payment_status
     if (!is_array($pay) || ($pay['payment_status'] ?? '') !== "finished") {
         return;
     }
-    // Verify paid currency and amount (allow 1% crypto network rounding tolerance)
-    $priceCurrency = strtolower((string) ($pay['price_currency'] ?? ''));
+    // Verify paid currency against configured/expected invoice currency and paid amount (1% rounding tolerance)
+    $expectedCurrency = strtolower(trim((string) (config_get('pay', 'nowpayments_currency', '') ?: ($data['price_currency'] ?? 'usd'))));
+    $priceCurrency = strtolower(trim((string) ($pay['price_currency'] ?? '')));
     $priceAmount = (float) ($pay['price_amount'] ?? 0);
     $payAmount = (float) ($pay['pay_amount'] ?? 0);
     $actuallyPaid = (float) ($pay['actually_paid'] ?? 0);
-    if ($priceCurrency !== 'usd' || $priceAmount <= 0 || $payAmount <= 0 || $actuallyPaid < ($payAmount * 0.99)) {
-        error_log("nowpayment webhook: amount/currency mismatch for payment {$paymentId} (currency={$priceCurrency}, paid={$actuallyPaid}, expected={$payAmount})");
+    if ($priceCurrency === '' || $expectedCurrency === '' || $priceCurrency !== $expectedCurrency || $priceAmount <= 0 || $payAmount <= 0 || $actuallyPaid < ($payAmount * 0.99)) {
+        error_log("nowpayment webhook: amount/currency mismatch for payment {$paymentId} (currency={$priceCurrency}, expected_currency={$expectedCurrency}, paid={$actuallyPaid}, expected={$payAmount})");
         http_response_code(400);
         return;
     }

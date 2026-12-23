@@ -67,7 +67,7 @@ function security_client_ip(): string
 }
 
 /**
- * Validate that a URL uses http/https and resolves only to public, non-reserved IPs (SSRF guard).
+ * Validate that a URL uses http/https and resolves only to public, non-reserved IPv4/IPv6 addresses (SSRF guard).
  */
 function security_is_safe_public_url(string $url): bool
 {
@@ -83,8 +83,27 @@ function security_is_safe_public_url(string $url): bool
     if (filter_var($host, FILTER_VALIDATE_IP)) {
         return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
-    $ips = @gethostbynamel($host);
-    if (!is_array($ips) || empty($ips)) {
+    $ips = [];
+    if (function_exists('dns_get_record')) {
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (is_array($records)) {
+            foreach ($records as $rec) {
+                if (!empty($rec['ip'])) {
+                    $ips[] = (string) $rec['ip'];
+                }
+                if (!empty($rec['ipv6'])) {
+                    $ips[] = (string) $rec['ipv6'];
+                }
+            }
+        }
+    }
+    if (empty($ips)) {
+        $v4 = @gethostbynamel($host);
+        if (is_array($v4)) {
+            $ips = $v4;
+        }
+    }
+    if (empty($ips)) {
         return false;
     }
     foreach ($ips as $ip) {

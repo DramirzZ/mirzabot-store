@@ -48,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($storedIsHash) {
       $isCorrect = password_verify($password, $storedHash);
     } elseif ($admin) {
+      // TODO(security-retirement): Remove legacy plaintext password fallback once all installations have migrated to Argon2id/bcrypt hashes (also retire duplicate legacy vpnbot/ copies).
       $isCorrect = hash_equals($storedHash, $password);
     }
 

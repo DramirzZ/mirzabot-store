@@ -1,7 +1,10 @@
 <?php
 /**
  * Wave 2 — Authenticated Bank SMS Forwarder Webhook
- * Header: X-SMS-Signature: hex(HMAC-SHA256(raw_body, sms_webhook_secret))
+ * Headers:
+ *   X-SMS-Timestamp: unix timestamp (within +/-300s)
+ *   X-SMS-Signature: hex(HMAC-SHA256(timestamp + "." + raw_body, sms_webhook_secret))
+ *   X-SMS-Nonce: optional per-request unique nonce
  * Body: JSON {"text": "..."} or form field "text"
  */
 header('Content-Type: application/json; charset=utf-8');
@@ -42,12 +45,20 @@ if ($ts <= 0 || abs(time() - $ts) > 300) {
     exit;
 }
 
-$expectedRaw = hash_hmac('sha256', $rawBody, $secret);
 $expectedTs = hash_hmac('sha256', $tsRaw . '.' . $rawBody, $secret);
-if ($sig === '' || (!hash_equals($expectedTs, $sig) && !hash_equals($expectedRaw, $sig))) {
+if ($sig === '' || !hash_equals($expectedTs, $sig)) {
     http_response_code(401);
     echo json_encode(['ok' => false, 'error' => 'invalid_signature']);
     exit;
+}
+
+// Prune expired nonce files older than 600s
+$pruneCutoff = time() - 600;
+foreach (glob(sys_get_temp_dir() . '/mirza_sms_nonce_*') ?: [] as $oldNonce) {
+    $mtime = @filemtime($oldNonce);
+    if ($mtime !== false && $mtime < $pruneCutoff) {
+        @unlink($oldNonce);
+    }
 }
 
 // Atomic nonce replay protection (300s window)

@@ -74,7 +74,7 @@ if (is_object($result) && ($result->code ?? '') == "1") {
             sendPaymentDeliveryFailureNotice((string) $Payment_report['id_user'], (string) $invoice_id);
         }
         $payment_status = 'پرداخت موفق — در انتظار تحویل خودکار';
-        $dec_payment_status = 'پرداخت شما با موفقیت ثبت شد اما تحویل سرویس با تأخیر مواجه شد. سیستم به‌صورت خودکار مجدداً تلاش می‌کند؛ در صورت نیاز کد سفارش ' . htmlspecialchars((string) $invoice_id, ENT_QUOTES, 'UTF-8') . ' را به پشتیبانی ارسال کنید.';
+        $dec_payment_status = 'پرداخت شما با موفقیت ثبت شد اما تحویل سرویس با تأخیر مواجه شد. سیستم به‌صورت خودکار مجدداً تلاش می‌کند؛ در صورت نیاز کد سفارش ' . (string) $invoice_id . ' را به پشتیبانی ارسال کنید.';
     }
     if ($deliveryOk) {
     $pricecashback = (int) config_get('pay', "chashbackaqaypardokht");

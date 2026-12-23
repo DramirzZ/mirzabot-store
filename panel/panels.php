@@ -17,6 +17,12 @@ function panelProbeConnection(array $panel): array
     if ($url === '' || $url === 'null') {
         return ['ok' => false, 'latency_ms' => 0, 'error' => 'Panel URL is empty'];
     }
+    if (!function_exists('security_is_safe_public_url') && is_file(__DIR__ . '/../core/SecurityAuth.php')) {
+        require_once __DIR__ . '/../core/SecurityAuth.php';
+    }
+    if (function_exists('security_is_safe_public_url') && !security_is_safe_public_url($url)) {
+        return ['ok' => false, 'latency_ms' => 0, 'error' => 'Blocked private or invalid panel URL'];
+    }
 
     try {
         if ($type === 'guard') {
@@ -97,12 +103,6 @@ function panelProbeConnection(array $panel): array
         }
 
         // Generic lightweight HTTPS reachability probe for remaining panel types
-        if (!function_exists('security_is_safe_public_url') && is_file(__DIR__ . '/../core/SecurityAuth.php')) {
-            require_once __DIR__ . '/../core/SecurityAuth.php';
-        }
-        if (function_exists('security_is_safe_public_url') && !security_is_safe_public_url($url)) {
-            return ['ok' => false, 'latency_ms' => 0, 'error' => 'Blocked private or invalid panel URL'];
-        }
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,

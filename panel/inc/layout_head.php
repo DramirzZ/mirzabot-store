@@ -302,7 +302,7 @@ foreach ($navGroups as $_items) {
           </div>
         <?php endif; ?>
         <?php if (!empty($activeSubTabs)): ?>
-          <nav class="subview-tabs" aria-label="Section views">
+          <nav class="subview-tabs" aria-label="<?= htmlspecialchars(panelShopT('ui_section_views'), ENT_QUOTES, 'UTF-8') ?>">
             <?php foreach ($activeSubTabs as $st): ?>
               <a href="<?= htmlspecialchars($st['href'], ENT_QUOTES, 'UTF-8') ?>" class="subview-tab <?= $activeNav === $st['id'] ? 'active' : '' ?>">
                 <?= htmlspecialchars(panelShopT($st['key']), ENT_QUOTES, 'UTF-8') ?>
