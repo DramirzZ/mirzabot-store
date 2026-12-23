@@ -15,6 +15,9 @@ function token_panel($code_panel, $verify = true)
     $url_get_token = $panel['url_panel'] . '/api/admin/token';
     $username_panel = $panel['username_panel'];
     $password_panel = $panel['password_panel'];
+    if (str_starts_with(trim((string) $password_panel), 'enc:')) {
+        return array("error" => "رمز این پنل از بکاپ قبلی به صورت رمزنگاری‌شده (enc:) منتقل شده است. لطفاً رمز واقعی پنل را در پنل مدیریت > پنل‌ها وارد کنید.");
+    }
     if ($panel['datelogin'] != null && $verify) {
         $date = json_decode($panel['datelogin'], true);
         if (isset($date['time'])) {

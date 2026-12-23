@@ -11,6 +11,9 @@ function token_panelm($code_panel){
         }
         }
     }
+    if (str_starts_with(trim((string) ($panel['password_panel'] ?? '')), 'enc:')) {
+        return ['error' => 'رمز این پنل از بکاپ قبلی به صورت رمزنگاری‌شده (enc:) منتقل شده است. لطفاً رمز واقعی پنل را در پنل مدیریت > پنل‌ها وارد کنید.'];
+    }
     $url_get_token = $panel['url_panel'].'/api/admins/token';
     $data_token = array(
         'username' => $panel['username_panel'],
