@@ -1079,8 +1079,11 @@ elseif ($datain == "systemsms") {
     [, $categoryKey, $featureKey] = $dataget;
     $feature = $featureCategories[$categoryKey]['features'][$featureKey];
     if (isset($feature['cron'])) {
-        $status_cron = json_decode($setting['cron_status'], true);
-        $status_cron[$feature['cron']] = empty($status_cron[$feature['cron']]);
+        $status_cron = json_decode((string) ($setting['cron_status'] ?? '{}'), true);
+        if (!is_array($status_cron)) {
+            $status_cron = [];
+        }
+        $status_cron[$feature['cron']] = !featureIsOn($feature, $setting);
         config_set('setting', "cron_status", json_encode($status_cron));
     } else {
         config_set('setting', $feature['setting'], featureIsOn($feature, $setting) ? $feature['off'] : $feature['on']);

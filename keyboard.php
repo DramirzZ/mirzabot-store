@@ -66,6 +66,7 @@ if (!empty($keyboardRows)) {
             if (
                 ($kb_text === "text_agentpanel" && !$agentPanelAllowed)
                 || ($kb_text === "text_requestagent" && !$agentRequestAllowed)
+                || (($kb_text === "text_shop" || $kb_text === "text_shop_orders") && !bot_feature_enabled('feature_digital_store', true))
                 || ($kb_text !== '' && menuBtnIsHidden('main', $kb_text))
             ) {
                 unset($keyboardRows[$kb_r][$kb_c]);
@@ -133,7 +134,7 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    if (is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
+    if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
         require_once __DIR__ . '/core/UserBotHub.php';
         $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
         $keyboardcustom[] = [['text' => $hubBtnText, 'callback_data' => 'user_smart_hub']];
@@ -147,7 +148,7 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
     $keyboardcustom = $keyboardRows;
     $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    if (is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
+    if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
         require_once __DIR__ . '/core/UserBotHub.php';
         $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
         $keyboardcustom[] = [['text' => $hubBtnText]];
@@ -496,15 +497,61 @@ $featureCategories = [
             'notifremove_volume' => ['label' => $textbotlang['keyboard']['cronDeleteVolume'], 'cron' => 'remove_volume', 'config' => 'settimecornremovevolume'],
             'uptime_node' => ['label' => $textbotlang['keyboard']['nodeUptime'], 'cron' => 'uptime_node'],
             'uptime_panel' => ['label' => $textbotlang['keyboard']['panelUptime'], 'cron' => 'uptime_panel'],
+            'shop_alerts' => ['label' => bot_feature_label('cron_shop_alerts', (string) ($users['lang'] ?? 'fa')), 'cron' => 'shop_alerts', 'default' => true],
+            'outage_radar' => ['label' => bot_feature_label('cron_outage_radar', (string) ($users['lang'] ?? 'fa')), 'cron' => 'outage_radar', 'default' => true],
+            'auto_renew' => ['label' => bot_feature_label('cron_auto_renew', (string) ($users['lang'] ?? 'fa')), 'cron' => 'auto_renew', 'default' => true],
+            'growth_nudge' => ['label' => bot_feature_label('cron_growth_nudge', (string) ($users['lang'] ?? 'fa')), 'cron' => 'growth_nudge', 'default' => true],
+            'status_watchdog' => ['label' => bot_feature_label('cron_status_watchdog', (string) ($users['lang'] ?? 'fa')), 'cron' => 'status_watchdog', 'default' => true],
+            'calendar_reset' => ['label' => bot_feature_label('cron_calendar_reset', (string) ($users['lang'] ?? 'fa')), 'cron' => 'calendar_reset', 'default' => true],
+            'device_guard' => ['label' => bot_feature_label('cron_device_guard', (string) ($users['lang'] ?? 'fa')), 'cron' => 'device_guard', 'default' => true],
+            'sla_guard' => ['label' => bot_feature_label('cron_sla_guard', (string) ($users['lang'] ?? 'fa')), 'cron' => 'sla_guard', 'default' => true],
+        ],
+    ],
+    'smart' => [
+        'label' => bot_feature_label('cat_smart', (string) ($users['lang'] ?? 'fa')),
+        'features' => [
+            'digital_store' => ['label' => bot_feature_label('feature_digital_store', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_digital_store', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'user_hub'      => ['label' => bot_feature_label('feature_user_hub', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_user_hub', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'outage_radar'  => ['label' => bot_feature_label('feature_outage_radar', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_outage_radar', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'concierge'     => ['label' => bot_feature_label('feature_concierge', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_concierge', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'auto_renew'    => ['label' => bot_feature_label('auto_renew_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'auto_renew_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'device_panic'  => ['label' => bot_feature_label('feature_device_panic', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_device_panic', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'account_merge' => ['label' => bot_feature_label('feature_account_merge', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_account_merge', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'gift_sub'      => ['label' => bot_feature_label('feature_gift_sub', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_gift_sub', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'savings_badge' => ['label' => bot_feature_label('savings_badge_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'savings_badge_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+        ],
+    ],
+    'automation' => [
+        'label' => bot_feature_label('cat_automation', (string) ($users['lang'] ?? 'fa')),
+        'features' => [
+            'abandoned_cart' => ['label' => bot_feature_label('abandoned_cart_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'abandoned_cart_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'onboard_nudge'  => ['label' => bot_feature_label('onboard_nudge_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'onboard_nudge_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'sla_credit'     => ['label' => bot_feature_label('sla_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'sla_enabled', 'on' => '1', 'off' => '0', 'default' => '0'],
+            'node_autopause' => ['label' => bot_feature_label('auto_pause_down_panel', (string) ($users['lang'] ?? 'fa')), 'setting' => 'auto_pause_down_panel', 'on' => '1', 'off' => '0', 'default' => '0'],
+            'device_guard'   => ['label' => bot_feature_label('device_guard_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'device_guard_enabled', 'on' => '1', 'off' => '0', 'default' => '0'],
+            'login_alerts'   => ['label' => bot_feature_label('login_alerts_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'login_alerts_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'ip_allowlist'   => ['label' => bot_feature_label('ip_allowlist_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'ip_allowlist_enabled', 'on' => '1', 'off' => '0', 'default' => '0'],
         ],
     ],
 ];
 function featureIsOn($feature, $setting)
 {
     if (isset($feature['cron'])) {
-        return !empty(json_decode($setting['cron_status'], true)[$feature['cron']]);
+        $map = json_decode((string) ($setting['cron_status'] ?? '{}'), true);
+        if (!is_array($map)) {
+            $map = [];
+        }
+        if (array_key_exists($feature['cron'], $map)) {
+            return !empty($map[$feature['cron']]);
+        }
+        return !empty($feature['default']);
     }
-    return $setting[$feature['setting']] == $feature['on'];
+    $key = (string) ($feature['setting'] ?? '');
+    if ($key !== '' && array_key_exists($key, $setting) && $setting[$key] !== null && $setting[$key] !== '') {
+        return (string) $setting[$key] === (string) $feature['on'];
+    }
+    $def = array_key_exists('default', $feature) ? (string) $feature['default'] : (string) $feature['off'];
+    return $def === (string) $feature['on'];
 }
 function featureCategoryKeyboard($categoryKey)
 {
@@ -981,7 +1028,7 @@ if ($panelcount > 10) {
         }
     }
 }
-if ($users['step'] != "getusernameinfo" && is_file(__DIR__ . '/core/ShopConcierge.php')) {
+if ($users['step'] != "getusernameinfo" && bot_feature_enabled('feature_concierge', true) && is_file(__DIR__ . '/core/ShopConcierge.php')) {
     require_once __DIR__ . '/core/ShopConcierge.php';
     $cTx = concierge_texts((string) ($users['lang'] ?? 'fa'));
     $list_marzban_panel_users['inline_keyboard'][] = [

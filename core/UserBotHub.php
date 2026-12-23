@@ -203,18 +203,30 @@ function user_hub_is_trigger_text(string $text): bool
 function user_hub_menu_payload(string $lang = 'fa'): array
 {
     $tx = user_hub_texts($lang);
+    $on = static fn(string $k): bool => !function_exists('bot_feature_enabled') || bot_feature_enabled($k, true);
+    $rows = [];
+    if ($on('feature_outage_radar')) {
+        $rows[] = [['text' => $tx['btn_radar'], 'callback_data' => 'user_radar_status']];
+    }
+    if ($on('feature_concierge')) {
+        $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start']];
+    }
+    $pair = [];
+    if ($on('feature_account_merge')) {
+        $pair[] = ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp'];
+    }
+    if ($on('feature_gift_sub')) {
+        $pair[] = ['text' => $tx['btn_gift'], 'callback_data' => 'user_gift_hub'];
+    }
+    if (!empty($pair)) {
+        $rows[] = $pair;
+    }
+    $rows[] = [['text' => $tx['btn_paysupport'], 'callback_data' => 'user_paysupport']];
+    $rows[] = [['text' => $tx['btn_back'], 'callback_data' => 'backuser']];
+
     return [
         'text'     => $tx['hub_title'],
-        'keyboard' => json_encode(['inline_keyboard' => [
-            [['text' => $tx['btn_radar'], 'callback_data' => 'user_radar_status']],
-            [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start']],
-            [
-                ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp'],
-                ['text' => $tx['btn_gift'], 'callback_data' => 'user_gift_hub'],
-            ],
-            [['text' => $tx['btn_paysupport'], 'callback_data' => 'user_paysupport']],
-            [['text' => $tx['btn_back'], 'callback_data' => 'backuser']],
-        ]], JSON_UNESCAPED_UNICODE),
+        'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE),
     ];
 }
 

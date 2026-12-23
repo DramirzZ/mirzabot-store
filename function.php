@@ -23,6 +23,55 @@ function isTestProductRow(array $row): bool
     return $price <= 0.0 || ((int) ($row['Service_time'] ?? 0) <= 3 && (float) ($row['Volume_constraint'] ?? 0) <= 2.0);
 }
 
+/**
+ * Unified feature-toggle helper (single source of truth across Telegram Admin Menu, Web Panel, Bot Brain & Crons).
+ */
+function bot_feature_enabled(string $key, bool $default = true): bool
+{
+    if (!function_exists('config_get')) {
+        return $default;
+    }
+    $val = config_get('setting', $key, null);
+    if ($val === null || $val === '') {
+        return $default;
+    }
+    return in_array(strtolower(trim((string) $val)), ['1', 'true', 'on', 'yes'], true);
+}
+
+function bot_feature_label(string $key, string $lang = 'fa'): string
+{
+    $l = in_array(strtolower(trim($lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim($lang)) : 'fa';
+    static $labels = [
+        'cat_smart'             => ['fa' => '✨ امکانات هوشمند و کاربری', 'en' => '✨ Smart & User Features', 'ar' => '✨ الميزات الذكية والمستخدم', 'ru' => '✨ Умные функции', 'zh' => '✨ 智能与用户功能'],
+        'cat_automation'        => ['fa' => '🤖 خودکارسازی، رشد و امنیت', 'en' => '🤖 Automation, Growth & Security', 'ar' => '🤖 الأتمتة والنمو والأمان', 'ru' => '🤖 Автоматизация и защита', 'zh' => '🤖 自动化、增长与安全'],
+        'feature_digital_store' => ['fa' => '🛒 فروشگاه محصولات دیجیتال', 'en' => '🛒 Digital Products Store', 'ar' => '🛒 متجر المنتجات الرقمية', 'ru' => '🛒 Магазин товаров', 'zh' => '🛒 数字商品商店'],
+        'feature_user_hub'      => ['fa' => '📡 مرکز وضعیت و ابزارهای کاربر', 'en' => '📡 User Status & Tools Hub', 'ar' => '📡 مركز الحالة والأدوات', 'ru' => '📡 Центр инструментов', 'zh' => '📡 用户工具中心'],
+        'feature_outage_radar'  => ['fa' => '🌐 رادار وضعیت اینترنت کشور', 'en' => '🌐 Country Internet Radar', 'ar' => '🌐 رادار حالة الإنترنت', 'ru' => '🌐 Радар интернета', 'zh' => '🌐 国家网络雷达'],
+        'feature_concierge'     => ['fa' => '✨ مشاور هوشمند انتخاب پلن', 'en' => '✨ Smart Plan Concierge', 'ar' => '✨ مستشار الباقات الذكي', 'ru' => '✨ Умный подбор тарифа', 'zh' => '✨ 智能套餐推荐'],
+        'auto_renew_enabled'    => ['fa' => '🔄 تمدید خودکار اشتراک', 'en' => '🔄 Auto-Renew Subscriptions', 'ar' => '🔄 التجديد التلقائي', 'ru' => '🔄 Автопродление', 'zh' => '🔄 自动续费'],
+        'feature_device_panic'  => ['fa' => '🚨 دستگاه‌های متصل و ریست اضطراری', 'en' => '🚨 Connected Devices & Panic Reset', 'ar' => '🚨 الأجهزة وإعادة التعيين الطارئة', 'ru' => '🚨 Устройства и сброс', 'zh' => '🚨 设备与紧急重置'],
+        'feature_account_merge' => ['fa' => '🔗 ادغام حساب کاربری (OTP)', 'en' => '🔗 Account Merge (OTP)', 'ar' => '🔗 دمج الحساب (OTP)', 'ru' => '🔗 Слияние аккаунтов', 'zh' => '🔗 账号合并 (OTP)'],
+        'feature_gift_sub'      => ['fa' => '🎁 سیستم هدیه اشتراک', 'en' => '🎁 Gift Subscriptions', 'ar' => '🎁 إهداء الاشتراكات', 'ru' => '🎁 Подарочные подписки', 'zh' => '🎁 礼品订阅'],
+        'savings_badge_enabled' => ['fa' => '🏷 برچسب تخفیف پلن چندماهه', 'en' => '🏷 Multi-Month Savings Badge', 'ar' => '🏷 شارة توفير الباقات', 'ru' => '🏷 Бейдж экономии', 'zh' => '🏷 多月优惠标签'],
+        'abandoned_cart_enabled'=> ['fa' => '🛍 یادآور سبد خرید رهاشده', 'en' => '🛍 Abandoned Cart Nudge', 'ar' => '🛍 تذكير السلة المتروكة', 'ru' => '🛍 Брошенная корзина', 'zh' => '🛍 弃购提醒'],
+        'onboard_nudge_enabled' => ['fa' => '💡 اعلان راهنمای اتصال ۲ ساعته', 'en' => '💡 2h Connect Onboarding Nudge', 'ar' => '💡 تذكير الاتصال بعد ساعتين', 'ru' => '💡 Подсказка подключения', 'zh' => '💡 2小时连接引导'],
+        'sla_enabled'           => ['fa' => '🛡 گارانتی اعتبار SLA در قطعی', 'en' => '🛡 Outage SLA Credit Guarantee', 'ar' => '🛡 ضمان تعويض SLA', 'ru' => '🛡 SLA-компенсация', 'zh' => '🛡 SLA 断网补偿'],
+        'auto_pause_down_panel' => ['fa' => '⚡ توقف خودکار پنلِ خراب', 'en' => '⚡ Auto-Pause Down Panel', 'ar' => '⚡ إيقاف تلقائي للوحة المعطلة', 'ru' => '⚡ Автопауза сбойных панелей', 'zh' => '⚡ 故障面板自动暂停'],
+        'device_guard_enabled'  => ['fa' => '📱 محدودیت همزمانی دستگاه (HWID)', 'en' => '📱 Device Concurrency Guard', 'ar' => '📱 حماية تعدد الأجهزة', 'ru' => '📱 Лимит устройств (HWID)', 'zh' => '📱 设备并发保护'],
+        'login_alerts_enabled'  => ['fa' => '🔔 هشدار ورود به پنل ادمین', 'en' => '🔔 Admin Login Alerts', 'ar' => '🔔 تنبيهات دخول الإدارة', 'ru' => '🔔 Уведомления входа', 'zh' => '🔔 管理员登录提醒'],
+        'ip_allowlist_enabled'  => ['fa' => '🔒 لیست سفید IP پنل ادمین', 'en' => '🔒 Admin IP Allowlist', 'ar' => '🔒 القائمة البيضاء لـ IP', 'ru' => '🔒 Белый список IP', 'zh' => '🔒 管理员 IP 白名单'],
+        'cron_shop_alerts'      => ['fa' => '🛒 هشدار موجودی فروشگاه', 'en' => '🛒 Shop Stock Alerts Cron', 'ar' => '🛒 تنبيهات مخزون المتجر', 'ru' => '🛒 Алерты склада магазина', 'zh' => '🛒 商店库存告警'],
+        'cron_outage_radar'     => ['fa' => '📡 بروزرسانی رادار اختلال', 'en' => '📡 Outage Radar Sync Cron', 'ar' => '📡 تحديث رادار الانقطاع', 'ru' => '📡 Обновление радара', 'zh' => '📡 断网雷达同步'],
+        'cron_auto_renew'       => ['fa' => '🔄 کرون تمدید خودکار و سبد رهاشده', 'en' => '🔄 Auto-Renew & Cart Cron', 'ar' => '🔄 كرون التجديد التلقائي', 'ru' => '🔄 Крон автопродления', 'zh' => '🔄 自动续费定时任务'],
+        'cron_growth_nudge'     => ['fa' => '💡 کرون اعلان راهنمای اتصال', 'en' => '💡 Onboarding Nudge Cron', 'ar' => '💡 كرون تذكير الاتصال', 'ru' => '💡 Крон подсказок', 'zh' => '💡 连接引导定时任务'],
+        'cron_status_watchdog'  => ['fa' => '🩺 پایش زنده سرورها و وضعیت', 'en' => '🩺 Status Watchdog Cron', 'ar' => '🩺 مراقب حالة الخوادم', 'ru' => '🩺 Мониторинг серверов', 'zh' => '🩺 状态页巡检'],
+        'cron_calendar_reset'   => ['fa' => '📅 ریست تقویمی ماهانه حجم', 'en' => '📅 Monthly Volume Reset Cron', 'ar' => '📅 إعادة تعيين الحجم الشهري', 'ru' => '📅 Сброс трафика по календарю', 'zh' => '📅 月度流量重置'],
+        'cron_device_guard'     => ['fa' => '📱 کرون کنترل همزمانی دستگاه', 'en' => '📱 Device Guard Cron', 'ar' => '📱 كرون حماية الأجهزة', 'ru' => '📱 Крон контроля устройств', 'zh' => '📱 设备并发检查'],
+        'cron_sla_guard'        => ['fa' => '🛡 کرون ارزیابی اعتبار SLA', 'en' => '🛡 SLA Credit Guard Cron', 'ar' => '🛡 كرون تقييم SLA', 'ru' => '🛡 Крон SLA-гарантии', 'zh' => '🛡 SLA 补偿检查'],
+    ];
+    return $labels[$key][$l] ?? $labels[$key]['fa'] ?? $key;
+}
+
 function assertSqlIdentifier($name, $allowFieldExpr = false)
 {
     if ($name === null) {

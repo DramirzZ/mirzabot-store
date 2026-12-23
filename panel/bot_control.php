@@ -54,6 +54,23 @@ $coreSwitches = [
     ['key' => 'showcard',               'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_showcard'],
     ['key' => 'statusfirstwheel',       'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_firstwheel'],
     ['key' => 'wheelagent',             'on' => '1',                      'off' => '0',                       'lbl' => 'bc_c_wheelagent'],
+    // Smart & User Features (synced 1:1 with Telegram Admin Menu pages 4-5)
+    ['key' => 'feature_digital_store',  'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_digital_store'],
+    ['key' => 'feature_user_hub',       'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_user_hub'],
+    ['key' => 'feature_outage_radar',   'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_outage_radar'],
+    ['key' => 'feature_concierge',      'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_concierge'],
+    ['key' => 'auto_renew_enabled',     'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_auto_renew'],
+    ['key' => 'feature_device_panic',   'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_device_panic'],
+    ['key' => 'feature_account_merge',  'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_account_merge'],
+    ['key' => 'feature_gift_sub',       'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_gift_sub'],
+    ['key' => 'savings_badge_enabled',  'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_savings_badge'],
+    ['key' => 'abandoned_cart_enabled', 'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_abandoned_cart'],
+    ['key' => 'onboard_nudge_enabled',  'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_onboard_nudge'],
+    ['key' => 'sla_enabled',            'on' => '1',                      'off' => '0', 'def' => '0',         'lbl' => 'bc_s_sla_enabled'],
+    ['key' => 'auto_pause_down_panel',  'on' => '1',                      'off' => '0', 'def' => '0',         'lbl' => 'bc_s_node_autopause'],
+    ['key' => 'device_guard_enabled',   'on' => '1',                      'off' => '0', 'def' => '0',         'lbl' => 'bc_s_device_guard'],
+    ['key' => 'login_alerts_enabled',   'on' => '1',                      'off' => '0', 'def' => '1',         'lbl' => 'bc_s_login_alerts'],
+    ['key' => 'ip_allowlist_enabled',   'on' => '1',                      'off' => '0', 'def' => '0',         'lbl' => 'bc_s_ip_allowlist'],
 ];
 
 $coreValues = [
@@ -106,15 +123,24 @@ $topicKeys = ['buyreport', 'paymentreport', 'reporttest', 'otherservice', 'other
 
 // 5. Cron status switches (scope: setting -> cron_status JSON)
 $cronSwitchKeys = [
-    'test'          => 'bc_cr_test',
-    'day'           => 'bc_cr_day',
-    'volume'        => 'bc_cr_volume',
-    'on_hold'       => 'bc_cr_onhold',
-    'remove'        => 'bc_cr_remove',
-    'remove_volume' => 'bc_cr_remove_vol',
-    'uptime_node'   => 'bc_cr_uptime_node',
-    'uptime_panel'  => 'bc_cr_uptime_panel',
+    'test'            => 'bc_cr_test',
+    'day'             => 'bc_cr_day',
+    'volume'          => 'bc_cr_volume',
+    'on_hold'         => 'bc_cr_onhold',
+    'remove'          => 'bc_cr_remove',
+    'remove_volume'   => 'bc_cr_remove_vol',
+    'uptime_node'     => 'bc_cr_uptime_node',
+    'uptime_panel'    => 'bc_cr_uptime_panel',
+    'shop_alerts'     => 'bc_cr_shop_alerts',
+    'outage_radar'    => 'bc_cr_outage_radar',
+    'auto_renew'      => 'bc_cr_auto_renew',
+    'growth_nudge'    => 'bc_cr_growth_nudge',
+    'status_watchdog' => 'bc_cr_status_watchdog',
+    'calendar_reset'  => 'bc_cr_calendar_reset',
+    'device_guard'    => 'bc_cr_device_guard',
+    'sla_guard'       => 'bc_cr_sla_guard',
 ];
+$cronDefaultOnKeys = ['shop_alerts', 'outage_radar', 'auto_renew', 'growth_nudge', 'status_watchdog', 'calendar_reset', 'device_guard', 'sla_guard'];
 
 $broadcastResult = null;
 
@@ -503,7 +529,9 @@ include __DIR__ . '/inc/layout_head.php';
             <div class="card-body">
                 <div class="sw-grid">
                     <?php foreach ($coreSwitches as $sw):
-                        $cur = (string) (config_get('setting', $sw['key'], $sw['off']) ?? $sw['off']);
+                        $defVal = $sw['def'] ?? $sw['off'];
+                        $rawCur = config_get('setting', $sw['key'], null);
+                        $cur = ($rawCur !== null && $rawCur !== '') ? (string) $rawCur : (string) $defVal;
                         $checked = ($cur === $sw['on']);
                     ?>
                         <label class="sw-row">
@@ -1036,7 +1064,9 @@ include __DIR__ . '/inc/layout_head.php';
                     <input type="hidden" name="action" value="save_cron">
                     <div class="sw-grid">
                         <?php foreach ($cronSwitchKeys as $ck => $clbl):
-                            $checked = !empty($cronStatus[$ck]);
+                            $checked = array_key_exists($ck, $cronStatus)
+                                ? !empty($cronStatus[$ck])
+                                : in_array($ck, $cronDefaultOnKeys, true);
                         ?>
                             <label class="sw-row">
                                 <span class="sw-meta">

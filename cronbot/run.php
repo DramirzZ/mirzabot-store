@@ -20,6 +20,8 @@ if (!flock($lockFh, LOCK_EX | LOCK_NB)) {
 
 $slotFh = mirza_cron_try_host_slot(3, 2);
 $scorestatus = null;
+$cronToggleMap = null;
+$toggleableNewCrons = ['shop_alerts', 'outage_radar', 'auto_renew', 'growth_nudge', 'status_watchdog', 'calendar_reset', 'device_guard', 'sla_guard'];
 $cronStatusFile = dirname($cronbotDir) . '/storage/cron_status.json';
 $cronStatus = json_decode((string) @file_get_contents($cronStatusFile), true) ?: [];
 $cronStatus['dispatcher'] = time();
@@ -42,15 +44,25 @@ try {
             continue;
         }
 
-        if ($job['job'] === 'lottery') {
-            if ($scorestatus === null) {
+        if ($job['job'] === 'lottery' || in_array($job['job'], $toggleableNewCrons, true)) {
+            if ($cronToggleMap === null) {
                 require_once dirname($cronbotDir) . '/config.php';
                 require_once dirname($cronbotDir) . '/function.php';
                 $setting = config_all('setting');
                 $scorestatus = intval($setting['scorestatus'] ?? 0);
+                $decodedCron = json_decode((string) ($setting['cron_status'] ?? '{}'), true);
+                $cronToggleMap = is_array($decodedCron) ? $decodedCron : [];
             }
-            if ($scorestatus !== 1) {
+            if ($job['job'] === 'lottery' && $scorestatus !== 1) {
                 continue;
+            }
+            if (in_array($job['job'], $toggleableNewCrons, true)) {
+                if (array_key_exists($job['job'], $cronToggleMap) && empty($cronToggleMap[$job['job']])) {
+                    continue;
+                }
+                if ($job['job'] === 'outage_radar' && function_exists('bot_feature_enabled') && !bot_feature_enabled('feature_outage_radar', true)) {
+                    continue;
+                }
             }
         }
 

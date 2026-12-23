@@ -233,10 +233,12 @@ if ($user['User_Status'] == "block" && !in_array($from_id, $admin_ids)) {
     sendmessage($from_id, $textblock, null, 'html');
     return;
 }
-require_once __DIR__ . '/shop/bot_handler.php';
-if (shopHandleUserUpdate($pdo, $user, (string) $from_id, (string) $text, (string) $datain, $message_id, $keyboard)) {
-    $pdo = null;
-    return;
+if (bot_feature_enabled('feature_digital_store', true)) {
+    require_once __DIR__ . '/shop/bot_handler.php';
+    if (shopHandleUserUpdate($pdo, $user, (string) $from_id, (string) $text, (string) $datain, $message_id, $keyboard)) {
+        $pdo = null;
+        return;
+    }
 }
 $sessionTimeoutMin = max(0, intval($setting['session_timeout_min'] ?? 0));
 $lastActive = intval($user['last_message_time']);
@@ -308,7 +310,7 @@ if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage
         step('home', $from_id);
         return;
     }
-    if (str_starts_with($affiliatesid, 'gift_')) {
+    if (str_starts_with($affiliatesid, 'gift_') && bot_feature_enabled('feature_gift_sub', true)) {
         $giftCode = strtoupper(substr($affiliatesid, 5));
         sendmessage($from_id, "🎁 کد هدیه اشتراک شناسایی شد: <code>{$giftCode}</code>\nبرای فعال‌سازی، کد را با دستور <code>/redeemgift {$giftCode}</code> ارسال کنید.", $keyboard, 'HTML');
         step('home', $from_id);
@@ -517,12 +519,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $uLang = (string) ($user['lang'] ?? 'fa');
     sendmessage($from_id, billing_paysupport_text($uLang), null, 'HTML');
     return;
-} elseif ($text == "/merge") {
+} elseif ($text == "/merge" && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
     $otp = retention_create_merge_otp($pdo, (string) $from_id, 900);
     sendmessage($from_id, "🔗 <b>کد انتقال/ادغام حساب شما:</b>\n<code>/merge {$otp['code']}</code>\n\nاین کد تا ۱۵ دقیقه معتبر است. از حساب تلگرام جدید خود همین دستور را برای ربات ارسال کنید تا موجودی، سرویس‌ها و سفارش‌ها منتقل شوند.", null, 'HTML');
     return;
-} elseif (preg_match('/^\/merge\s+([A-Za-z0-9]{6,16})$/', (string) $text, $mm)) {
+} elseif (preg_match('/^\/merge\s+([A-Za-z0-9]{6,16})$/', (string) $text, $mm) && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
     $mRes = retention_redeem_merge_otp($pdo, $mm[1], (string) $from_id);
     if (!empty($mRes['ok'])) {
@@ -531,7 +533,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, "❌ کد ادغام نامعتبر یا منقضی شده است.", null, 'HTML');
     }
     return;
-} elseif (preg_match('/^toggle_autorenew_([A-Za-z0-9_\-]+)$/', (string) $datain, $arm)) {
+} elseif (preg_match('/^toggle_autorenew_([A-Za-z0-9_\-]+)$/', (string) $datain, $arm) && bot_feature_enabled('auto_renew_enabled', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
     $invRow = select('invoice', '*', 'id_invoice', $arm[1], 'select');
     if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
@@ -552,25 +554,25 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ->execute([(string) $from_id, (string) time(), mb_substr($desc, 0, 500)]);
     sendmessage($from_id, "✅ درخواست نمایندگی شما با موفقیت و به‌صورت محرمانه ثبت شد. تیم مدیریت پس از بررسی از همین ربات به شما اطلاع می‌دهد.", null, 'HTML');
     return;
-} elseif ($text === '/concierge' || $datain === 'concierge_start') {
+} elseif (($text === '/concierge' || $datain === 'concierge_start') && bot_feature_enabled('feature_concierge', true)) {
     require_once __DIR__ . '/core/ShopConcierge.php';
     $uLang = (string) ($user['lang'] ?? 'fa');
     $pl = concierge_step_payload(1, '', '', $uLang);
     sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
     return;
-} elseif (preg_match('/^concierge_q1_([123])$/', (string) $datain, $cm)) {
+} elseif (preg_match('/^concierge_q1_([123])$/', (string) $datain, $cm) && bot_feature_enabled('feature_concierge', true)) {
     require_once __DIR__ . '/core/ShopConcierge.php';
     $uLang = (string) ($user['lang'] ?? 'fa');
     $pl = concierge_step_payload(2, $cm[1], '', $uLang);
     Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     return;
-} elseif (preg_match('/^concierge_q2_([123])_(light|daily|heavy)$/', (string) $datain, $cm)) {
+} elseif (preg_match('/^concierge_q2_([123])_(light|daily|heavy)$/', (string) $datain, $cm) && bot_feature_enabled('feature_concierge', true)) {
     require_once __DIR__ . '/core/ShopConcierge.php';
     $uLang = (string) ($user['lang'] ?? 'fa');
     $pl = concierge_step_payload(3, $cm[1], $cm[2], $uLang);
     Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     return;
-} elseif (preg_match('/^concierge_q3_([123])_(light|daily|heavy)_(low|mid|high)$/', (string) $datain, $cm)) {
+} elseif (preg_match('/^concierge_q3_([123])_(light|daily|heavy)_(low|mid|high)$/', (string) $datain, $cm) && bot_feature_enabled('feature_concierge', true)) {
     require_once __DIR__ . '/core/ShopConcierge.php';
     $uLang = (string) ($user['lang'] ?? 'fa');
     $tx = concierge_texts($uLang);
@@ -594,7 +596,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $kb[] = [['text' => $tx['retry'], 'callback_data' => 'concierge_start']];
     Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE));
     return;
-} elseif ($datain === 'user_smart_hub' || (is_file(__DIR__ . '/core/UserBotHub.php') && (require_once __DIR__ . '/core/UserBotHub.php') && user_hub_is_trigger_text((string) $text))) {
+} elseif (bot_feature_enabled('feature_user_hub', true) && ($datain === 'user_smart_hub' || (is_file(__DIR__ . '/core/UserBotHub.php') && (require_once __DIR__ . '/core/UserBotHub.php') && user_hub_is_trigger_text((string) $text)))) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $pl = user_hub_menu_payload((string) ($user['lang'] ?? 'fa'));
     if ($datain === 'user_smart_hub') {
@@ -603,7 +605,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
     }
     return;
-} elseif ($text === '/radar' || $datain === 'user_radar_status') {
+} elseif (($text === '/radar' || $datain === 'user_radar_status') && bot_feature_enabled('feature_outage_radar', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $statusUrl = (string) config_get('setting', 'public_status_url', '');
     $pl = user_hub_radar_payload($pdo, (string) ($user['lang'] ?? 'fa'), $statusUrl);
@@ -613,7 +615,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
     }
     return;
-} elseif ($datain === 'user_merge_otp') {
+} elseif ($datain === 'user_merge_otp' && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     require_once __DIR__ . '/core/RetentionService.php';
     $uLang = (string) ($user['lang'] ?? 'fa');
@@ -623,7 +625,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $msg = sprintf($tx['merge_text'], $code, $code);
     Editmessagetext($from_id, $message_id, $msg, json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub']]]], JSON_UNESCAPED_UNICODE));
     return;
-} elseif ($datain === 'user_gift_hub') {
+} elseif ($datain === 'user_gift_hub' && bot_feature_enabled('feature_gift_sub', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $tx = user_hub_texts((string) ($user['lang'] ?? 'fa'));
     Editmessagetext($from_id, $message_id, $tx['gift_text'], json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub']]]], JSON_UNESCAPED_UNICODE));
@@ -637,7 +639,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     Editmessagetext($from_id, $message_id, $psText, json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub']]]], JSON_UNESCAPED_UNICODE));
     return;
-} elseif (preg_match('/^service_devices_([A-Za-z0-9_\-]+)$/', (string) $datain, $dm)) {
+} elseif (preg_match('/^service_devices_([A-Za-z0-9_\-]+)$/', (string) $datain, $dm) && bot_feature_enabled('feature_device_panic', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $invRow = select('invoice', '*', 'id_invoice', $dm[1], 'select');
     if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
@@ -645,7 +647,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     }
     return;
-} elseif (preg_match('/^panic_reset_([A-Za-z0-9_\-]+)$/', (string) $datain, $pm)) {
+} elseif (preg_match('/^panic_reset_([A-Za-z0-9_\-]+)$/', (string) $datain, $pm) && bot_feature_enabled('feature_device_panic', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $invRow = select('invoice', '*', 'id_invoice', $pm[1], 'select');
     if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
@@ -658,7 +660,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         Editmessagetext($from_id, $message_id, $msg, $kb);
     }
     return;
-} elseif (preg_match('/^panic_confirm_([A-Za-z0-9_\-]+)$/', (string) $datain, $pm)) {
+} elseif (preg_match('/^panic_confirm_([A-Za-z0-9_\-]+)$/', (string) $datain, $pm) && bot_feature_enabled('feature_device_panic', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     require_once __DIR__ . '/core/RetentionService.php';
     $invRow = select('invoice', '*', 'id_invoice', $pm[1], 'select');
@@ -1429,12 +1431,20 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         if (is_file(__DIR__ . '/core/UserBotHub.php') && !empty($nameloc['id_invoice'])) {
             require_once __DIR__ . '/core/UserBotHub.php';
             $hubTx = user_hub_texts((string) ($user['lang'] ?? 'fa'));
-            $arLabel = !empty($nameloc['auto_renew']) ? $hubTx['btn_ar_on'] : $hubTx['btn_ar_off'];
-            $keyboardsetting['inline_keyboard'][] = [
-                ['text' => $hubTx['btn_devices'], 'callback_data' => 'service_devices_' . $nameloc['id_invoice']],
-                ['text' => $arLabel, 'callback_data' => 'toggle_autorenew_' . $nameloc['id_invoice']],
-            ];
-            if (!in_array((string) ($marzban['type'] ?? ''), ['ibsng', 'mikrotik', 'WGDashboard', 'hiddify'], true)) {
+            $devOn = bot_feature_enabled('feature_device_panic', true);
+            $arOn = bot_feature_enabled('auto_renew_enabled', true);
+            $hubActionRow = [];
+            if ($devOn) {
+                $hubActionRow[] = ['text' => $hubTx['btn_devices'], 'callback_data' => 'service_devices_' . $nameloc['id_invoice']];
+            }
+            if ($arOn) {
+                $arLabel = !empty($nameloc['auto_renew']) ? $hubTx['btn_ar_on'] : $hubTx['btn_ar_off'];
+                $hubActionRow[] = ['text' => $arLabel, 'callback_data' => 'toggle_autorenew_' . $nameloc['id_invoice']];
+            }
+            if (!empty($hubActionRow)) {
+                $keyboardsetting['inline_keyboard'][] = $hubActionRow;
+            }
+            if ($devOn && !in_array((string) ($marzban['type'] ?? ''), ['ibsng', 'mikrotik', 'WGDashboard', 'hiddify'], true)) {
                 $keyboardsetting['inline_keyboard'][] = [
                     ['text' => $hubTx['btn_panic'], 'callback_data' => 'panic_reset_' . $nameloc['id_invoice']],
                 ];
@@ -1450,7 +1460,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             $textconnect = strtr($textbotlang['users']['status']['lastOnline'], ['{lastonline}' => $lastonline]);
         }
         $textinfo = sprintf($textbotlang['users']['status']['infoFull'], $status_var, $DataUserOut['username'], $userpassword, $nameconfig, $nameloc['Service_location'], $nameloc['name_product'], $LastTraffic, $usedTrafficGb, $RemainingVolume, $Percent, $expirationDate, $day, $textconnect);
-        if (is_file(__DIR__ . '/core/UserBotHub.php')) {
+        if (bot_feature_enabled('feature_device_panic', true) && is_file(__DIR__ . '/core/UserBotHub.php')) {
             require_once __DIR__ . '/core/UserBotHub.php';
             $textinfo .= user_hub_last_device_line($pdo, (string) $username, is_array($DataUserOut) ? $DataUserOut : [], (string) ($user['lang'] ?? 'fa'));
         }
