@@ -52,14 +52,6 @@ try {
         return;
     }
 
-    $activeFailedIds = [];
-    foreach ($failedOrders as $r) {
-        $oid = (string) ($r['id_order'] ?? '');
-        if ($oid !== '') {
-            $activeFailedIds[$oid] = true;
-        }
-    }
-
     $ManagePanel = $ManagePanel ?? new ManagePanel();
     $setting = config_all('setting');
     $now = time();
@@ -125,7 +117,7 @@ try {
         try {
             DirectPayment($orderId, dirname(__DIR__) . '/images.jpg');
             markPaymentDeliveryStatus($orderId, 'done');
-            unset($state[$orderId], $activeFailedIds[$orderId]);
+            unset($state[$orderId]);
 
             // Notify paymentreport channel on successful recovery
             if (!empty($setting['Channel_Report'])) {
@@ -152,9 +144,16 @@ try {
     }
 
     if ($dirty) {
-        // Prune stale entries older than 7 days ONLY if they are no longer failed in DB
+        // Prune stale entries older than 7 days ONLY if they are no longer failed in DB (full check, not limited to batch of 15)
+        $allFailedStmt = $pdo->query("SELECT id_order FROM payment_report WHERE payment_Status = 'paid' AND delivery_status = 'failed'");
+        $allFailedIds = [];
+        if ($allFailedStmt) {
+            foreach ($allFailedStmt->fetchAll(PDO::FETCH_COLUMN) as $fid) {
+                $allFailedIds[(string) $fid] = true;
+            }
+        }
         foreach ($state as $k => $v) {
-            if (isset($activeFailedIds[(string) $k])) {
+            if (isset($allFailedIds[(string) $k])) {
                 continue;
             }
             if (!is_array($v) || ($now - (int) ($v['last_try'] ?? 0)) > 604800) {
