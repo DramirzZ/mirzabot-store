@@ -248,9 +248,9 @@ html[lang="en"] span[data-lang="fa"],html[lang="en"] a[data-lang="fa"]{display:n
         <div class="hero-tags">
           <span class="tag">5 Languages (FA/EN/AR/RU/ZH)</span>
           <span class="tag">14 VPN Drivers</span>
-          <span class="tag">Digital Shop + Supplier API</span>
-          <span class="tag">Outage Radar + Diagnostics</span>
-          <span class="tag">Obsidian &amp; Crimson UI</span>
+          <span class="tag">mirzastore CLI (x-ui Style)</span>
+          <span class="tag">AES-256-GCM + Secret Token</span>
+          <span class="tag">APCu + OPcache + 13 Micro-Animations</span>
         </div>
       </div>
 
@@ -285,8 +285,23 @@ html[lang="en"] span[data-lang="fa"],html[lang="en"] a[data-lang="fa"]{display:n
 
       <!-- 02 INSTALL -->
       <section class="doc-sec" id="install">
-        <h2><span class="sec-badge">02</span><span data-lang="fa">نصب و راه‌اندازی از صفر تا صد</span><span data-lang="en">0-to-100 Server Installation</span></h2>
-        <h3><span data-lang="fa">پیش‌نیازهای سرور</span><span data-lang="en">Server Requirements</span></h3>
+        <h2><span class="sec-badge">02</span><span data-lang="fa">نصب تک‌خطی و منوی مدیریت سرور (mirzastore)</span><span data-lang="en">One-Line Installer &amp; CLI Manager (mirzastore)</span></h2>
+        <h3><span data-lang="fa">نصب خودکار و مرحله‌به‌مرحله (پیشنهادی)</span><span data-lang="en">Automated Step-by-Step Installer (Recommended)</span></h3>
+        <p data-lang="fa">روی هر سرور <strong>Ubuntu 22.04 / 24.04 / 26.04</strong> یا <strong>Debian 12 / 13</strong> فقط دستور زیر را بزنید؛ ویزارد تمام اطلاعات را مرحله‌به‌مرحله می‌گیرد، پورت‌های اشغال‌شده (مثل Xray روی ۸۰/۴۴۳) را تشخیص می‌دهد و Apache، MariaDB، PHP + APCu + OPcache، دیتابیس، مایگریشن‌ها (`001`–`031`)، کلید رمزنگاری <code>$panel_enc_key</code>، وب‌هوک با <code>secret_token</code> و کران را خودکار راه‌اندازی می‌کند:</p>
+        <p data-lang="en">Run a single command on any fresh <strong>Ubuntu 22.04 / 24.04 / 26.04</strong> or <strong>Debian 12 / 13</strong> server. The interactive wizard detects busy ports (e.g. Xray on 80/443), configures Cloudflare Origin Port (`9443`) or Let's Encrypt (`443`), installs Apache/MariaDB/PHP+APCu/Composer, runs all migrations (`001`–`031`), pins <code>$panel_enc_key</code>, and registers the Telegram webhook with <code>secret_token</code>:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main/install.sh)</code></pre>
+
+        <h3><span data-lang="fa">منوی مدیریت سرور مشابه x-ui با دستور mirzastore</span><span data-lang="en">x-ui Style Server Control Panel (mirzastore)</span></h3>
+        <p data-lang="fa">پس از نصب، هر زمان در ترمینال سرور دستور <code>mirzastore</code> را بزنید منوی ۱۲ بخشی مدیریت (آپدیت بدون قطعی، تست سلامت <code>doctor</code>، تعویض امن توکن ربات، ریست رمز Argon2id، بکاپ/ریستور SQL و بکاپ رمزدار DD-Bot، کران و لاگ زنده) باز می‌شود:</p>
+        <p data-lang="en">After installation, run <code>mirzastore</code> anywhere on the server to launch the 12-option interactive control panel (zero-downtime update, health doctor, safe token switchover, Argon2id password reset, backup/restore including encrypted DD-Bot ZIPs, cron runner, and live logs):</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>mirzastore            # Interactive 12-option menu (x-ui style)
+mirzastore status     # Quick service, PHP, RAM &amp; commit summary
+mirzastore doctor     # Full lint, HTTPS, .htaccess, webhook &amp; VPN panel probe
+mirzastore update     # Zero-downtime git update + migrations (preserves config.php)
+mirzastore token      # Safe bot token switchover (preserves encrypted panel secrets)
+mirzastore backup     # Instant gzipped SQL + config.php backup</code></pre>
+
+        <h3><span data-lang="fa">نصب دستی (پیش‌نیازهای سرور)</span><span data-lang="en">Manual Installation (Server Requirements)</span></h3>
         <ul>
           <li>Ubuntu 22.04 / 24.04 / 26.04 یا Debian 12</li>
           <li>PHP 8.2 تا 8.5 به همراه اکستنشن‌های <code>pdo_mysql</code>، <code>curl</code>، <code>mbstring</code>، <code>zip</code>، <code>json</code>، <code>openssl</code></li>
@@ -507,12 +522,14 @@ sudo chmod 640 /var/www/mirzabot-store/config.php</code></pre>
 
       <!-- 15 SECURITY & TROUBLESHOOTING -->
       <section class="doc-sec" id="security">
-        <h2><span class="sec-badge">15</span><span data-lang="fa">سخت‌سازی امنیتی و عیب‌یابی سریع</span><span data-lang="en">Security Hardening &amp; Troubleshooting</span></h2>
+        <h2><span class="sec-badge">15</span><span data-lang="fa">سخت‌سازی امنیتی، بهینه‌سازی و عیب‌یابی</span><span data-lang="en">Security Hardening, Performance &amp; Troubleshooting</span></h2>
         <ul>
-          <li><strong><span data-lang="fa">ذخیره‌سازی امن کلیدهای API:</span><span data-lang="en">Hashed API Keys:</span></strong> <span data-lang="fa">کلیدهای API به‌صورت <code>sha256:</code> در دیتابیس ذخیره می‌شوند و پس از ساخت دیگر متن خام آن‌ها نمایش داده نمی‌شود.</span><span data-lang="en">API keys are stored as <code>sha256:</code> digests and never displayed in plaintext after issuance.</span></li>
-          <li><strong><span data-lang="fa">محافظت CSRF و SSRF:</span><span data-lang="en">CSRF &amp; SSRF Protection:</span></strong> <span data-lang="fa">تمام فرم‌های پنل با توکن <code>_csrf</code> محافظت می‌شوند و تمام کلاینت‌های خارجی (تأمین‌کننده، وب‌هوک و فید رادار) جلوی درخواست به IPهای داخلی/خصوصی را می‌گیرند.</span><span data-lang="en">All admin POST actions require <code>_csrf</code> tokens; outbound supplier, webhook, and radar clients block private/reserved IP ranges.</span></li>
-          <li><strong><span data-lang="fa">خطای 403 بعد از آپدیت گیت:</span><span data-lang="en">HTTP 403 After Git Pull:</span></strong> <span data-lang="fa">پوشه <code>install/</code> بعد از <code>git reset</code> برمی‌گردد؛ همیشه در انتهای دیپلوی <code>rm -rf install</code> را اجرا کنید.</span><span data-lang="en"><code>git reset</code> restores <code>install/</code>; always run <code>rm -rf install</code> at the end of every deploy.</span></li>
-          <li><strong><span data-lang="fa">ساخت اکانت تست در PasarGuard:</span><span data-lang="en">PasarGuard Test Accounts:</span></strong> <span data-lang="fa">مطمئن شوید <code>version_panel='1'</code> و حداقل یک گروه معتبر در پنل پاسارگاد تعریف شده است؛ درایور به‌طور خودکار گروه را از <code>/api/groups</code> دریافت می‌کند.</span><span data-lang="en">Ensure <code>version_panel='1'</code> and at least one group exists on PasarGuard; the driver auto-resolves groups from <code>/api/groups</code>.</span></li>
+          <li><strong><span data-lang="fa">دفاع دولایه وب‌هوک تلگرام:</span><span data-lang="en">Two-Layer Webhook Auth:</span></strong> <span data-lang="fa">درخواست‌های <code>index.php</code> پیش از بارگذاری فایل‌های سنگین ابتدا با رنج IP تلگرام (با اعتبارسنجی Cloudflare IP) و سپس با هدر رسمی <code>X-Telegram-Bot-Api-Secret-Token</code> (<code>hash_equals</code>) بررسی می‌شوند و درخواست جعلی با <code>403</code> رد می‌شود.</span><span data-lang="en">Incoming webhook calls are verified fail-fast against official Telegram CIDRs (Cloudflare-aware) and <code>X-Telegram-Bot-Api-Secret-Token</code> via <code>hash_equals</code> before loading heavy modules.</span></li>
+          <li><strong><span data-lang="fa">رمزنگاری رمز پنل‌ها (AES-256-GCM):</span><span data-lang="en">AES-256-GCM Panel Secrets:</span></strong> <span data-lang="fa">رمز پنل‌های VPN در جدول <code>marzban_panel</code> با فرمت <code>mgcm:v1:</code> و کلید اختصاصی <code>$panel_enc_key</code> در <code>config.php</code> رمزنگاری می‌شوند تا هنگام نشت SQL یا تعویض توکن ربات هیچ خطری ایجاد نشود.</span><span data-lang="en">VPN panel credentials are encrypted at rest with <code>AES-256-GCM</code> (<code>mgcm:v1:</code>) using a dedicated <code>$panel_enc_key</code> decoupled from bot token rotation.</span></li>
+          <li><strong><span data-lang="fa">مسدودسازی مسیرهای داخلی و قفل Cloudflare:</span><span data-lang="en">Internal Path Blocking &amp; Cloudflare-Only Origin:</span></strong> <span data-lang="fa">تمام مسیرهای داخلی (<code>db/</code>، <code>core/</code>، <code>shop/</code>، <code>panels/</code>، <code>cronbot/</code>، <code>storage/</code>، <code>.git/</code> و <code>config.php</code>) در <code>.htaccess</code> کد <code>403</code> می‌دهند و پورت <code>9443</code> فقط روی رنج IP کلودفلر باز است.</span><span data-lang="en">All internal directories and <code>config.php</code> return <code>HTTP 403</code>, and origin port <code>9443</code> is restricted to official Cloudflare IPv4/IPv6 ranges.</span></li>
+          <li><strong><span data-lang="fa">یکپارچگی ۵ صفحه‌ای تاگل‌ها و عملکرد بالا:</span><span data-lang="en">Unified 5-Page Toggles &amp; Performance:</span></strong> <span data-lang="fa">تمام ۱۶ قابلیت هوشمند جدید و ۸ کران جدید از یک منبع واحد بین منوی ۵ صفحه‌ای ادمین تلگرام، پنل وب ۵ زبانه (با ۱۳ انیمیشن GPU در <code>motion.css/js</code>) و کران‌ها همگام هستند؛ به همراه کش حافظه مشترک <code>APCu</code>، <code>OPcache</code> و ۵ ایندکس ترکیبی دیتابیس (مایگریشن <code>031</code>).</span><span data-lang="en">All 16 smart/automation switches and 8 new crons share a single source of truth across the 5-page Telegram Admin Menu, 5-lang Web Panel (with 13 GPU micro-animations), and cron dispatcher—backed by <code>APCu</code>, <code>OPcache</code>, and 5 composite DB indexes (Migration <code>031</code>).</span></li>
+          <li><strong><span data-lang="fa">ذخیره‌سازی امن کلیدهای API و محافظت CSRF/SSRF:</span><span data-lang="en">Hashed API Keys &amp; CSRF/SSRF Protection:</span></strong> <span data-lang="fa">کلیدهای API به‌صورت <code>sha256:</code> ذخیره می‌شوند، تمام فرم‌های پنل توکن <code>_csrf</code> دارند و کلاینت‌های خارجی جلوی درخواست به IPهای داخلی را می‌گیرند.</span><span data-lang="en">API keys are stored as <code>sha256:</code> digests, all admin POST forms enforce <code>_csrf</code>, and outbound HTTP clients block private/reserved IPs.</span></li>
+          <li><strong><span data-lang="fa">عیب‌یابی سریع:</span><span data-lang="en">Instant Troubleshooting:</span></strong> <span data-lang="fa">برای بررسی کامل سلامت سرور، پنل‌های VPN، وب‌هوک، PHP Lint و امنیت در یک لحظه، دستور <code>mirzastore doctor</code> را اجرا کنید.</span><span data-lang="en">Run <code>mirzastore doctor</code> anytime for a one-command audit of PHP lint, HTTPS, <code>.htaccess</code>, Telegram webhook, and live VPN panel connectivity.</span></li>
         </ul>
       </section>
 

@@ -9,7 +9,18 @@
 
 ---
 
-## 1. Prerequisites
+## ⚡ One-Line Automated Install + `mirzastore` CLI (Recommended)
+Run a single command on any fresh **Ubuntu 22.04 / 24.04 / 26.04** or **Debian 12 / 13** VPS:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main/install.sh)
+```
+
+After installation, run **`mirzastore`** anytime to open the 12-option x-ui-style server control panel (`mirzastore status`, `doctor`, `update`, `backup`, `restore`, `token`, `password`, `cron`, `logs`).
+
+---
+
+## 1. Prerequisites (Manual Setup)
 - Linux VPS (**Ubuntu 22.04 / 24.04 / 26.04** or **Debian 12 / 13**), minimum **1 GB RAM**
 - Domain or subdomain pointed to your server IP
 - Telegram Bot Token from `@BotFather` & Admin numeric Telegram ID
