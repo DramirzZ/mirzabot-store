@@ -1,0 +1,294 @@
+/* ==========================================================================
+   MirzaBot Store — 13-Interaction Micro-Motion System (60fps GPU-composited)
+   01 Button press | 02 Tab indicator | 03 Number counter | 04 Expanding cards
+   05 Magnetic buttons | 06 Mouse spotlight | 07 Icon morphing | 08 Expanding buttons
+   09 Slide direction | 10 Animated sorting (FLIP) | 11 Drag & drop
+   12 Interruptible animations | 13 Animated undo
+   ========================================================================== */
+
+:root {
+  --spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 01. Button press — tactile spring depress + subtle glow */
+.btn, button.btn, a.btn, .icon-btn, .bnav-item, .nav-item, .sw-row {
+  transition: transform 180ms var(--spring-snappy), box-shadow 220ms var(--spring-snappy),
+              background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+  will-change: transform;
+}
+.btn:active, button.btn:active, a.btn:active, .icon-btn:active, .btn.is-pressed {
+  transform: scale(0.95) translateY(1px) !important;
+  transition-duration: 90ms;
+}
+
+/* 02. Tab indicator — sliding pill/underline inside .bc-tabs / .tabs / .seg-tabs */
+.bc-tabs, .tabs, .seg-tabs {
+  position: relative;
+}
+.motion-tab-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.22), rgba(225, 29, 72, 0.08));
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  box-shadow: 0 4px 16px -4px rgba(225, 29, 72, 0.32);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 340ms var(--spring-snappy), width 340ms var(--spring-snappy), opacity 200ms ease;
+  will-change: transform, width;
+}
+.bc-tabs > *, .tabs > *, .seg-tabs > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 03. Number counter — tabular numerals prevent layout jitter */
+.kpi-val, .stat-val, .metric-val, [data-count] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 04. Expanding cards — smooth spring expand/collapse */
+.card, .kpi-card, .stat-card {
+  position: relative;
+  transition: transform 280ms var(--spring-snappy), box-shadow 300ms var(--spring-snappy), border-color 240ms ease;
+}
+.card.is-expandable .card-head {
+  cursor: pointer;
+  user-select: none;
+}
+.card-expand-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 340ms var(--spring-snappy), opacity 240ms ease;
+}
+.card.is-collapsed .card-expand-wrap {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.card-expand-inner {
+  overflow: hidden;
+}
+.card-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--mute, #94a3b8);
+  transition: transform 300ms var(--spring-bounce), background-color 180ms ease;
+}
+.card.is-collapsed .card-chevron {
+  transform: rotate(-90deg);
+}
+
+/* 05. Magnetic buttons — smooth spring return when cursor leaves */
+.btn-magnetic {
+  will-change: transform;
+  transition: transform 320ms var(--spring-bounce), box-shadow 240ms ease;
+}
+.btn-magnetic.is-magnet-active {
+  transition: transform 60ms linear, box-shadow 200ms ease;
+}
+
+/* 06. Mouse spotlight — radial cursor-tracking highlight on cards & switch rows */
+.card::before, .kpi-card::before, .stat-card::before, .sw-row::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(225, 29, 72, 0.13),
+    rgba(225, 29, 72, 0.03) 45%,
+    transparent 72%
+  );
+  transition: opacity 280ms ease;
+  z-index: 0;
+}
+.card:hover::before, .kpi-card:hover::before, .stat-card:hover::before, .sw-row:hover::before {
+  opacity: 1;
+}
+.card > *, .kpi-card > *, .stat-card > *, .sw-row > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 07. Icon morphing — smooth SVG rotate/scale morph on state change */
+.motion-morph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 260ms var(--spring-bounce), opacity 180ms ease;
+}
+.motion-morph.is-morphing {
+  transform: scale(0.55) rotate(-35deg);
+  opacity: 0.25;
+}
+.btn svg, .icon-btn svg, .nav-item svg {
+  transition: transform 260ms var(--spring-bounce);
+}
+.btn:hover svg, .icon-btn:hover svg {
+  transform: scale(1.1);
+}
+
+/* 08. Expanding buttons — smooth pill expansion on hover/focus */
+.btn-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  overflow: hidden;
+  transition: gap 260ms var(--spring-snappy), padding 260ms var(--spring-snappy), transform 200ms var(--spring-snappy);
+}
+.btn-expand .btn-expand-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: max-width 320ms var(--spring-snappy), opacity 220ms ease;
+}
+.btn-expand:hover, .btn-expand:focus-visible {
+  gap: 8px;
+}
+.btn-expand:hover .btn-expand-label, .btn-expand:focus-visible .btn-expand-label {
+  max-width: 180px;
+  opacity: 1;
+}
+
+/* 09. Slide direction — direction-aware content entrance */
+@keyframes motionSlideFromEnd {
+  from { opacity: 0; transform: translate3d(24px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes motionSlideFromStart {
+  from { opacity: 0; transform: translate3d(-24px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.motion-slide-next {
+  animation: motionSlideFromEnd 320ms var(--spring-smooth) both;
+}
+.motion-slide-prev {
+  animation: motionSlideFromStart 320ms var(--spring-smooth) both;
+}
+
+/* 10. Animated sorting — clickable table headers with direction indicator */
+table th.is-sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: color 180ms ease;
+}
+table th.is-sortable:hover {
+  color: var(--accent, #e11d48);
+}
+table th.is-sortable::after {
+  content: "↕";
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: 0.72em;
+  opacity: 0.35;
+  transition: transform 240ms var(--spring-bounce), opacity 180ms ease;
+}
+table th.is-sortable[data-sort-dir="asc"]::after {
+  content: "↑";
+  opacity: 1;
+  color: var(--accent, #e11d48);
+}
+table th.is-sortable[data-sort-dir="desc"]::after {
+  content: "↓";
+  opacity: 1;
+  color: var(--accent, #e11d48);
+}
+
+/* 11. Drag and drop — lifted card elevation & drop placeholder */
+[data-draggable="true"], tbody tr[draggable="true"] {
+  cursor: grab;
+  transition: transform 240ms var(--spring-snappy), box-shadow 220ms ease, opacity 180ms ease;
+}
+.is-dragging {
+  cursor: grabbing !important;
+  opacity: 0.85;
+  transform: scale(1.015);
+  box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(225, 29, 72, 0.45);
+  z-index: 20;
+}
+.is-drag-over {
+  box-shadow: inset 0 2px 0 0 var(--accent, #e11d48);
+}
+
+/* 13. Animated undo toast with smooth countdown bar */
+.motion-undo-toast {
+  position: fixed;
+  bottom: 24px;
+  inset-inline-start: 50%;
+  transform: translate3d(-50%, 24px, 0) scale(0.95);
+  opacity: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  min-width: 280px;
+  max-width: calc(100vw - 32px);
+  border-radius: 14px;
+  background: rgba(15, 17, 23, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.65);
+  color: #f8fafc;
+  font-size: 0.88rem;
+  overflow: hidden;
+  pointer-events: none;
+  transition: transform 320ms var(--spring-bounce), opacity 220ms ease;
+}
+[dir="rtl"] .motion-undo-toast {
+  transform: translate3d(50%, 24px, 0) scale(0.95);
+}
+.motion-undo-toast.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+[dir="rtl"] .motion-undo-toast.is-open {
+  transform: translate3d(50%, 0, 0) scale(1);
+}
+.motion-undo-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  background: var(--accent, #e11d48);
+  color: #fff;
+  transition: transform 160ms var(--spring-snappy), filter 160ms ease;
+}
+.motion-undo-btn:hover { filter: brightness(1.1); }
+.motion-undo-btn:active { transform: scale(0.94); }
+.motion-undo-bar {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+  transform-origin: left center;
+}
+[dir="rtl"] .motion-undo-bar {
+  transform-origin: right center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
