@@ -11,13 +11,15 @@ function token_panelm($code_panel){
         }
         }
     }
-    if (str_starts_with(trim((string) ($panel['password_panel'] ?? '')), 'enc:')) {
+    $rawPass = (string) ($panel['password_panel'] ?? '');
+    $decPass = function_exists('panel_decrypt_secret') ? panel_decrypt_secret($rawPass) : $rawPass;
+    if (str_starts_with(trim($decPass), 'enc:')) {
         return ['error' => 'رمز این پنل از بکاپ قبلی به صورت رمزنگاری‌شده (enc:) منتقل شده است. لطفاً رمز واقعی پنل را در پنل مدیریت > پنل‌ها وارد کنید.'];
     }
     $url_get_token = $panel['url_panel'].'/api/admins/token';
     $data_token = array(
         'username' => $panel['username_panel'],
-        'password' => $panel['password_panel']
+        'password' => $decPass
     );
     $options = array(
         CURLOPT_RETURNTRANSFER => true,

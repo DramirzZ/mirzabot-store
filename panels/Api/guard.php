@@ -9,7 +9,8 @@ function token_guard(array $panel, bool $forceRefresh = false)
     }
 
     $username = trim((string) ($panel['username_panel'] ?? ''));
-    $password = trim((string) ($panel['password_panel'] ?? ''));
+    $rawPass = (string) ($panel['password_panel'] ?? '');
+    $password = trim(function_exists('panel_decrypt_secret') ? panel_decrypt_secret($rawPass) : $rawPass);
 
     if (str_starts_with($password, 'enc:')) {
         return [

@@ -864,6 +864,9 @@ function backupImportFile(PDO $pdo, string $filePath, string $originalName, stri
 
     $mode = ($mode === 'replace') ? 'replace' : 'merge';
 
+    // Ensure latest schema columns (e.g. product.limit_ip, payment_report.delivery_status) exist BEFORE importing
+    backupRunSchemaUpgrade($pdo);
+
     // Capture current admins if preserveAdmins is requested
     $savedAdmins = [];
     if ($preserveAdmins) {

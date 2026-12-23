@@ -11,6 +11,48 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\Writer\PngWriter;
 
 #-----------shell helper utilities------------#
+function panel_secret_key(): string
+{
+    global $panel_enc_key, $passworddb, $APIKEY;
+    $raw = !empty($panel_enc_key) ? (string) $panel_enc_key : ('mirza-panel-v1|' . (string) ($passworddb ?? '') . '|' . (string) ($APIKEY ?? ''));
+    return hash('sha256', $raw, true);
+}
+
+function panel_encrypt_secret(string $plain): string
+{
+    $plain = trim($plain);
+    if ($plain === '' || str_starts_with($plain, 'mgcm:v1:') || str_starts_with($plain, 'enc:')) {
+        return $plain;
+    }
+    if (!function_exists('openssl_encrypt')) {
+        return $plain;
+    }
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', panel_secret_key(), OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+    if ($cipher === false || strlen($tag) !== 16) {
+        return $plain;
+    }
+    return 'mgcm:v1:' . base64_encode($iv . $tag . $cipher);
+}
+
+function panel_decrypt_secret(?string $stored): string
+{
+    $s = (string) ($stored ?? '');
+    if (!str_starts_with($s, 'mgcm:v1:') || !function_exists('openssl_decrypt')) {
+        return $s;
+    }
+    $bin = base64_decode(substr($s, 8), true);
+    if ($bin === false || strlen($bin) < 29) {
+        return $s;
+    }
+    $iv = substr($bin, 0, 12);
+    $tag = substr($bin, 12, 16);
+    $cipher = substr($bin, 28);
+    $plain = openssl_decrypt($cipher, 'aes-256-gcm', panel_secret_key(), OPENSSL_RAW_DATA, $iv, $tag);
+    return $plain === false ? $s : $plain;
+}
+
 function isTestProductRow(array $row): bool
 {
     $name = mb_strtolower(trim(strip_tags((string) ($row['name_product'] ?? ''))), 'UTF-8');
@@ -623,8 +665,19 @@ function select($table, $field, $whereField = null, $whereValue = null, $type = 
             $result = $results;
         } elseif ($type == "fetchAll") {
             $result = $stmt->fetchAll();
+            if ($table === 'marzban_panel' && is_array($result)) {
+                foreach ($result as &$panelRow) {
+                    if (is_array($panelRow) && isset($panelRow['password_panel'])) {
+                        $panelRow['password_panel'] = panel_decrypt_secret((string) $panelRow['password_panel']);
+                    }
+                }
+                unset($panelRow);
+            }
         } else {
             $fetched = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($table === 'marzban_panel' && is_array($fetched) && isset($fetched['password_panel'])) {
+                $fetched['password_panel'] = panel_decrypt_secret((string) $fetched['password_panel']);
+            }
             $result = $fetched === false ? null : $fetched;
         }
     } catch (PDOException $e) {
@@ -2206,8 +2259,15 @@ function isClientIpInRange($clientIp, $lowerBound, $upperBound)
 
 function webhookSecretMatches($secret)
 {
+    $secret = (string) $secret;
+    if ($secret === '') {
+        return false;
+    }
+    $headerToken = (string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '');
+    if ($headerToken !== '' && hash_equals($secret, $headerToken)) {
+        return true;
+    }
     $received = $_GET['secret'] ?? '';
-
     return is_string($received) && $received !== '' && hash_equals($secret, $received);
 }
 
@@ -2229,7 +2289,8 @@ function ensureWebhookSecret()
     }
 
     telegram('setWebhook', [
-        'url' => "https://$domainhosts/index.php?secret=$secret",
+        'url' => "https://$domainhosts/index.php",
+        'secret_token' => $secret,
     ]);
 
     return ['secret' => $secret, 'created' => true];

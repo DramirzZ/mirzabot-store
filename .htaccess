@@ -4,8 +4,9 @@
     RewriteCond %{REQUEST_URI} !^/install/
     RewriteRule ^ - [F,L]
 
-    # Block direct HTTP access ONLY to root-level internal PHP files (do not affect /panel/ or /api/ subdirectories)
+    # Block direct HTTP access to root-level internal PHP files & internal directories
     RewriteRule ^(config|function|botapi|admin|keyboard|panels|jdf|request|table|restore_disabledn)\.php$ - [F,L]
+    RewriteRule ^(db|core|shop|panels|cronbot|vendor|storage|lang)/ - [F,L]
 </IfModule>
 
 <IfModule mod_headers.c>

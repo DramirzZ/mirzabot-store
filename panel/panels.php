@@ -159,8 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $versionPanel = $type === 'pasarguard' ? '1' : '';
         if ($pass !== '') {
-            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, password_panel = ?, type = ?, status = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
-                ->execute([$url, $uname, $pass, $type, $status, $type, $pid]);
+            $encPass = function_exists('panel_encrypt_secret') ? panel_encrypt_secret($pass) : $pass;
+            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, password_panel = ?, datelogin = NULL, type = ?, status = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
+                ->execute([$url, $uname, $encPass, $type, $status, $type, $pid]);
         } else {
             $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, type = ?, status = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
                 ->execute([$url, $uname, $type, $status, $type, $pid]);

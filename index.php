@@ -9,18 +9,22 @@ require_once 'botapi.php';
 require_once 'jdf.php';
 require_once 'function.php';
 mirzaEnsureInstallerRemoved();
+#-----------telegram_ip_ranges & webhook secret (fail fast before heavy loads)------------#
+if (!checktelegramip()) {
+    http_response_code(403);
+    die("Unauthorized access");
+}
+$webhookSecret = ensureWebhookSecret();
+if (!$webhookSecret['created'] && $webhookSecret['secret'] !== '' && !webhookSecretMatches($webhookSecret['secret'])) {
+    http_response_code(403);
+    die("Unauthorized access");
+}
+#-----------end telegram_ip_ranges------------#
 require_once 'keyboard.php';
 require_once 'vendor/autoload.php';
 require_once 'panels.php';
 $textbotlang = languagechange();
 $text = restoreCustomEmojiLabel($text);
-#-----------telegram_ip_ranges------------#
-if (!checktelegramip())
-    die("Unauthorized access");
-#-----------end telegram_ip_ranges------------#
-$webhookSecret = ensureWebhookSecret();
-if (!$webhookSecret['created'] && $webhookSecret['secret'] !== '' && !webhookSecretMatches($webhookSecret['secret']))
-    die("Unauthorized access");
 if ($is_bot)
     return;
 $admin_ids = select("admin", "id_admin", null, null, "FETCH_COLUMN");
