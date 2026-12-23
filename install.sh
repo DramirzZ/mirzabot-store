@@ -70,7 +70,8 @@ cfg_get() {
     [[ -f "$APP_DIR/config.php" ]] || return 0
     php -r '
         $c = @file_get_contents($argv[1]);
-        if ($c && preg_match("/\$" . preg_quote($argv[2], "/") . "\s*=\s*[\x27\"]([^\x27\"]*)[\x27\"]/", $c, $m)) {
+        $pat = "/\\$" . preg_quote($argv[2], "/") . "\\s*=\\s*[\x27\"]([^\x27\"]*)[\x27\"]/";
+        if ($c && preg_match($pat, $c, $m)) {
             echo $m[1];
         }
     ' "$APP_DIR/config.php" "$var" 2>/dev/null
