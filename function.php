@@ -699,13 +699,32 @@ function select($table, $field, $whereField = null, $whereValue = null, $type = 
 
 function config_all(string $scope, bool $fresh = false): array
 {
-    global $pdo;
+    global $pdo, $dbname;
     static $cache = [];
-    if ($fresh || !isset($cache[$scope])) {
+    $useApcu = function_exists('apcu_fetch') && (bool) ini_get('apc.enabled');
+    $apcuKey = 'mirza_cfg_' . (string) ($dbname ?? 'db') . '_' . $scope;
+    if ($fresh) {
+        if ($useApcu) {
+            @apcu_delete($apcuKey);
+        }
+        unset($cache[$scope]);
+    }
+    if (!isset($cache[$scope])) {
+        if ($useApcu && !$fresh) {
+            $hit = false;
+            $val = @apcu_fetch($apcuKey, $hit);
+            if ($hit && is_array($val)) {
+                $cache[$scope] = $val;
+                return $cache[$scope];
+            }
+        }
         try {
             $stmt = $pdo->prepare("SELECT name, value FROM config WHERE scope = ?");
             $stmt->execute([$scope]);
             $cache[$scope] = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+            if ($useApcu) {
+                @apcu_store($apcuKey, $cache[$scope], 60);
+            }
         } catch (PDOException $e) {
             error_log("Query failed: " . $e->getMessage());
             return [];

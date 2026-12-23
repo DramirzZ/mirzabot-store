@@ -23,5 +23,7 @@ $APIKEY = '{API_KEY}';
 $adminnumber = '{admin_number}';
 $domainhosts = '{domain_name}';
 $usernamebot = '{username_bot}';
+// Optional dedicated AES-256-GCM key for panel secrets (decouples encryption from $APIKEY token rotations)
+$panel_enc_key = '';
 
 ?>

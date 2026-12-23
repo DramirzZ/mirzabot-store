@@ -5,7 +5,12 @@ declare(strict_types=1);
 $cronbotDir = __DIR__;
 chdir($cronbotDir);
 ini_set('error_log', 'error_log');
+ini_set('default_socket_timeout', '15');
 date_default_timezone_set('Asia/Tehran');
+// Cap per-request cURL execution in cron context so a slow upstream panel never stalls subsequent jobs
+if (empty($GLOBALS['request_exec_timeout'])) {
+    $GLOBALS['request_exec_timeout'] = 10000;
+}
 
 require_once $cronbotDir . '/jobs.php';
 
@@ -68,13 +73,18 @@ try {
 
         $jobError = null;
         $jobStart = time();
+        $jobStartMs = microtime(true);
         try {
             include $script;
         } catch (Throwable $e) {
             $jobError = $e->getMessage();
             error_log('mirza cron: ' . $job['job'] . ': ' . $jobError);
         }
-        $cronStatus['jobs'][$job['job']] = ['time' => $jobStart, 'error' => $jobError];
+        $cronStatus['jobs'][$job['job']] = [
+            'time' => $jobStart,
+            'duration_ms' => (int) round((microtime(true) - $jobStartMs) * 1000),
+            'error' => $jobError,
+        ];
     }
 } finally {
     @mkdir(dirname($cronStatusFile), 0775, true);
