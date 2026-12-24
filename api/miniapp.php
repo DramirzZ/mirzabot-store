@@ -131,11 +131,25 @@ if (($data['actions'] ?? '') === 'ticket_mark_read') {
         echo json_encode(['status' => false, 'msg' => 'Invalid ticket_id']);
         return;
     }
+    $tOwner = null;
+    try {
+        $tStmt = $pdo->prepare("SELECT id_user FROM tickets WHERE id = ? LIMIT 1");
+        $tStmt->execute([$tid]);
+        $tOwner = $tStmt->fetchColumn();
+    } catch (Throwable $e) {
+    }
+    $isAdmTick = rowExists('admin', 'id_admin', $usercheck['id']);
+    if (!$isAdmTick && ($tOwner === false || $tOwner === null || (string) $tOwner !== (string) $usercheck['id'])) {
+        http_response_code(403);
+        echo json_encode(['status' => false, 'msg' => 'Forbidden']);
+        return;
+    }
     $now = time();
+    $col = $isAdmTick ? 'read_by_admin_at' : 'read_by_user_at';
     $pdo->prepare("
-        INSERT INTO ticket_meta (ticket_id, message_id, read_by_user_at, updated_at)
+        INSERT INTO ticket_meta (ticket_id, message_id, {$col}, updated_at)
         VALUES (?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE read_by_user_at = VALUES(read_by_user_at), updated_at = VALUES(updated_at)
+        ON DUPLICATE KEY UPDATE {$col} = VALUES({$col}), updated_at = VALUES(updated_at)
     ")->execute([$tid, $mid, $now, $now]);
     echo json_encode(['status' => true, 'ticket_id' => $tid, 'read_at' => $now, 'ticks' => 2]);
     return;
@@ -147,6 +161,19 @@ if (($data['actions'] ?? '') === 'ticket_react') {
     $emoji = mb_substr(trim((string) ($data['reaction'] ?? '')), 0, 16);
     if ($tid <= 0 || $emoji === '') {
         echo json_encode(['status' => false, 'msg' => 'Invalid reaction payload']);
+        return;
+    }
+    $tOwner = null;
+    try {
+        $tStmt = $pdo->prepare("SELECT id_user FROM tickets WHERE id = ? LIMIT 1");
+        $tStmt->execute([$tid]);
+        $tOwner = $tStmt->fetchColumn();
+    } catch (Throwable $e) {
+    }
+    $isAdmTick = rowExists('admin', 'id_admin', $usercheck['id']);
+    if (!$isAdmTick && ($tOwner === false || $tOwner === null || (string) $tOwner !== (string) $usercheck['id'])) {
+        http_response_code(403);
+        echo json_encode(['status' => false, 'msg' => 'Forbidden']);
         return;
     }
     $now = time();
@@ -849,6 +876,19 @@ function mini_purchase(array $data, string $method): void
         ]);
         return;
     }
+    if (function_exists('bot_sales_enabled') && !rowExists('admin', 'id_admin', $usercheck['id'])) {
+        if (!bot_sales_enabled($setting)) {
+            http_response_code(503);
+            echo json_encode(['status' => false, 'msg' => 'فروش اشتراک جدید موقتاً متوقف شده است.'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        $buyLim = bot_check_daily_buy_limit($pdo, (string) $usercheck['id'], $setting);
+        if (!$buyLim['allowed']) {
+            http_response_code(429);
+            echo json_encode(['status' => false, 'msg' => "سقف خرید روزانه ({$buyLim['used']}/{$buyLim['limit']}) تکمیل شده است."], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+    }
     if (!empty($data['custom_username']) && !preg_match('~(?!_)^[a-z][a-z\d_]{2,32}(?<!_)$~i', (string) $data['custom_username'])) {
         http_response_code(400);
         echo json_encode(array(
@@ -1041,6 +1081,14 @@ function mini_purchase(array $data, string $method): void
         $Status = "active";
         $date = time();
         $custom_note = isset($data['custom_note']) && strlen(strval($data['custom_note'])) > 1 ? $data['custom_note'] : null;
+
+        // Apply first-purchase discount if no manual discount was applied
+        if (empty($data['discount_code']) && function_exists('bot_first_purchase_discount') && $price_product > 0) {
+            $fpDisc = bot_first_purchase_discount($pdo, (string) $user_info['id'], (int) $price_product, $setting);
+            if ($fpDisc['applied']) {
+                $price_product = $fpDisc['final_price'];
+            }
+        }
 
         // Atomic transaction: wallet deduction + invoice insert together (zero balance-loss window)
         $pdo->beginTransaction();

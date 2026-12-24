@@ -4723,6 +4723,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $priceproduct = max(0, round($info_product['price_product'] - ($discountcode['price'] / 100) * $info_product['price_product']));
     } else {
         $priceproduct = $info_product['price_product'];
+        if (function_exists('bot_first_purchase_discount')) {
+            $fpDisc = bot_first_purchase_discount($pdo, (string) $from_id, (int) $priceproduct, $setting);
+            if ($fpDisc['applied']) {
+                $priceproduct = $fpDisc['final_price'];
+            }
+        }
     }
     $username_ac = strtolower($user['Processing_value_tow']);
     $DataUserOut = $ManagePanel->DataUser($marzban_list_get['name_panel'], $username_ac);
@@ -5520,11 +5526,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, '💳 خرید فقط از طریق موجودی کیف پول فعال است. لطفاً ابتدا کیف پول خود را شارژ کنید.', json_encode(['inline_keyboard' => [[['text' => '💳 شارژ کیف پول', 'callback_data' => 'Add_Balance', 'style' => 'success']]]], JSON_UNESCAPED_UNICODE), 'HTML');
         return;
     }
-    if ($datain === 'cart_to_offline' && (string) ($setting['card_micro_offset'] ?? '0') === '1' && is_numeric($user['Processing_value'] ?? '')) {
-        $offsetPrice = bot_apply_card_micro_offset((int) $user['Processing_value'], $setting);
-        $user['Processing_value'] = (string) $offsetPrice;
-        update("user", "Processing_value", (string) $offsetPrice, "id", $from_id);
-    }
     if ($user['step'] == "get_step_payment_buy") {
         $pending_order = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
         if ($pending_order == false || $pending_order['Status'] != "unpaid") {
@@ -5571,21 +5572,23 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $PaySettingname = $card_info['namecard'];
         /* freed */
         $cardQuery = null;
-        $price_copy = $user['Processing_value'];
-        $valueprice = number_format($user['Processing_value']);
+        // Idempotent per-attempt card micro-toman offset (never mutates user.Processing_value so retries cannot stack)
+        $cardPrice = bot_apply_card_micro_offset((int) $user['Processing_value'], $setting);
+        $price_copy = $cardPrice;
+        $valueprice = number_format($cardPrice);
         $replacements = [
             '{price}' => $valueprice,
             '{card_number}' => $card_number,
             '{name_card}' => $PaySettingname,
         ];
-        $price_copy = intval(round(floatval($user['Processing_value']) * 10));
+        $price_copy = intval(round(floatval($cardPrice) * 10));
         $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
         $dateacc = date('Y/m/d H:i:s');
         $randomString = bin2hex(random_bytes(5));
         $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
         $payment_Status = "Unpaid";
         $Payment_Method = "cart to cart";
-        $stmt->execute([$from_id, $randomString, $dateacc, $user['Processing_value'], $payment_Status, $Payment_Method]);
+        $stmt->execute([$from_id, $randomString, $dateacc, $cardPrice, $payment_Status, $Payment_Method]);
         linkPaymentToOrder($randomString, $user);
         deletemessage($from_id, $message_id);
         if ($setting['statuscopycart'] == "1") {

@@ -858,7 +858,15 @@ function updatePaymentMessageId($response, $orderId)
         return false;
     }
 
-    update("payment_report", "message_id", intval($response['result']['message_id']), "id_order", $orderId);
+    $msgId = intval($response['result']['message_id']);
+    update("payment_report", "message_id", $msgId, "id_order", $orderId);
+    try {
+        global $pdo;
+        if (isset($pdo) && $pdo instanceof PDO) {
+            $pdo->prepare("UPDATE payment_report SET bot_message_id = ? WHERE id_order = ?")->execute([$msgId, $orderId]);
+        }
+    } catch (Throwable $e) {
+    }
     return true;
 }
 function nowPayments($payment, $price_amount, $order_id, $order_description)

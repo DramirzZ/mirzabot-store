@@ -165,6 +165,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type = trim((string) ($_POST['type'] ?? 'marzban'));
         $status = ($_POST['status'] ?? 'active') === 'active' ? 'active' : 'inactive';
         $proxyUrl = trim((string) ($_POST['proxy_url'] ?? ''));
+        if ($proxyUrl !== '') {
+            require_once __DIR__ . '/../core/MaintenanceGuard.php';
+            if (!panel_is_valid_proxy_url($proxyUrl)) {
+                flash('error', $panelLang === 'fa' ? 'فرمت آدرس پروکسی نامعتبر است (فقط http/https/socks4/socks5/socks5h).' : 'Invalid proxy URL (allowed: http, https, socks4, socks5, socks5h).');
+                header('Location: panels.php');
+                exit;
+            }
+        }
         $subDom2 = rtrim(trim((string) ($_POST['sub_domain_2'] ?? '')), '/');
         $showCfgBtn = !empty($_POST['show_config_btn']) ? 1 : 0;
         $showSubBtn = !empty($_POST['show_sub_btn']) ? 1 : 0;

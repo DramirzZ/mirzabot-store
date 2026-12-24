@@ -349,22 +349,22 @@ if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1 && !menuBt
 }
 if (($paymentexits == 0 && $paymentverify == "onpayverify"))
     unset($step_payment['inline_keyboard']);
-if ($payment_status_nowpayment == "1") {
+if ($payment_status_nowpayment == "1" && $gwOk('nowpayment', 'minbalancenowpayment', 'maxbalancenowpayment')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['cryptoPayment'], 'callback_data' => "nowpayment"]
     ];
 }
-if ($affilnecurrency == "ondigi") {
+if ($affilnecurrency == "ondigi" && $gwOk('digitaltron', 'minbalancedigitaltron', 'maxbalancedigitaltron')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['nowPaymentTron'], 'callback_data' => "digitaltron"]
     ];
 }
-if ($Swapino == "onSwapinoBot") {
+if ($Swapino == "onSwapinoBot" && $gwOk('iranpay1', 'minbalanceiranpay1', 'maxbalanceiranpay1')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['iranPay2'], 'callback_data' => "iranpay1"]
     ];
 }
-if ($trnadoo == "onternado") {
+if ($trnadoo == "onternado" && $gwOk('iranpay2', 'minbalanceiranpay2', 'maxbalanceiranpay2')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['iranPay3'], 'callback_data' => "iranpay2"]
     ];
@@ -374,6 +374,7 @@ if ($trnadoo == "onternado") {
 // created — the button is the last place to find that out.
 if (
     $abangateway4 == "oniranpay4"
+    && $gwOk('iranpay4', 'minbalanceiranpay4', 'maxbalanceiranpay4')
     && trim((string) getPaySettingValue("apiiranpay4", "")) !== ""
     && trim((string) getPaySettingValue("apiiranpay4", "")) !== "0"
     && function_exists('abangatewayEndpoint') && abangatewayEndpoint() !== null
@@ -382,12 +383,12 @@ if (
         ['text' => $textbotlang['textbot']['iranPay4'], 'callback_data' => "iranpay4"]
     ];
 }
-if ($arzireyali3 == "oniranpay3" && $paymentexits >= 2) {
+if ($arzireyali3 == "oniranpay3" && $paymentexits >= 2 && $gwOk('iranpay3', 'minbalanceiranpay', 'maxbalanceiranpay')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['iranPay1'], 'callback_data' => "iranpay3"]
     ];
 }
-if ($PaySettingaqayepardakht == "onaqayepardakht") {
+if ($PaySettingaqayepardakht == "onaqayepardakht" && $gwOk('aqayepardakht', 'minbalanceaqayepardakht', 'maxbalanceaqayepardakht')) {
     $step_payment['inline_keyboard'][] = [
         ['text' => $textbotlang['textbot']['aqayePardakht'], 'callback_data' => "aqayepardakht"]
     ];
@@ -401,6 +402,7 @@ $variza = getPaySettingValue("variza_status", "offvariza");
 if (
     $variza == "onvariza"
     && !menuBtnIsHidden('payment', 'variza')
+    && $gwOk('variza', 'minbalancevariza', 'maxbalancevariza')
     && trim((string) getPaySettingValue("variza_api_token", "")) !== ""
     && trim((string) getPaySettingValue("variza_api_token", "")) !== "0"
     && trim((string) getPaySettingValue("variza_webhook_secret", "")) !== ""
@@ -427,7 +429,7 @@ if ($paymentstatussnotverify == "onverifypay") {
         ['text' => $textbotlang['textbot']['paymentNotVerify'], 'callback_data' => "paymentnotverify"]
     ];
 }
-if (intval($paymentsstartelegram) == 1 && !menuBtnIsHidden('payment', 'starTelegram')) {
+if (intval($paymentsstartelegram) == 1 && !menuBtnIsHidden('payment', 'starTelegram') && $gwOk('startelegrams', 'minbalancestar', 'maxbalancestar')) {
     $step_payment['inline_keyboard'][] = [
         menuInlineBtn('payment', 'starTelegram', $textbotlang['textbot']['starTelegram'], 'startelegrams', 'success')
     ];

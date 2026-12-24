@@ -3,11 +3,9 @@ declare(strict_types=1);
 
 /**
  * Migration 032 — Operational Controls, Anti-Fraud, Custom Gateways & MiniApp Ticket Polish
- * Idempotent: safe to re-run multiple times.
+ * Compatible with db/Schema.php::runMigrations() (returns closure) and idempotent.
  */
-
-function migration_032_ops_sales_polish(PDO $pdo): void
-{
+return static function (PDO $pdo, $schema = null): void {
     $addCol = static function (string $table, string $col, string $def) use ($pdo): void {
         try {
             $exists = $pdo->query("SHOW COLUMNS FROM `{$table}` LIKE " . $pdo->quote($col))->fetch();
@@ -45,7 +43,7 @@ function migration_032_ops_sales_polish(PDO $pdo): void
             response_url_key VARCHAR(120) NOT NULL DEFAULT 'payment_url',
             min_amount BIGINT NOT NULL DEFAULT 0,
             max_amount BIGINT NOT NULL DEFAULT 0,
-            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            is_active TINYINT(1) NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
@@ -63,8 +61,4 @@ function migration_032_ops_sales_polish(PDO $pdo): void
             UNIQUE KEY uniq_ticket_msg (ticket_id, message_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
-}
-
-if (isset($pdo) && $pdo instanceof PDO) {
-    migration_032_ops_sales_polish($pdo);
-}
+};

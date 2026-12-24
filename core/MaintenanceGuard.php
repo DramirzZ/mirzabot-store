@@ -116,7 +116,31 @@ function bot_check_daily_buy_limit(PDO $pdo, string $userId, array $setting): ar
 }
 
 /**
- * Apply per-panel HTTP or SOCKS5 proxy to a cURL handle when configured.
+ * Validate proxy URL scheme (http|https|socks4|socks5|socks5h) and syntax.
+ */
+function panel_is_valid_proxy_url(string $proxyUrl): bool
+{
+    $proxyUrl = trim($proxyUrl);
+    if ($proxyUrl === '') {
+        return true;
+    }
+    $parts = @parse_url($proxyUrl);
+    if (!is_array($parts)) {
+        return false;
+    }
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $host = trim((string) ($parts['host'] ?? ''));
+    if (!in_array($scheme, ['http', 'https', 'socks4', 'socks5', 'socks5h'], true) || $host === '') {
+        return false;
+    }
+    if (isset($parts['port']) && ((int) $parts['port'] < 1 || (int) $parts['port'] > 65535)) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Apply per-panel HTTP or SOCKS5 proxy to a cURL handle when configured and valid.
  */
 function panel_apply_curl_proxy($ch, ?array $panel): void
 {
@@ -124,7 +148,7 @@ function panel_apply_curl_proxy($ch, ?array $panel): void
         return;
     }
     $proxy = trim((string) ($panel['proxy_url'] ?? ''));
-    if ($proxy === '' || $proxy === '0') {
+    if ($proxy === '' || $proxy === '0' || !panel_is_valid_proxy_url($proxy)) {
         return;
     }
     $lower = strtolower($proxy);

@@ -145,17 +145,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $urlKey = trim((string) ($_POST['cg_response_url_key'] ?? 'payment_url')) ?: 'payment_url';
         $minAmt = max(0, (int) ($_POST['cg_min_amount'] ?? 0));
         $maxAmt = max(0, (int) ($_POST['cg_max_amount'] ?? 0));
-        if ($slug !== '' && $name !== '' && preg_match('#^https?://#i', $apiUrl)) {
+        require_once __DIR__ . '/../core/SecurityAuth.php';
+        if ($slug !== '' && $name !== '' && security_is_safe_public_url($apiUrl)) {
             $pdo->prepare("
                 INSERT INTO custom_gateways (slug, name, api_url, api_key, webhook_secret, payload_template, response_url_key, min_amount, max_amount, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                 ON DUPLICATE KEY UPDATE name=VALUES(name), api_url=VALUES(api_url), api_key=IF(VALUES(api_key)='', api_key, VALUES(api_key)),
                 webhook_secret=IF(VALUES(webhook_secret)='', webhook_secret, VALUES(webhook_secret)), payload_template=VALUES(payload_template),
                 response_url_key=VALUES(response_url_key), min_amount=VALUES(min_amount), max_amount=VALUES(max_amount)
             ")->execute([$slug, $name, $apiUrl, $apiKey, $whSec, $tpl, $urlKey, $minAmt, $maxAmt]);
-            flash('success', 'درگاه سفارشی ذخیره شد.');
+            flash('success', 'قالب درگاه سفارشی ذخیره شد (غیرفعال تا زمان اتصال به checkout).');
         } else {
-            flash('error', 'شناسه، نام و آدرس API معتبر الزامی است.');
+            flash('error', 'شناسه، نام و آدرس عمومی امن (غیرخصوصی/غیرداخلی) الزامی است.');
         }
     } elseif ($action === 'delete_custom_gateway') {
         $cid = (int) ($_POST['cg_id'] ?? 0);
@@ -257,8 +258,8 @@ include __DIR__ . '/inc/layout_head.php';
 <div class="card" style="margin-top:20px">
     <div class="card-head">
         <div>
-            <div class="card-title">🧩 <?= $panelLang === 'fa' ? 'سازنده درگاه سفارشی (Custom Gateway Builder)' : 'Custom Gateway Builder (Generic API / Webhook)' ?></div>
-            <div class="card-subtitle"><?= $panelLang === 'fa' ? 'اتصال هر درگاه جدید با قالب JSON سفارشی ({amount}, {order_id}, {callback_url})' : 'Connect any custom gateway via JSON template ({amount}, {order_id}, {callback_url})' ?></div>
+            <div class="card-title">🧩 <?= $panelLang === 'fa' ? 'قالب درگاه سفارشی (آزمایشی / غیرفعال در ربات)' : 'Custom Gateway Template (Draft / Disabled in Checkout)' ?></div>
+            <div class="card-subtitle"><?= $panelLang === 'fa' ? 'ذخیره قالب API/وب‌هوک برای درگاه‌های جدید (تا زمان اتصال اختصاصی، به‌صورت غیرفعال نگهداری می‌شود)' : 'Store custom API/webhook templates (kept disabled in checkout until wired)' ?></div>
         </div>
     </div>
     <div class="card-body">

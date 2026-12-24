@@ -179,21 +179,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($action === 'notify_maintenance_users') {
             require_once __DIR__ . '/../core/MaintenanceGuard.php';
+            require_once __DIR__ . '/../core/BroadcastEngine.php';
             $curSet = config_all('setting');
             $maint = bot_maintenance_notice($curSet);
-            $btnColor = in_array((string) ($_POST['btn_color'] ?? ''), ['primary', 'success', 'danger', ''], true) ? (string) $_POST['btn_color'] : 'primary';
             $customText = trim((string) ($_POST['broadcast_preview_text'] ?? '')) ?: $maint['text'];
-            $queued = 0;
-            try {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS broadcast_queue (id BIGINT AUTO_INCREMENT PRIMARY KEY, segment VARCHAR(64) NOT NULL DEFAULT 'active', message TEXT NOT NULL, btn_style VARCHAR(20) NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending', created_at INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-                $pdo->prepare("INSERT INTO broadcast_queue (segment, message, btn_style, status, created_at) VALUES ('active', ?, ?, 'pending', ?)")
-                    ->execute([$customText, $btnColor, time()]);
-                $queued = 1;
-            } catch (Throwable $e) {
-                error_log('notify_maintenance_users queue error: ' . $e->getMessage());
+            $actor = (string) ($_SESSION['admin_user'] ?? 'admin');
+            $jobRes = bcast_create_job($pdo, 'اعلان وضعیت ربات', $customText, ['has_active_sub' => true], 0, $actor);
+            if (!empty($jobRes['ok'])) {
+                $safeAudit('notify_maintenance_users', 'broadcast_jobs', (string) ($jobRes['job_id'] ?? ''), ['targets' => (int) ($jobRes['total_targets'] ?? 0)]);
+                flash('success', $panelLang === 'fa'
+                    ? ('اعلان در صف ارسال BroadcastEngine ثبت شد (' . (int) ($jobRes['total_targets'] ?? 0) . ' کاربر فعال).')
+                    : ('Notification queued in BroadcastEngine (' . (int) ($jobRes['total_targets'] ?? 0) . ' active users).'));
+            } else {
+                flash('error', $panelLang === 'fa'
+                    ? ('ثبت صف ارسال انجام نشد: ' . (string) ($jobRes['error'] ?? 'unknown'))
+                    : ('Failed to queue broadcast: ' . (string) ($jobRes['error'] ?? 'unknown')));
             }
-            $safeAudit('notify_maintenance_users', 'broadcast', 'active', ['queued' => $queued]);
-            flash('success', $panelLang === 'fa' ? 'اعلان در صف ارسال به کاربران فعال ثبت شد.' : 'Notification queued for active users.');
             header('Location: bot_control.php?tab=core');
             exit;
         }
@@ -595,55 +596,55 @@ include __DIR__ . '/inc/layout_head.php';
                 <input type="hidden" name="action" value="save_maintenance">
                 <div class="bc-grid">
                     <div class="field">
-                        <label>Bot_Status</label>
+                        <label><?= $panelLang === 'fa' ? 'وضعیت کلی ربات' : 'Bot Status' ?></label>
                         <select name="Bot_Status" class="select">
-                            <option value="botstatuson" <?= $mBotStatus === 'botstatuson' ? 'selected' : '' ?>>🟢 Active (botstatuson)</option>
-                            <option value="maintenance" <?= $mBotStatus === 'maintenance' ? 'selected' : '' ?>>🟡 Maintenance (maintenance)</option>
-                            <option value="botstatusoff" <?= $mBotStatus === 'botstatusoff' ? 'selected' : '' ?>>🔴 Offline (botstatusoff)</option>
+                            <option value="botstatuson" <?= $mBotStatus === 'botstatuson' ? 'selected' : '' ?>>🟢 <?= $panelLang === 'fa' ? 'فعال (botstatuson)' : 'Active (botstatuson)' ?></option>
+                            <option value="maintenance" <?= $mBotStatus === 'maintenance' ? 'selected' : '' ?>>🟡 <?= $panelLang === 'fa' ? 'حالت تعمیرات (maintenance)' : 'Maintenance (maintenance)' ?></option>
+                            <option value="botstatusoff" <?= $mBotStatus === 'botstatusoff' ? 'selected' : '' ?>>🔴 <?= $panelLang === 'fa' ? 'خاموش (botstatusoff)' : 'Offline (botstatusoff)' ?></option>
                         </select>
                     </div>
                     <div class="field">
-                        <label>ETA ({eta} placeholder)</label>
+                        <label><?= $panelLang === 'fa' ? 'زمان تقریبی بازگشت ({eta})' : 'ETA ({eta} placeholder)' ?></label>
                         <input type="text" name="maintenance_eta" id="mEtaInp" class="input" value="<?= htmlspecialchars($mEta, ENT_QUOTES, 'UTF-8') ?>" placeholder="مثلاً ۳۰ دقیقه دیگر">
                     </div>
                     <div class="field">
-                        <label>Auto-Reopen Time (maintenance_until)</label>
+                        <label><?= $panelLang === 'fa' ? 'زمان بازگشایی خودکار (کرون)' : 'Auto-Reopen Time' ?></label>
                         <input type="datetime-local" name="maintenance_until_dt" class="input mono" dir="ltr" value="<?= htmlspecialchars($mUntilDt, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
                     <div class="field">
-                        <label>Daily Buy Limit / User (0 = ∞)</label>
+                        <label><?= $panelLang === 'fa' ? 'سقف خرید روزانه هر کاربر (۰ = نامحدود)' : 'Daily Buy Limit / User (0 = ∞)' ?></label>
                         <input type="number" min="0" name="daily_buy_limit" class="input mono" dir="ltr" value="<?= $mDailyLim ?>">
                     </div>
                     <div class="field">
-                        <label>First-Purchase Discount % (0-90)</label>
+                        <label><?= $panelLang === 'fa' ? 'درصد تخفیف خرید اول (۰ تا ۹۰)' : 'First-Purchase Discount % (0-90)' ?></label>
                         <input type="number" min="0" max="90" name="first_purchase_discount_pct" class="input mono" dir="ltr" value="<?= $mFirstPct ?>">
                     </div>
                     <div class="field">
-                        <label>Unpaid Payment Msg TTL (hours, 0 = off)</label>
+                        <label><?= $panelLang === 'fa' ? 'حذف خودکار پیام پرداخت‌نشده (ساعت، ۰ = خاموش)' : 'Unpaid Payment Msg TTL (hours, 0 = off)' ?></label>
                         <input type="number" min="0" name="payment_msg_ttl_hours" class="input mono" dir="ltr" value="<?= $mMsgTtl ?>">
                     </div>
                 </div>
                 <div class="bc-grid" style="margin-top:12px">
                     <div class="field">
-                        <label>Maintenance Message (HTML, supports {eta})</label>
+                        <label><?= $panelLang === 'fa' ? 'پیام حالت تعمیرات (HTML با پشتیبانی {eta})' : 'Maintenance Message (HTML, supports {eta})' ?></label>
                         <textarea name="maintenance_message" id="mMsgInp" rows="3" class="input" placeholder="🛠 ربات در حال بروزرسانی است. بازگشت: {eta}"><?= htmlspecialchars($mMsg, ENT_QUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="field">
-                        <label>Live Preview</label>
+                        <label><?= $panelLang === 'fa' ? 'پیش‌نمایش زنده پیام' : 'Live Preview' ?></label>
                         <div id="mLivePreview" style="padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--sf2);min-height:76px;font-size:.82rem;white-space:pre-wrap"></div>
                     </div>
                 </div>
                 <div class="field" style="margin-top:10px">
-                    <label>New-User Closed Message (active when statusnewuser = onnewuser)</label>
+                    <label><?= $panelLang === 'fa' ? 'پیام بسته‌بودن عضویت کاربران جدید (وقتی statusnewuser فعال است)' : 'New-User Closed Message (when statusnewuser is on)' ?></label>
                     <input type="text" name="newuser_closed_msg" class="input" value="<?= htmlspecialchars($mNewClosed, ENT_QUOTES, 'UTF-8') ?>" placeholder="خالی = عضویت باز">
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px">
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="sales_enabled" value="1" <?= $mSalesOn ? 'checked' : '' ?>> sales_enabled</label>
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="renew_enabled" value="1" <?= $mRenewOn ? 'checked' : '' ?>> renew_enabled</label>
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="maintenance_support_btn" value="1" <?= $mSupBtn ? 'checked' : '' ?>> maintenance_support_btn</label>
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="wallet_only_purchase" value="1" <?= $mWalletOnly ? 'checked' : '' ?>> wallet_only_purchase</label>
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_micro_offset" value="1" <?= $mMicroOff ? 'checked' : '' ?>> card_micro_offset</label>
-                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_stop_service_btn" value="1" <?= $mHideStop ? 'checked' : '' ?>> hide_stop_service_btn</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="sales_enabled" value="1" <?= $mSalesOn ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'فروش اشتراک جدید فعال' : 'Sales enabled' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="renew_enabled" value="1" <?= $mRenewOn ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'تمدید سرویس فعال' : 'Renew enabled' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="maintenance_support_btn" value="1" <?= $mSupBtn ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'نمایش دکمه پشتیبانی در حالت تعمیرات' : 'Support button on maintenance' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="wallet_only_purchase" value="1" <?= $mWalletOnly ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'خرید فقط از طریق کیف پول' : 'Wallet-only purchase' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_micro_offset" value="1" <?= $mMicroOff ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'آفست تصادفی مبلغ کارت‌به‌کارت' : 'Card micro-toman offset' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_stop_service_btn" value="1" <?= $mHideStop ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'مخفی‌کردن دکمه حذف/توقف سرویس' : 'Hide stop/delete service button' ?></label>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
                     <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
