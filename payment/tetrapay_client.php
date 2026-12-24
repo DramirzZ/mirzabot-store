@@ -1,5 +1,6 @@
 <?php
 
+if (!function_exists('getTetraPayBaseUrl')) {
 function getTetraPayBaseUrl(): string
 {
     $sandbox = trim((string) getPaySettingValue('tetrapay_sandbox', '0'));
@@ -73,10 +74,13 @@ function tetraPayRequest(string $method, string $path, ?array $body = null): arr
 
 function createPayTetraPay($priceToman, string $order_id, string $description = '', ?string $customerPhone = null): array
 {
-    global $domainhosts;
+    global $domainhosts, $usernamebot;
 
     $amountRials = (string) ((int) $priceToman * 10);
-    $callbackUrl = 'https://' . $domainhosts . '/payment/tetrapay.php?order=' . rawurlencode($order_id);
+    $customCb = trim((string) getPaySettingValue('tetrapay_callback_url', ''));
+    $callbackUrl = $customCb !== '' && $customCb !== '0'
+        ? $customCb
+        : ('https://' . $domainhosts . '/payment/tetrapay.php?order=' . rawurlencode($order_id));
 
     $payload = [
         'amount' => $amountRials,
@@ -97,6 +101,14 @@ function createPayTetraPay($priceToman, string $order_id, string $description = 
     }
 
     $res = tetraPayRequest('POST', '/payments', $payload);
+    // If merchant domain is registered as Telegram bot URL on TetraPay, retry with https://t.me/<bot>
+    if (!empty($res['error']) && (($res['error_code'] ?? '') === 'INVALID_CALLBACK') && !empty($usernamebot)) {
+        $botHandle = ltrim(trim((string) $usernamebot), '@');
+        if ($botHandle !== '') {
+            $payload['callback_url'] = 'https://t.me/' . $botHandle . '?start=tp_' . rawurlencode($order_id);
+            $res = tetraPayRequest('POST', '/payments', $payload);
+        }
+    }
     if (!empty($res['error'])) {
         return ['error' => $res['error'], 'error_code' => $res['error_code'] ?? null];
     }
@@ -152,4 +164,5 @@ function verifyTetraPayWebhookSignature(string $rawBody, string $sigHeader, stri
 
     $expected = hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret);
     return hash_equals($expected, strtolower($v1));
+}
 }

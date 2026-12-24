@@ -1454,6 +1454,11 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
                 ];
             }
         }
+        if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
+            $keyboardsetting['inline_keyboard'][] = [
+                ['text' => '🗑 درخواست حذف و بازگشت وجه', 'callback_data' => 'req_refund_' . $nameloc['id_invoice'], 'style' => 'danger'],
+            ];
+        }
         $keyboardsetting['inline_keyboard'][] = [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']];
         $keyboardsetting = json_encode($keyboardsetting);
         if ($DataUserOut['sub_updated_at'] !== null) {
@@ -1554,6 +1559,184 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]);
         @unlink($urlimage);
     }
+} elseif (preg_match('/^req_refund_(\w+)$/', (string) $datain, $rm)) {
+    $id_invoice = $rm[1];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!$nameloc || (string) $nameloc['id_user'] !== (string) $from_id || (string) ($nameloc['Status'] ?? '') !== 'active') {
+        sendmessage($from_id, '❌ این سرویس فعال نیست یا متعلق به شما نمی‌باشد.', null, 'HTML');
+        return;
+    }
+    $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
+    $confirmKb = json_encode([
+        'inline_keyboard' => [
+            [['text' => '✅ بله، ارسال درخواست حذف و بازگشت وجه', 'callback_data' => 'req_refund_send_' . $id_invoice, 'style' => 'danger']],
+            [['text' => '🔙 انصراف', 'callback_data' => 'product_' . $id_invoice, 'style' => 'primary']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    $confirmTxt = "🗑 <b>درخواست حذف سرویس و بازگشت وجه</b>\n\n"
+        . "🔹 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "📦 پلن: " . htmlspecialchars((string) $nameloc['name_product'], ENT_QUOTES, 'UTF-8') . "\n"
+        . "💰 مبلغ پرداختی: <b>{$priceFmt} تومان</b>\n\n"
+        . "آیا مطمئن هستید که درخواست حذف این سرویس و بازگشت وجه برای مدیریت ارسال شود؟";
+    Editmessagetext($from_id, $message_id, $confirmTxt, $confirmKb);
+    return;
+} elseif (preg_match('/^req_refund_send_(\w+)$/', (string) $datain, $rm)) {
+    $id_invoice = $rm[1];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!$nameloc || (string) $nameloc['id_user'] !== (string) $from_id || (string) ($nameloc['Status'] ?? '') !== 'active') {
+        sendmessage($from_id, '❌ این سرویس دیگر فعال نیست.', null, 'HTML');
+        return;
+    }
+    $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
+    $admKb = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '✅ تایید درخواست حذف', 'callback_data' => 'refund_adm_approve_' . $id_invoice, 'style' => 'success'],
+                ['text' => '❌ رد درخواست', 'callback_data' => 'refund_adm_reject_' . $id_invoice, 'style' => 'danger'],
+            ],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    $reqTxt = "🗑 <b>درخواست جدید حذف سرویس و بازگشت وجه</b>\n\n"
+        . "👤 کاربر: <code>" . htmlspecialchars((string) $from_id, ENT_QUOTES, 'UTF-8') . "</code> (@" . htmlspecialchars((string) ($username ?: '-'), ENT_QUOTES, 'UTF-8') . ")\n"
+        . "🧾 شناسه فاکتور: <code>" . htmlspecialchars((string) $id_invoice, ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "🔑 نام سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "📦 محصول: " . htmlspecialchars((string) $nameloc['name_product'], ENT_QUOTES, 'UTF-8') . "\n"
+        . "💰 مبلغ پرداختی: <b>{$priceFmt} تومان</b>\n\n"
+        . "پس از تایید درخواست، می‌توانید مبلغ بازگشتی به کیف پول کاربر را مشخص کنید:";
+    $sentToGroup = false;
+    if (!empty($setting['Channel_Report'])) {
+        $gRes = telegram('sendmessage', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => config_get('topic', 'otherservice') ?: config_get('topic', 'paymentreport'),
+            'text' => $reqTxt,
+            'reply_markup' => $admKb,
+            'parse_mode' => 'HTML',
+        ]);
+        $sentToGroup = is_array($gRes) && !empty($gRes['ok']);
+    }
+    if (!$sentToGroup) {
+        foreach ($admin_ids as $id_admin) {
+            sendmessage($id_admin, $reqTxt, $admKb, 'HTML');
+        }
+    }
+    Editmessagetext($from_id, $message_id, "✅ درخواست حذف و بازگشت وجه سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> با موفقیت برای مدیریت ارسال شد. نتیجه پس از بررسی به شما اطلاع داده می‌شود.", json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت به سرویس‌ها', 'callback_data' => 'backorder', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+    return;
+} elseif (preg_match('/^refund_adm_reject_(\w+)$/', (string) $datain, $rm)) {
+    if (!in_array($from_id, $admin_ids)) {
+        return;
+    }
+    $id_invoice = $rm[1];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    $targetChat = $chat_id ?: $from_id;
+    Editmessagetext($targetChat, $message_id, "❌ درخواست حذف و بازگشت وجه فاکتور <code>" . htmlspecialchars((string) $id_invoice, ENT_QUOTES, 'UTF-8') . "</code> توسط ادمین رد شد.", null);
+    if ($nameloc && !empty($nameloc['id_user'])) {
+        sendmessage($nameloc['id_user'], "❌ درخواست حذف و بازگشت وجه سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> توسط مدیریت تایید نشد.", null, 'HTML');
+    }
+    return;
+} elseif (preg_match('/^refund_adm_approve_(\w+)$/', (string) $datain, $rm)) {
+    if (!in_array($from_id, $admin_ids)) {
+        return;
+    }
+    $id_invoice = $rm[1];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!$nameloc) {
+        return;
+    }
+    $price = (int) ($nameloc['price_product'] ?? 0);
+    $priceFmt = number_format($price);
+    $choiceKb = json_encode([
+        'inline_keyboard' => [
+            [['text' => "💰 بازگشت کامل مبلغ ({$priceFmt} تومان)", 'callback_data' => 'refund_exec_full_' . $id_invoice, 'style' => 'success']],
+            [['text' => '✏️ وارد کردن مبلغ دلخواه برای بازگشت', 'callback_data' => 'refund_exec_custom_' . $id_invoice, 'style' => 'primary']],
+            [['text' => '🗑 حذف سرویس بدون بازگشت وجه (۰ تومان)', 'callback_data' => 'refund_exec_zero_' . $id_invoice, 'style' => 'danger']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    $targetChat = $chat_id ?: $from_id;
+    $choiceTxt = "✅ <b>درخواست حذف تایید شد — انتخاب نحوه بازگشت وجه</b>\n\n"
+        . "🧾 فاکتور: <code>" . htmlspecialchars((string) $id_invoice, ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "🔑 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "👤 کاربر: <code>" . htmlspecialchars((string) $nameloc['id_user'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "💰 مبلغ پرداختی: <b>{$priceFmt} تومان</b>\n\n"
+        . "لطفاً مشخص کنید چه مبلغی به کیف پول کاربر بازگردد:";
+    Editmessagetext($targetChat, $message_id, $choiceTxt, $choiceKb);
+    return;
+} elseif (preg_match('/^refund_exec_(full|zero)_(\w+)$/', (string) $datain, $rm)) {
+    if (!in_array($from_id, $admin_ids)) {
+        return;
+    }
+    $mode = $rm[1];
+    $id_invoice = $rm[2];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    $targetChat = $chat_id ?: $from_id;
+    if (!$nameloc || (string) ($nameloc['Status'] ?? '') === 'removebyuser') {
+        Editmessagetext($targetChat, $message_id, "⚠️ این سرویس قبلاً حذف و تسویه شده است.", null);
+        return;
+    }
+    $ManagePanel->RemoveUser($nameloc['Service_location'], $nameloc['username']);
+    update('invoice', 'Status', 'removebyuser', 'id_invoice', $id_invoice);
+    $refundAmt = ($mode === 'full') ? max(0, (int) ($nameloc['price_product'] ?? 0)) : 0;
+    if ($refundAmt > 0) {
+        addBalance($nameloc['id_user'], $refundAmt);
+    }
+    $amtFmt = number_format($refundAmt);
+    Editmessagetext($targetChat, $message_id, "✅ <b>انجام شد!</b>\n🔑 سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> حذف شد.\n💰 مبلغ <b>{$amtFmt} تومان</b> به کیف پول کاربر <code>" . htmlspecialchars((string) $nameloc['id_user'], ENT_QUOTES, 'UTF-8') . "</code> واریز شد.", null);
+    $userMsg = "✅ درخواست حذف سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> انجام شد."
+        . ($refundAmt > 0 ? "\n💰 مبلغ <b>{$amtFmt} تومان</b> به کیف پول شما بازگردانده شد." : "");
+    sendmessage($nameloc['id_user'], $userMsg, null, 'HTML');
+    return;
+} elseif (preg_match('/^refund_exec_custom_(\w+)$/', (string) $datain, $rm)) {
+    if (!in_array($from_id, $admin_ids)) {
+        return;
+    }
+    $id_invoice = $rm[1];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!$nameloc || (string) ($nameloc['Status'] ?? '') === 'removebyuser') {
+        return;
+    }
+    update("user", "Processing_value", $id_invoice, "id", $from_id);
+    step('admin_refund_custom_amount', $from_id);
+    if (!empty($callback_query_id)) {
+        telegram('answerCallbackQuery', [
+            'callback_query_id' => $callback_query_id,
+            'text' => 'مبلغ دلخواه (به تومان) را در پی‌وی ربات ارسال کنید.',
+            'show_alert' => true,
+        ]);
+    }
+    $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
+    sendmessage($from_id, "✏️ <b>مبلغ بازگشت وجه دلخواه</b>\n\n🔑 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n💰 مبلغ پرداختی کاربر: <b>{$priceFmt} تومان</b>\n\nلطفاً مبلغی که می‌خواهید به کیف پول کاربر برگردد را به <b>تومان</b> (فقط عدد) ارسال کنید:", null, 'HTML');
+    return;
+} elseif ($user['step'] === 'admin_refund_custom_amount' && in_array($from_id, $admin_ids)) {
+    $cleanAmt = strtr(trim((string) $text), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',','=>'',' '=>'']);
+    if (!ctype_digit($cleanAmt)) {
+        sendmessage($from_id, '❌ لطفاً فقط عدد معتبر به تومان وارد کنید (مثلاً 120000).', null, 'HTML');
+        return;
+    }
+    $refundAmt = (int) $cleanAmt;
+    $id_invoice = (string) ($user['Processing_value'] ?? '');
+    step('home', $from_id);
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!$nameloc || (string) ($nameloc['Status'] ?? '') === 'removebyuser') {
+        sendmessage($from_id, '⚠️ این سرویس قبلاً حذف شده یا یافت نشد.', null, 'HTML');
+        return;
+    }
+    $ManagePanel->RemoveUser($nameloc['Service_location'], $nameloc['username']);
+    update('invoice', 'Status', 'removebyuser', 'id_invoice', $id_invoice);
+    if ($refundAmt > 0) {
+        addBalance($nameloc['id_user'], $refundAmt);
+    }
+    $amtFmt = number_format($refundAmt);
+    $doneMsg = "✅ <b>حذف و بازگشت وجه دلخواه انجام شد!</b>\n🔑 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n👤 کاربر: <code>" . htmlspecialchars((string) $nameloc['id_user'], ENT_QUOTES, 'UTF-8') . "</code>\n💰 مبلغ واریزشده به کیف پول: <b>{$amtFmt} تومان</b>";
+    sendmessage($from_id, $doneMsg, null, 'HTML');
+    if (!empty($setting['Channel_Report'])) {
+        telegram('sendmessage', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => config_get('topic', 'otherservice') ?: config_get('topic', 'paymentreport'),
+            'text' => $doneMsg,
+            'parse_mode' => 'HTML',
+        ]);
+    }
+    sendmessage($nameloc['id_user'], "✅ سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> حذف شد و مبلغ <b>{$amtFmt} تومان</b> به کیف پول شما واریز شد.", null, 'HTML');
+    return;
 } elseif (preg_match('/removeauto-(\w+)/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
@@ -6220,6 +6403,25 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $Paymentusercount, $format_price_cart, $caption, $text);
     }
+    if (!empty($setting['Channel_Report'])) {
+        $paymentTopic = config_get('topic', 'paymentreport');
+        if ($photo) {
+            telegram('sendphoto', [
+                'chat_id' => $setting['Channel_Report'],
+                'message_thread_id' => $paymentTopic,
+                'photo' => $photoid,
+                'caption' => $textbotlang['users']['Balance']['receiptimage'],
+                'parse_mode' => "HTML",
+            ]);
+        }
+        telegram('sendmessage', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => $paymentTopic,
+            'text' => $textsendrasid,
+            'reply_markup' => $Confirm_pay,
+            'parse_mode' => "HTML",
+        ]);
+    }
     foreach ($admin_ids as $id_admin) {
         $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
         if ($adminrulecheck['rule'] == "support")
@@ -6332,6 +6534,25 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance2'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $format_price_cart);
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
+    }
+    if (!empty($setting['Channel_Report'])) {
+        $paymentTopic = config_get('topic', 'paymentreport');
+        $gPhoto = telegram('sendphoto', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => $paymentTopic,
+            'photo' => $photoid,
+            'caption' => $caption,
+            'parse_mode' => "HTML",
+        ]);
+        if (is_array($gPhoto) && !empty($gPhoto['ok'])) {
+            telegram('sendmessage', [
+                'chat_id' => $setting['Channel_Report'],
+                'message_thread_id' => $paymentTopic,
+                'text' => $textsendrasid,
+                'reply_markup' => $Confirm_pay,
+                'parse_mode' => "HTML",
+            ]);
+        }
     }
     foreach ($admin_ids as $id_admin) {
         $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");

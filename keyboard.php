@@ -323,14 +323,17 @@ $payment_status_nowpayment = getPaySettingValue("statusnowpayment");
 $step_payment = [
     'inline_keyboard' => []
 ];
-if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1) {
+if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1 && !menuBtnIsHidden('payment', 'cart_to_cart')) {
+    $cartCfg = menuBtnConfig('payment', 'cart_to_cart', $textbotlang['textbot']['cartToCart'], 'danger');
     if ($PaySettingpv == "oncardpv") {
-        $step_payment['inline_keyboard'][] = [
-            ['text' => $textbotlang['textbot']['cartToCart'], 'url' => "https://t.me/$usernamecart"],
-        ];
+        $cartBtn = ['text' => $cartCfg['text'], 'url' => "https://t.me/$usernamecart"];
+        if ($cartCfg['style'] !== '') {
+            $cartBtn['style'] = $cartCfg['style'];
+        }
+        $step_payment['inline_keyboard'][] = [$cartBtn];
     } else {
         $step_payment['inline_keyboard'][] = [
-            ['text' => $textbotlang['textbot']['cartToCart'], 'callback_data' => "cart_to_offline"],
+            menuInlineBtn('payment', 'cart_to_cart', $textbotlang['textbot']['cartToCart'], 'cart_to_offline', 'danger'),
         ];
     }
 }
