@@ -90,6 +90,22 @@ if ($usercheck['User_Status'] == "block") {
     return;
 }
 
+if (is_file(__DIR__ . '/../core/MaintenanceGuard.php')) {
+    require_once __DIR__ . '/../core/MaintenanceGuard.php';
+    $isAdmMini = rowExists('admin', 'id_admin', $usercheck['id']);
+    if (bot_is_maintenance_blocked($setting, $isAdmMini)) {
+        $maint = bot_maintenance_notice($setting, $textbotlang);
+        http_response_code(503);
+        echo json_encode([
+            'status' => false,
+            'maintenance' => true,
+            'msg' => strip_tags($maint['text']),
+            'eta' => $maint['eta'],
+        ], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+}
+
 if (!in_array($usercheck['id'], select("admin", "id_admin", null, null, "FETCH_COLUMN"))) {
     if ($setting['Bot_Status'] == "botstatusoff"
         || ($setting['verifystart'] == "onverify" && intval($usercheck['verify']) == 0)
@@ -107,6 +123,41 @@ if (!in_array($usercheck['id'], select("admin", "id_admin", null, null, "FETCH_C
 $errorreport = topicId('errorreport');
 $porsantreport = topicId('porsantreport');
 $buyreport = topicId('buyreport');
+
+if (($data['actions'] ?? '') === 'ticket_mark_read') {
+    $tid = (int) ($data['ticket_id'] ?? 0);
+    $mid = isset($data['message_id']) ? (int) $data['message_id'] : null;
+    if ($tid <= 0) {
+        echo json_encode(['status' => false, 'msg' => 'Invalid ticket_id']);
+        return;
+    }
+    $now = time();
+    $pdo->prepare("
+        INSERT INTO ticket_meta (ticket_id, message_id, read_by_user_at, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE read_by_user_at = VALUES(read_by_user_at), updated_at = VALUES(updated_at)
+    ")->execute([$tid, $mid, $now, $now]);
+    echo json_encode(['status' => true, 'ticket_id' => $tid, 'read_at' => $now, 'ticks' => 2]);
+    return;
+}
+
+if (($data['actions'] ?? '') === 'ticket_react') {
+    $tid = (int) ($data['ticket_id'] ?? 0);
+    $mid = isset($data['message_id']) ? (int) $data['message_id'] : null;
+    $emoji = mb_substr(trim((string) ($data['reaction'] ?? '')), 0, 16);
+    if ($tid <= 0 || $emoji === '') {
+        echo json_encode(['status' => false, 'msg' => 'Invalid reaction payload']);
+        return;
+    }
+    $now = time();
+    $pdo->prepare("
+        INSERT INTO ticket_meta (ticket_id, message_id, reaction, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE reaction = VALUES(reaction), updated_at = VALUES(updated_at)
+    ")->execute([$tid, $mid, $emoji, $now]);
+    echo json_encode(['status' => true, 'ticket_id' => $tid, 'reaction' => $emoji]);
+    return;
+}
 $action = $data['actions'] ?? '';
 
 function mini_invoices(array $data, string $method): void

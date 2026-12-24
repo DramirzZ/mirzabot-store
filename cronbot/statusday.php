@@ -122,8 +122,63 @@ foreach ($panels as $panel) {
     $textpanel .= sprintf($textbotlang['Admin']['report']['dailyPanelRow'], $panel['name_panel'], $orders, $total_price, $total_volume);
 }
 
-// Daily report text
+// Daily report text + P1.6 extended nightly metrics (first-time buyers, refunds, discounts, per-gateway top-ups)
 $textreport = sprintf($textbotlang['Admin']['report']['dailyBot'], $countextendday, $sumcountextend, $dayListSell, $suminvoiceday, $dayListSelltest, $sumvolume, $usernew);
+
+try {
+    $startTs = strtotime($datefirst);
+    $endTs = strtotime($dateend);
+    // First-time buyers yesterday
+    $ftbStmt = executeQuery($pdo, "
+        SELECT COUNT(*) FROM (
+            SELECT id_user, MIN(time_sell) AS first_buy
+            FROM invoice
+            WHERE status IN ('active', 'end_of_time', 'sendedwarn', 'send_on_hold', 'end_of_volume')
+              AND name_product != :testName
+            GROUP BY id_user
+            HAVING first_buy BETWEEN :sTs AND :eTs
+        ) t
+    ", [':testName' => $textbotlang['common']['labels']['testServiceName'], ':sTs' => $startTs, ':eTs' => $endTs]);
+    $firstTimeBuyers = (int) ($ftbStmt->fetchColumn() ?: 0);
+
+    // Refunds yesterday
+    $refStmt = executeQuery($pdo, "
+        SELECT COUNT(*) AS cnt, COALESCE(SUM(price_product), 0) AS total
+        FROM invoice
+        WHERE status = 'removebyuser' AND (FROM_UNIXTIME(time_sell) BETWEEN :sD AND :eD)
+    ", [':sD' => $datefirst, ':eD' => $dateend]);
+    $refRow = $refStmt->fetch(PDO::FETCH_ASSOC) ?: ['cnt' => 0, 'total' => 0];
+
+    // Discount codes used yesterday
+    $discCount = (int) executeQuery($pdo, "
+        SELECT COUNT(*) FROM invoice
+        WHERE discount_code IS NOT NULL AND discount_code <> '' AND (FROM_UNIXTIME(time_sell) BETWEEN :sD AND :eD)
+    ", [':sD' => $datefirst, ':eD' => $dateend])->fetchColumn();
+
+    // Per-gateway wallet top-ups yesterday
+    $gwRows = executeQuery($pdo, "
+        SELECT Payment_Method, COUNT(*) AS cnt, COALESCE(SUM(price), 0) AS total
+        FROM payment_report
+        WHERE payment_Status = 'paid' AND (REPLACE(time, '/', '-') BETWEEN :sD AND :eD)
+        GROUP BY Payment_Method
+        ORDER BY total DESC
+    ", [':sD' => $datefirst, ':eD' => $dateend])->fetchAll(PDO::FETCH_ASSOC);
+
+    $extraReport = "\n\n📊 <b>گزارش تکمیلی مالی دیشب:</b>\n"
+        . "🆕 خریداران بار اول: <b>{$firstTimeBuyers}</b> نفر\n"
+        . "↩️ مرجوعی/حذف سرویس: <b>" . (int) $refRow['cnt'] . "</b> مورد (<b>" . number_format((int) $refRow['total']) . "</b> تومان)\n"
+        . "🎟 تخفیف‌های استفاده‌شده: <b>{$discCount}</b> مورد\n";
+    if (!empty($gwRows)) {
+        $extraReport .= "💳 <b>شارژ به تفکیک درگاه:</b>\n";
+        foreach ($gwRows as $gr) {
+            $gwName = htmlspecialchars((string) ($gr['Payment_Method'] ?: 'unknown'), ENT_QUOTES, 'UTF-8');
+            $extraReport .= "• {$gwName}: <b>" . (int) $gr['cnt'] . "</b> تراکنش — <b>" . number_format((int) $gr['total']) . "</b> تومان\n";
+        }
+    }
+    $textreport .= $extraReport;
+} catch (Throwable $e) {
+    error_log('statusday extended metrics error: ' . $e->getMessage());
+}
 
 // Send reports to Telegram
 if (!empty($setting['Channel_Report'])) {

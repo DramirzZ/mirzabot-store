@@ -79,6 +79,9 @@ function request_guard(string $location, string $method, string $path, $body = n
     }
 
     $req = new CurlRequest(rtrim($panel['url_panel'], '/') . $path);
+    if (!empty($panel['proxy_url'])) {
+        $req->setProxy((string) $panel['proxy_url']);
+    }
     $req->setHeaders([
         'Accept: application/json',
         'Content-Type: application/json',

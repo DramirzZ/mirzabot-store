@@ -66,6 +66,24 @@ jobs:
               $pack = require "lang/{$l}.php";
               assert(is_array($pack) && !empty($pack["textbot"]["accountWallet"]), "Invalid lang pack: $l");
           }
+          // 6. Maintenance mode, statusnewuser, sales/renew guards, anti-fraud & RBAC checks
+          require "core/MaintenanceGuard.php";
+          assert(bot_is_maintenance_blocked(["Bot_Status" => "maintenance"], false) === true, "Maintenance must block regular users");
+          assert(bot_is_maintenance_blocked(["Bot_Status" => "maintenance"], true) === false, "Maintenance must allow admins");
+          assert(bot_is_maintenance_blocked(["Bot_Status" => "maintenance", "maintenance_until" => time() - 5], false) === false, "Expired maintenance_until must auto-open");
+          $mn = bot_maintenance_notice(["maintenance_message" => "ETA: {eta}", "maintenance_eta" => "15m", "maintenance_support_btn" => "1", "id_support" => "@sup"]);
+          assert(str_contains($mn["text"], "15m") && str_contains((string)$mn["keyboard"], "https://t.me/sup"), "Maintenance notice/buttons failed");
+          assert(bot_newuser_closed_blocked(["statusnewuser" => "onnewuser", "newuser_closed_msg" => "Closed"], false, false) === true, "New user closed block failed");
+          assert(bot_newuser_closed_blocked(["statusnewuser" => "onnewuser", "newuser_closed_msg" => "Closed"], true, false) === false, "Existing user must not be blocked by statusnewuser");
+          assert(bot_sales_enabled(["sales_enabled" => "0"]) === false, "sales_enabled=0 failed");
+          assert(bot_renew_enabled(["renew_enabled" => "0"]) === false, "renew_enabled=0 failed");
+          assert(bot_wallet_only_purchase(["wallet_only_purchase" => "1"]) === true, "wallet_only_purchase failed");
+          $off = bot_apply_card_micro_offset(100000, ["card_micro_offset" => "1"]);
+          assert($off >= 100011 && $off <= 100989, "card_micro_offset out of range");
+          assert(bot_gateway_allowed_for_user(["hidden_gateways" => "[\"zarinpal\"]"], "zarinpal") === false, "hidden_gateways failed");
+          assert(bot_gateway_allowed_for_user([], "tetrapay", 10000, 20000, 100000) === false, "gateway min_amount failed");
+          assert(admin_role_allows_action("receipt_approver", "Confirm_pay_1") === true, "receipt_approver allow failed");
+          assert(admin_role_allows_action("receipt_approver", "delete_panel") === false, "receipt_approver deny failed");
           echo "ALL SMOKE TESTS PASSED\n";
           '
 

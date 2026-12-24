@@ -128,8 +128,14 @@ if (isset($update['message']['successful_payment'])) {
     return;
 }
 #-------------Variable----------#
+require_once __DIR__ . '/core/MaintenanceGuard.php';
 $otherreport = config_get('topic', "otherreport");
-if ($setting['statusnewuser'] == "onnewuser" && !rowExists("user", "id", $from_id)) {
+$isNewUser = !rowExists("user", "id", $from_id);
+if ($isNewUser && bot_newuser_closed_blocked($setting, false, in_array($from_id, $admin_ids))) {
+    sendmessage($from_id, bot_newuser_closed_message($setting), null, 'HTML');
+    return;
+}
+if ($setting['statusnewuser'] == "onnewuser" && $isNewUser) {
     $Response = json_encode([
         'inline_keyboard' => [
             [
@@ -368,6 +374,13 @@ if (intval($user['verify']) == 0 && !in_array($from_id, $admin_ids) && $setting[
 }
 ;
 
+#-----------Bot_Status (BEFORE roll_Status & joinchannel)------------#
+if (bot_is_maintenance_blocked($setting, in_array($from_id, $admin_ids))) {
+    $maint = bot_maintenance_notice($setting, $textbotlang);
+    sendmessage($from_id, $maint['text'], $maint['keyboard'], 'html');
+    return;
+}
+
 #-----------roll------------#
 if ($setting['roll_Status'] == "rolleon" && $user['roll_Status'] == 0 && ($text != $textbotlang['keyboard']['acceptRulesButton'] and $datain != "acceptrule") && !in_array($from_id, $admin_ids)) {
     sendmessage($from_id, $textbotlang['textbot']['rules'], $confrimrolls, 'html');
@@ -381,11 +394,6 @@ if ($text == $textbotlang['keyboard']['acceptRules'] or $datain == "acceptrule")
     return;
 }
 
-#-----------Bot_Status------------#
-if ($setting['Bot_Status'] == "botstatusoff" && !in_array($from_id, $admin_ids)) {
-    sendmessage($from_id, $textbotlang['textbot']['botOff'], null, 'html');
-    return;
-}
 #-----------/start------------#
 if ($user['joinchannel'] != "active") {
     if (count($channels_id) != 0) {
@@ -1423,6 +1431,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $tempArray = [];
         $keyboardsetting = ['inline_keyboard' => []];
         foreach ($keyboarddate as $keyboardtext) {
+            $cbPrefix = (string) ($keyboardtext['callback_data'] ?? '');
+            if ($cbPrefix === 'config_' && isset($marzban['show_config_btn']) && (int) $marzban['show_config_btn'] === 0) {
+                continue;
+            }
+            if ($cbPrefix === 'sublink_' && isset($marzban['show_sub_btn']) && (int) $marzban['show_sub_btn'] === 0) {
+                continue;
+            }
+            if ($cbPrefix === 'removeauto-' && (string) ($setting['hide_stop_service_btn'] ?? '0') === '1') {
+                continue;
+            }
             $tempArray[] = ['text' => $keyboardtext['text'], 'callback_data' => $keyboardtext['callback_data'] . $username];
             if (count($tempArray) == 2 or $keyboardtext['text'] == $textbotlang['users']['status']['btnRefresh']) {
                 $keyboardsetting['inline_keyboard'][] = $tempArray;
@@ -1533,6 +1551,14 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 {$textbotlang['users']['status']['linksub']}
            
 <code>$subscriptionurl</code>";
+        if (!empty($marzban_list_get['sub_domain_2']) && !empty($subscriptionurl)) {
+            $altBase = rtrim((string) $marzban_list_get['sub_domain_2'], '/');
+            $parsedSub = parse_url((string) $subscriptionurl);
+            $subPath = ($parsedSub['path'] ?? '') . (!empty($parsedSub['query']) ? ('?' . $parsedSub['query']) : '');
+            if ($subPath !== '') {
+                $textsub .= "\n\n🌐 <b>لینک جایگزین (دامنه دوم):</b>\n<code>" . htmlspecialchars($altBase . $subPath, ENT_QUOTES, 'UTF-8') . "</code>";
+            }
+        }
         $bakinfos = json_encode([
             'inline_keyboard' => [
                 [
@@ -4008,6 +4034,17 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     step("statusnamecustom", $from_id);
     return;
 } elseif ($text == $textbotlang['textbot']['sell'] || $datain == "buy" || $datain == "buybacktow" || $datain == "buyback" || $text == "/buy" || $text == "buy" || $user['step'] == "statusnamecustom") {
+    if (!in_array($from_id, $admin_ids) && !bot_sales_enabled($setting)) {
+        sendmessage($from_id, '⏸ فروش اشتراک جدید موقتاً متوقف شده است. سرویس‌های فعلی شما بدون اختلال در دسترس هستند.', $keyboard, 'HTML');
+        return;
+    }
+    if (!in_array($from_id, $admin_ids)) {
+        $buyLim = bot_check_daily_buy_limit($pdo, (string) $from_id, $setting);
+        if (!$buyLim['allowed']) {
+            sendmessage($from_id, "⚠️ سقف خرید روزانه شما ({$buyLim['used']}/{$buyLim['limit']}) تکمیل شده است. لطفاً فردا مجدداً تلاش کنید.", $keyboard, 'HTML');
+            return;
+        }
+    }
     if (!check_active_btn($setting['keyboardmain'], "text_sell")) {
         sendmessage($from_id, $textbotlang['users']['buttonDisabled'], null, 'HTML');
         return;
@@ -5479,6 +5516,15 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     sendmessage($from_id, $textbotlang['users']['Balance']['selectPayment'], $step_payment, 'HTML');
     step('get_step_payment', $from_id);
 } elseif (in_array($user['step'], ["get_step_payment", "get_step_payment_buy", "get_step_payment_service"]) && in_array($datain, ["cart_to_offline", "aqayepardakht", "zarinpal", "variza", "tetrapay", "nowpayment", "iranpay1", "iranpay2", "iranpay4", "iranpay3", "digitaltron", "startelegrams"])) {
+    if (in_array($user['step'], ["get_step_payment_buy", "get_step_payment_service"], true) && bot_wallet_only_purchase($setting)) {
+        sendmessage($from_id, '💳 خرید فقط از طریق موجودی کیف پول فعال است. لطفاً ابتدا کیف پول خود را شارژ کنید.', json_encode(['inline_keyboard' => [[['text' => '💳 شارژ کیف پول', 'callback_data' => 'Add_Balance', 'style' => 'success']]]], JSON_UNESCAPED_UNICODE), 'HTML');
+        return;
+    }
+    if ($datain === 'cart_to_offline' && (string) ($setting['card_micro_offset'] ?? '0') === '1' && is_numeric($user['Processing_value'] ?? '')) {
+        $offsetPrice = bot_apply_card_micro_offset((int) $user['Processing_value'], $setting);
+        $user['Processing_value'] = (string) $offsetPrice;
+        update("user", "Processing_value", (string) $offsetPrice, "id", $from_id);
+    }
     if ($user['step'] == "get_step_payment_buy") {
         $pending_order = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
         if ($pending_order == false || $pending_order['Status'] != "unpaid") {
@@ -7139,6 +7185,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $price = $rates['USD'];
     sendmessage($from_id, sprintf($textbotlang['users']['priceArze']['tetherPrice'], $price), null, 'HTML');
 } elseif ($text == $textbotlang['textbot']['extend'] or $datain == "extendbtn") {
+    if (!in_array($from_id, $admin_ids) && !bot_renew_enabled($setting)) {
+        sendmessage($from_id, '⏸ تمدید سرویس موقتاً متوقف شده است. لطفاً کمی بعد مجدداً تلاش کنید.', $keyboard, 'HTML');
+        return;
+    }
     $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold')");
     $stmt->bindParam(':id_user', $from_id);
     $stmt->execute();

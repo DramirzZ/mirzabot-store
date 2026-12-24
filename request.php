@@ -8,6 +8,7 @@ class CurlRequest {
     private $authToken = null;
     private $cookie = null;
     private $verifySsl = true;
+    private $proxyUrl = null;
     public function __construct($url, $verifySsl = null) {
         global $request_exec_timeout;
         $this->url = $url;
@@ -32,6 +33,10 @@ class CurlRequest {
         $this->cookie = $cookieStr;
     }
 
+    public function setProxy(?string $proxyUrl) {
+        $this->proxyUrl = $proxyUrl !== null ? trim($proxyUrl) : null;
+    }
+
     private function prepareHeaders() {
         $headers = $this->headers;
 
@@ -50,6 +55,34 @@ class CurlRequest {
         curl_setopt($ch, CURLOPT_TIMEOUT_MS, $this->timeout);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $this->verifySsl);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $this->verifySsl ? 2 : 0);
+        $proxyToUse = $this->proxyUrl;
+        if (($proxyToUse === null || $proxyToUse === '') && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+            static $panelProxyCache = null;
+            if ($panelProxyCache === null) {
+                $panelProxyCache = [];
+                try {
+                    foreach ($GLOBALS['pdo']->query("SELECT url_panel, proxy_url FROM marzban_panel WHERE proxy_url IS NOT NULL AND proxy_url <> ''")->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+                        $h = strtolower((string) parse_url((string) $pr['url_panel'], PHP_URL_HOST));
+                        if ($h !== '') {
+                            $panelProxyCache[$h] = trim((string) $pr['proxy_url']);
+                        }
+                    }
+                } catch (Throwable $e) {
+                }
+            }
+            $reqHost = strtolower((string) parse_url((string) $this->url, PHP_URL_HOST));
+            if ($reqHost !== '' && isset($panelProxyCache[$reqHost])) {
+                $proxyToUse = $panelProxyCache[$reqHost];
+            }
+        }
+        if (!empty($proxyToUse)) {
+            if (!function_exists('panel_apply_curl_proxy') && is_file(__DIR__ . '/core/MaintenanceGuard.php')) {
+                require_once __DIR__ . '/core/MaintenanceGuard.php';
+            }
+            if (function_exists('panel_apply_curl_proxy')) {
+                panel_apply_curl_proxy($ch, ['proxy_url' => $proxyToUse]);
+            }
+        }
 
         $finalHeaders = $this->prepareHeaders();
         if (!empty($finalHeaders)) {

@@ -70,7 +70,18 @@ function shopNotifyAdminsManualOrder(PDO $pdo, array $order, array $buyer): void
 function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $text, string $datain, $message_id, $keyboard): bool
 {
     shopEnsureSchema($pdo);
-    global $domainhosts;
+    global $domainhosts, $setting, $admin_ids, $textbotlang;
+
+    if (is_file(__DIR__ . '/../core/MaintenanceGuard.php')) {
+        require_once __DIR__ . '/../core/MaintenanceGuard.php';
+        $isAdm = is_array($admin_ids ?? null) && in_array($from_id, $admin_ids);
+        $setArr = is_array($setting ?? null) ? $setting : (function_exists('config_all') ? config_all('setting') : []);
+        if (bot_is_maintenance_blocked($setArr, $isAdm)) {
+            $maint = bot_maintenance_notice($setArr, is_array($textbotlang ?? null) ? $textbotlang : []);
+            sendmessage($from_id, $maint['text'], $maint['keyboard'], 'HTML');
+            return true;
+        }
+    }
 
     $step = (string) ($user['step'] ?? 'home');
 

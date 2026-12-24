@@ -171,6 +171,7 @@ foreach (menuLayoutLoad('wallet', menuDefaultWalletKeyboard()) as $wRow) {
             || menuBtnIsHidden('wallet', $wk)
             || ($wk === 'text_agentpanel' && !$agentPanelAllowed)
             || ($wk === 'text_requestagent' && !$agentRequestAllowed)
+            || ($wk === 'discount' && function_exists('bot_has_active_discount_codes') && !bot_has_active_discount_codes($pdo))
         ) {
             continue;
         }
@@ -323,7 +324,16 @@ $payment_status_nowpayment = getPaySettingValue("statusnowpayment");
 $step_payment = [
     'inline_keyboard' => []
 ];
-if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1 && !menuBtnIsHidden('payment', 'cart_to_cart')) {
+$payAmtCtx = (int) ($users['Processing_value'] ?? 0);
+$gwOk = static function (string $gwKey, string $minKey = '', string $maxKey = '') use ($users, $payAmtCtx): bool {
+    if (!function_exists('bot_gateway_allowed_for_user')) {
+        return true;
+    }
+    $min = $minKey !== '' ? (int) getPaySettingValue($minKey, '0') : 0;
+    $max = $maxKey !== '' ? (int) getPaySettingValue($maxKey, '0') : 0;
+    return bot_gateway_allowed_for_user($users, $gwKey, $payAmtCtx, $min, $max);
+};
+if ($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1 && !menuBtnIsHidden('payment', 'cart_to_cart') && $gwOk('cart_to_cart', 'minbalancecart', 'maxbalancecart')) {
     $cartCfg = menuBtnConfig('payment', 'cart_to_cart', $textbotlang['textbot']['cartToCart'], 'danger');
     if ($PaySettingpv == "oncardpv") {
         $cartBtn = ['text' => $cartCfg['text'], 'url' => "https://t.me/$usernamecart"];
@@ -382,7 +392,7 @@ if ($PaySettingaqayepardakht == "onaqayepardakht") {
         ['text' => $textbotlang['textbot']['aqayePardakht'], 'callback_data' => "aqayepardakht"]
     ];
 }
-if ($zarinpal == "onzarinpal" && !menuBtnIsHidden('payment', 'zarinPal')) {
+if ($zarinpal == "onzarinpal" && !menuBtnIsHidden('payment', 'zarinPal') && $gwOk('zarinpal', 'minbalancezarinpal', 'maxbalancezarinpal')) {
     $step_payment['inline_keyboard'][] = [
         menuInlineBtn('payment', 'zarinPal', $textbotlang['textbot']['zarinPal'], 'zarinpal')
     ];
@@ -404,6 +414,7 @@ $tetrapay = getPaySettingValue("tetrapay_status", "offtetrapay");
 if (
     $tetrapay == "ontetrapay"
     && !menuBtnIsHidden('payment', 'tetrapay')
+    && $gwOk('tetrapay', 'minbalancetetrapay', 'maxbalancetetrapay')
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== ""
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== "0"
 ) {

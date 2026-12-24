@@ -164,15 +164,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pass = (string) ($_POST['password_panel'] ?? '');
         $type = trim((string) ($_POST['type'] ?? 'marzban'));
         $status = ($_POST['status'] ?? 'active') === 'active' ? 'active' : 'inactive';
+        $proxyUrl = trim((string) ($_POST['proxy_url'] ?? ''));
+        $subDom2 = rtrim(trim((string) ($_POST['sub_domain_2'] ?? '')), '/');
+        $showCfgBtn = !empty($_POST['show_config_btn']) ? 1 : 0;
+        $showSubBtn = !empty($_POST['show_sub_btn']) ? 1 : 0;
 
-        $versionPanel = $type === 'pasarguard' ? '1' : '';
         if ($pass !== '') {
             $encPass = function_exists('panel_encrypt_secret') ? panel_encrypt_secret($pass) : $pass;
-            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, password_panel = ?, datelogin = NULL, type = ?, status = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
-                ->execute([$url, $uname, $encPass, $type, $status, $type, $pid]);
+            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, password_panel = ?, datelogin = NULL, type = ?, status = ?, proxy_url = ?, sub_domain_2 = ?, show_config_btn = ?, show_sub_btn = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
+                ->execute([$url, $uname, $encPass, $type, $status, $proxyUrl !== '' ? $proxyUrl : null, $subDom2 !== '' ? $subDom2 : null, $showCfgBtn, $showSubBtn, $type, $pid]);
         } else {
-            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, type = ?, status = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
-                ->execute([$url, $uname, $type, $status, $type, $pid]);
+            $pdo->prepare("UPDATE marzban_panel SET url_panel = ?, username_panel = ?, type = ?, status = ?, proxy_url = ?, sub_domain_2 = ?, show_config_btn = ?, show_sub_btn = ?, version_panel = CASE WHEN ? = 'pasarguard' THEN '1' ELSE version_panel END WHERE id = ?")
+                ->execute([$url, $uname, $type, $status, $proxyUrl !== '' ? $proxyUrl : null, $subDom2 !== '' ? $subDom2 : null, $showCfgBtn, $showSubBtn, $type, $pid]);
         }
         flash('success', $panelLang === 'fa' ? 'تنظیمات پنل ذخیره شد.' : 'Panel settings saved.');
     }
@@ -275,6 +278,10 @@ include __DIR__ . '/inc/layout_head.php';
                                     "user" => (string) ($p["username_panel"] ?? ""),
                                     "type" => (string) $p["type"],
                                     "status" => (string) $p["status"],
+                                    "proxy_url" => (string) ($p["proxy_url"] ?? ""),
+                                    "sub_domain_2" => (string) ($p["sub_domain_2"] ?? ""),
+                                    "show_config_btn" => (int) ($p["show_config_btn"] ?? 1),
+                                    "show_sub_btn" => (int) ($p["show_sub_btn"] ?? 1),
                                 ], JSON_UNESCAPED_UNICODE) ?>)'>✏️</button>
                             </div>
                         </td>
@@ -328,6 +335,21 @@ include __DIR__ . '/inc/layout_head.php';
                         <option value="active"><?= htmlspecialchars(panelShopT('ui_active'), ENT_QUOTES, 'UTF-8') ?></option>
                         <option value="inactive"><?= htmlspecialchars(panelShopT('ui_inactive'), ENT_QUOTES, 'UTF-8') ?></option>
                     </select>
+                </div>
+
+                <div class="field">
+                    <label>Proxy URL (HTTP / SOCKS5 — optional)</label>
+                    <input type="text" name="proxy_url" id="epProxy" class="input mono" dir="ltr" placeholder="socks5h://user:pass@host:1080">
+                </div>
+
+                <div class="field">
+                    <label>Secondary Subscription Domain (optional)</label>
+                    <input type="url" name="sub_domain_2" id="epSubDom2" class="input mono" dir="ltr" placeholder="https://sub2.example.com">
+                </div>
+
+                <div style="display:flex;gap:16px;flex-wrap:wrap">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="show_config_btn" id="epShowCfg" value="1"> Show Config Button</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="show_sub_btn" id="epShowSub" value="1"> Show Sub Link Button</label>
                 </div>
             </div>
             <div class="modal-foot">
@@ -389,6 +411,10 @@ function openEditModal(p) {
   document.getElementById('epUrl').value = p.url;
   document.getElementById('epUser').value = p.user;
   document.getElementById('epStatus').value = p.status;
+  document.getElementById('epProxy').value = p.proxy_url || '';
+  document.getElementById('epSubDom2').value = p.sub_domain_2 || '';
+  document.getElementById('epShowCfg').checked = p.show_config_btn !== 0;
+  document.getElementById('epShowSub').checked = p.show_sub_btn !== 0;
   openModal('editPanelModal');
 }
 

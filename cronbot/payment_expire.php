@@ -9,7 +9,8 @@ require_once __DIR__ . '/../function.php';
 require __DIR__ . '/../vendor/autoload.php';
 $ManagePanel = new ManagePanel();
 $setting = config_all('setting');
-$cutoffTs = time() - 86400;
+$ttlHours = max(1, (int) ($setting['payment_msg_ttl_hours'] ?? 24));
+$cutoffTs = time() - ($ttlHours * 3600);
 $cutoffDash = date('Y-m-d H:i:s', $cutoffTs);
 $cutoffSlash = date('Y/m/d H:i:s', $cutoffTs);
 $stmt = $pdo->prepare("SELECT * FROM payment_report WHERE payment_Status = 'Unpaid' AND (REPLACE(time, '/', '-') < :mp1 OR time < :mp2)");
@@ -21,5 +22,10 @@ while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
     if ($expireStmt->rowCount() === 0) {
         continue;
     }
-    deletemessage($result['id_user'], $result['message_id']);
+    if (!empty($result['message_id'])) {
+        deletemessage($result['id_user'], $result['message_id']);
+    }
+    if (!empty($result['bot_message_id']) && (string) $result['bot_message_id'] !== (string) ($result['message_id'] ?? '')) {
+        deletemessage($result['id_user'], $result['bot_message_id']);
+    }
 }

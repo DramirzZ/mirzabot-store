@@ -35,6 +35,15 @@ $cronStatus['php_cli'] = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
 $cronStatus['pdo_mysql'] = extension_loaded('pdo_mysql');
 
 try {
+    // P0.2: Auto-reopen maintenance mode when maintenance_until timestamp has passed
+    if ($cronStatus['pdo_mysql'] && is_file(dirname($cronbotDir) . '/core/MaintenanceGuard.php')) {
+        require_once dirname($cronbotDir) . '/config.php';
+        require_once dirname($cronbotDir) . '/function.php';
+        require_once dirname($cronbotDir) . '/core/MaintenanceGuard.php';
+        if (isset($pdo) && $pdo instanceof PDO) {
+            bot_maintenance_auto_reopen($pdo);
+        }
+    }
     foreach ($cronStatus['pdo_mysql'] ? mirza_cron_jobs() : [] as $job) {
         $script = $cronbotDir . '/' . $job['job'] . '.php';
         if (!is_file($script)) {

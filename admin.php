@@ -11,6 +11,17 @@ $aboutBotKeyboard = null;
 
 if (!in_array($from_id, $admin_ids))
     return;
+if (is_file(__DIR__ . '/core/MaintenanceGuard.php')) {
+    require_once __DIR__ . '/core/MaintenanceGuard.php';
+    $admRole = (string) ($adminrulecheck['rule'] ?? '');
+    if ($admRole === 'receipt_approver') {
+        $admAction = (string) ($datain !== '' ? $datain : $text);
+        if (!admin_role_allows_action($admRole, $admAction)) {
+            sendmessage($from_id, '⛔ دسترسی شما به نقش «تاییدکننده رسید» محدود است.', null, 'HTML');
+            return;
+        }
+    }
+}
 $domainhostsEscaped = htmlspecialchars($domainhosts, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
 $miniAppInstructionText = sprintf($textbotlang['Admin']['webpanel']['miniAppHelp'], $domainhostsEscaped);

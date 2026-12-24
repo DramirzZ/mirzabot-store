@@ -135,9 +135,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             flash('success', 'تنظیمات درگاه ' . $def['title'] . ' ذخیره شد.');
         }
+    } elseif ($action === 'save_custom_gateway') {
+        $slug = preg_replace('/[^a-z0-9_-]/', '', strtolower(trim((string) ($_POST['cg_slug'] ?? ''))));
+        $name = trim((string) ($_POST['cg_name'] ?? ''));
+        $apiUrl = trim((string) ($_POST['cg_api_url'] ?? ''));
+        $apiKey = trim((string) ($_POST['cg_api_key'] ?? ''));
+        $whSec = trim((string) ($_POST['cg_webhook_secret'] ?? ''));
+        $tpl = trim((string) ($_POST['cg_payload_template'] ?? '{"amount": "{amount}", "order_id": "{order_id}", "callback_url": "{callback_url}"}'));
+        $urlKey = trim((string) ($_POST['cg_response_url_key'] ?? 'payment_url')) ?: 'payment_url';
+        $minAmt = max(0, (int) ($_POST['cg_min_amount'] ?? 0));
+        $maxAmt = max(0, (int) ($_POST['cg_max_amount'] ?? 0));
+        if ($slug !== '' && $name !== '' && preg_match('#^https?://#i', $apiUrl)) {
+            $pdo->prepare("
+                INSERT INTO custom_gateways (slug, name, api_url, api_key, webhook_secret, payload_template, response_url_key, min_amount, max_amount, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ON DUPLICATE KEY UPDATE name=VALUES(name), api_url=VALUES(api_url), api_key=IF(VALUES(api_key)='', api_key, VALUES(api_key)),
+                webhook_secret=IF(VALUES(webhook_secret)='', webhook_secret, VALUES(webhook_secret)), payload_template=VALUES(payload_template),
+                response_url_key=VALUES(response_url_key), min_amount=VALUES(min_amount), max_amount=VALUES(max_amount)
+            ")->execute([$slug, $name, $apiUrl, $apiKey, $whSec, $tpl, $urlKey, $minAmt, $maxAmt]);
+            flash('success', 'درگاه سفارشی ذخیره شد.');
+        } else {
+            flash('error', 'شناسه، نام و آدرس API معتبر الزامی است.');
+        }
+    } elseif ($action === 'delete_custom_gateway') {
+        $cid = (int) ($_POST['cg_id'] ?? 0);
+        if ($cid > 0) {
+            $pdo->prepare("DELETE FROM custom_gateways WHERE id = ? LIMIT 1")->execute([$cid]);
+            flash('success', 'درگاه سفارشی حذف شد.');
+        }
     }
     header('Location: gateways.php');
     exit;
+}
+
+$customGateways = [];
+try {
+    $customGateways = $pdo->query("SELECT * FROM custom_gateways ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
 }
 
 $pageTitle = panelShopT('gw_title');
@@ -218,6 +252,61 @@ include __DIR__ . '/inc/layout_head.php';
             </div>
         </div>
     <?php endforeach; ?>
+</div>
+
+<div class="card" style="margin-top:20px">
+    <div class="card-head">
+        <div>
+            <div class="card-title">🧩 <?= $panelLang === 'fa' ? 'سازنده درگاه سفارشی (Custom Gateway Builder)' : 'Custom Gateway Builder (Generic API / Webhook)' ?></div>
+            <div class="card-subtitle"><?= $panelLang === 'fa' ? 'اتصال هر درگاه جدید با قالب JSON سفارشی ({amount}, {order_id}, {callback_url})' : 'Connect any custom gateway via JSON template ({amount}, {order_id}, {callback_url})' ?></div>
+        </div>
+    </div>
+    <div class="card-body">
+        <form method="POST" class="ui-stack">
+            <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="action" value="save_custom_gateway">
+            <div class="bc-grid">
+                <div class="field"><label>Slug (a-z0-9_-)</label><input type="text" name="cg_slug" class="input mono" dir="ltr" required placeholder="mygateway"></div>
+                <div class="field"><label>Display Name</label><input type="text" name="cg_name" class="input" required placeholder="درگاه اختصاصی"></div>
+                <div class="field"><label>API Endpoint URL</label><input type="url" name="cg_api_url" class="input mono" dir="ltr" required placeholder="https://api.example.com/pay"></div>
+                <div class="field"><label>API Key / Bearer</label><input type="password" name="cg_api_key" class="input mono" dir="ltr"></div>
+                <div class="field"><label>Webhook Secret</label><input type="password" name="cg_webhook_secret" class="input mono" dir="ltr"></div>
+                <div class="field"><label>Response URL JSON Key</label><input type="text" name="cg_response_url_key" class="input mono" dir="ltr" value="payment_url"></div>
+                <div class="field"><label>Min Amount (Toman)</label><input type="number" name="cg_min_amount" class="input mono" dir="ltr" value="20000"></div>
+                <div class="field"><label>Max Amount (Toman)</label><input type="number" name="cg_max_amount" class="input mono" dir="ltr" value="10000000"></div>
+            </div>
+            <div class="field" style="margin-top:10px">
+                <label>Payload JSON Template</label>
+                <textarea name="cg_payload_template" rows="2" class="input mono" dir="ltr">{"amount":"{amount}","order_id":"{order_id}","callback_url":"{callback_url}"}</textarea>
+            </div>
+            <div style="margin-top:12px"><button type="submit" class="btn btn-primary btn-sm">➕ <?= $panelLang === 'fa' ? 'ذخیره درگاه سفارشی' : 'Save Custom Gateway' ?></button></div>
+        </form>
+        <?php if (!empty($customGateways)): ?>
+            <div class="tbl-wrap" style="margin-top:16px">
+                <table class="tbl-sm">
+                    <thead><tr><th>Slug</th><th>Name</th><th>API URL</th><th>Limits</th><th>Action</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($customGateways as $cg): ?>
+                            <tr>
+                                <td class="cm"><?= htmlspecialchars((string) $cg['slug'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string) $cg['name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="cm"><?= htmlspecialchars((string) $cg['api_url'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="cn"><?= number_format((int) $cg['min_amount']) ?> – <?= number_format((int) $cg['max_amount']) ?></td>
+                                <td>
+                                    <form method="POST" style="display:inline">
+                                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="hidden" name="action" value="delete_custom_gateway">
+                                        <input type="hidden" name="cg_id" value="<?= (int) $cg['id'] ?>">
+                                        <button type="submit" class="btn btn-no btn-sm">🗑</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
 </div>
 
 <?php include __DIR__ . '/inc/layout_foot.php'; ?>

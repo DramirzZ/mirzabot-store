@@ -149,6 +149,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     try {
+        if ($action === 'save_maintenance') {
+            $st = (string) ($_POST['Bot_Status'] ?? 'botstatuson');
+            if (!in_array($st, ['botstatuson', 'botstatusoff', 'maintenance'], true)) {
+                $st = 'botstatuson';
+            }
+            config_set('setting', 'Bot_Status', $st);
+            config_set('setting', 'maintenance_message', trim((string) ($_POST['maintenance_message'] ?? '')));
+            config_set('setting', 'maintenance_eta', trim((string) ($_POST['maintenance_eta'] ?? '')));
+            $untilRaw = trim((string) ($_POST['maintenance_until_dt'] ?? ''));
+            $untilTs = $untilRaw !== '' ? (int) strtotime($untilRaw) : 0;
+            config_set('setting', 'maintenance_until', (string) max(0, $untilTs));
+            config_set('setting', 'newuser_closed_msg', trim((string) ($_POST['newuser_closed_msg'] ?? '')));
+            config_set('setting', 'sales_enabled', !empty($_POST['sales_enabled']) ? '1' : '0');
+            config_set('setting', 'renew_enabled', !empty($_POST['renew_enabled']) ? '1' : '0');
+            config_set('setting', 'maintenance_support_btn', !empty($_POST['maintenance_support_btn']) ? '1' : '0');
+            config_set('setting', 'daily_buy_limit', (string) max(0, (int) ($_POST['daily_buy_limit'] ?? 0)));
+            // P1/P2 operational toggles
+            config_set('setting', 'wallet_only_purchase', !empty($_POST['wallet_only_purchase']) ? '1' : '0');
+            config_set('setting', 'card_micro_offset', !empty($_POST['card_micro_offset']) ? '1' : '0');
+            config_set('setting', 'payment_msg_ttl_hours', (string) max(0, (int) ($_POST['payment_msg_ttl_hours'] ?? 0)));
+            config_set('setting', 'first_purchase_discount_pct', (string) max(0, min(90, (int) ($_POST['first_purchase_discount_pct'] ?? 0))));
+            config_set('setting', 'hide_stop_service_btn', !empty($_POST['hide_stop_service_btn']) ? '1' : '0');
+            $safeAudit('bot_control_maintenance', 'config', 'setting');
+            flash('success', panelShopT('bc_saved_ok'));
+            header('Location: bot_control.php?tab=core');
+            exit;
+        }
+
+        if ($action === 'notify_maintenance_users') {
+            require_once __DIR__ . '/../core/MaintenanceGuard.php';
+            $curSet = config_all('setting');
+            $maint = bot_maintenance_notice($curSet);
+            $btnColor = in_array((string) ($_POST['btn_color'] ?? ''), ['primary', 'success', 'danger', ''], true) ? (string) $_POST['btn_color'] : 'primary';
+            $customText = trim((string) ($_POST['broadcast_preview_text'] ?? '')) ?: $maint['text'];
+            $queued = 0;
+            try {
+                $pdo->exec("CREATE TABLE IF NOT EXISTS broadcast_queue (id BIGINT AUTO_INCREMENT PRIMARY KEY, segment VARCHAR(64) NOT NULL DEFAULT 'active', message TEXT NOT NULL, btn_style VARCHAR(20) NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending', created_at INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                $pdo->prepare("INSERT INTO broadcast_queue (segment, message, btn_style, status, created_at) VALUES ('active', ?, ?, 'pending', ?)")
+                    ->execute([$customText, $btnColor, time()]);
+                $queued = 1;
+            } catch (Throwable $e) {
+                error_log('notify_maintenance_users queue error: ' . $e->getMessage());
+            }
+            $safeAudit('notify_maintenance_users', 'broadcast', 'active', ['queued' => $queued]);
+            flash('success', $panelLang === 'fa' ? 'اعلان در صف ارسال به کاربران فعال ثبت شد.' : 'Notification queued for active users.');
+            header('Location: bot_control.php?tab=core');
+            exit;
+        }
+
         if ($action === 'save_core') {
             foreach ($coreSwitches as $sw) {
                 $isOn = !empty($_POST['sw_' . $sw['key']]);
@@ -516,7 +565,117 @@ include __DIR__ . '/inc/layout_head.php';
     <?php endforeach; ?>
 </div>
 
-<?php if ($tab === 'core'): ?>
+<?php if ($tab === 'core'):
+    $mBotStatus = (string) (config_get('setting', 'Bot_Status', 'botstatuson') ?? 'botstatuson');
+    $mMsg = (string) (config_get('setting', 'maintenance_message', '') ?? '');
+    $mEta = (string) (config_get('setting', 'maintenance_eta', '') ?? '');
+    $mUntil = (int) (config_get('setting', 'maintenance_until', '0') ?? 0);
+    $mUntilDt = $mUntil > 0 ? date('Y-m-d\TH:i', $mUntil) : '';
+    $mNewClosed = (string) (config_get('setting', 'newuser_closed_msg', '') ?? '');
+    $mSalesOn = (string) (config_get('setting', 'sales_enabled', '1') ?? '1') !== '0';
+    $mRenewOn = (string) (config_get('setting', 'renew_enabled', '1') ?? '1') !== '0';
+    $mSupBtn = (string) (config_get('setting', 'maintenance_support_btn', '1') ?? '1') === '1';
+    $mDailyLim = (int) (config_get('setting', 'daily_buy_limit', '0') ?? 0);
+    $mWalletOnly = (string) (config_get('setting', 'wallet_only_purchase', '0') ?? '0') === '1';
+    $mMicroOff = (string) (config_get('setting', 'card_micro_offset', '0') ?? '0') === '1';
+    $mMsgTtl = (int) (config_get('setting', 'payment_msg_ttl_hours', '0') ?? 0);
+    $mFirstPct = (int) (config_get('setting', 'first_purchase_discount_pct', '0') ?? 0);
+    $mHideStop = (string) (config_get('setting', 'hide_stop_service_btn', '0') ?? '0') === '1';
+?>
+    <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+            <div>
+                <div class="card-title">🛠 <?= $panelLang === 'fa' ? 'حالت تعمیرات، کنترل فروش و قوانین خرید' : 'Maintenance, Sales Controls & Purchase Guards' ?></div>
+                <div class="card-subtitle"><?= $panelLang === 'fa' ? 'کنترل ۳ حالته ربات، بازگشایی خودکار، سقف خرید روزانه و تنظیمات ضدتقلب' : '3-way bot mode, auto-reopen timer, daily buy limit & anti-fraud controls' ?></div>
+            </div>
+        </div>
+        <div class="card-body">
+            <form method="POST" class="ui-stack">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="save_maintenance">
+                <div class="bc-grid">
+                    <div class="field">
+                        <label>Bot_Status</label>
+                        <select name="Bot_Status" class="select">
+                            <option value="botstatuson" <?= $mBotStatus === 'botstatuson' ? 'selected' : '' ?>>🟢 Active (botstatuson)</option>
+                            <option value="maintenance" <?= $mBotStatus === 'maintenance' ? 'selected' : '' ?>>🟡 Maintenance (maintenance)</option>
+                            <option value="botstatusoff" <?= $mBotStatus === 'botstatusoff' ? 'selected' : '' ?>>🔴 Offline (botstatusoff)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>ETA ({eta} placeholder)</label>
+                        <input type="text" name="maintenance_eta" id="mEtaInp" class="input" value="<?= htmlspecialchars($mEta, ENT_QUOTES, 'UTF-8') ?>" placeholder="مثلاً ۳۰ دقیقه دیگر">
+                    </div>
+                    <div class="field">
+                        <label>Auto-Reopen Time (maintenance_until)</label>
+                        <input type="datetime-local" name="maintenance_until_dt" class="input mono" dir="ltr" value="<?= htmlspecialchars($mUntilDt, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="field">
+                        <label>Daily Buy Limit / User (0 = ∞)</label>
+                        <input type="number" min="0" name="daily_buy_limit" class="input mono" dir="ltr" value="<?= $mDailyLim ?>">
+                    </div>
+                    <div class="field">
+                        <label>First-Purchase Discount % (0-90)</label>
+                        <input type="number" min="0" max="90" name="first_purchase_discount_pct" class="input mono" dir="ltr" value="<?= $mFirstPct ?>">
+                    </div>
+                    <div class="field">
+                        <label>Unpaid Payment Msg TTL (hours, 0 = off)</label>
+                        <input type="number" min="0" name="payment_msg_ttl_hours" class="input mono" dir="ltr" value="<?= $mMsgTtl ?>">
+                    </div>
+                </div>
+                <div class="bc-grid" style="margin-top:12px">
+                    <div class="field">
+                        <label>Maintenance Message (HTML, supports {eta})</label>
+                        <textarea name="maintenance_message" id="mMsgInp" rows="3" class="input" placeholder="🛠 ربات در حال بروزرسانی است. بازگشت: {eta}"><?= htmlspecialchars($mMsg, ENT_QUOTES, 'UTF-8') ?></textarea>
+                    </div>
+                    <div class="field">
+                        <label>Live Preview</label>
+                        <div id="mLivePreview" style="padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--sf2);min-height:76px;font-size:.82rem;white-space:pre-wrap"></div>
+                    </div>
+                </div>
+                <div class="field" style="margin-top:10px">
+                    <label>New-User Closed Message (active when statusnewuser = onnewuser)</label>
+                    <input type="text" name="newuser_closed_msg" class="input" value="<?= htmlspecialchars($mNewClosed, ENT_QUOTES, 'UTF-8') ?>" placeholder="خالی = عضویت باز">
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="sales_enabled" value="1" <?= $mSalesOn ? 'checked' : '' ?>> sales_enabled</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="renew_enabled" value="1" <?= $mRenewOn ? 'checked' : '' ?>> renew_enabled</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="maintenance_support_btn" value="1" <?= $mSupBtn ? 'checked' : '' ?>> maintenance_support_btn</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="wallet_only_purchase" value="1" <?= $mWalletOnly ? 'checked' : '' ?>> wallet_only_purchase</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_micro_offset" value="1" <?= $mMicroOff ? 'checked' : '' ?>> card_micro_offset</label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_stop_service_btn" value="1" <?= $mHideStop ? 'checked' : '' ?>> hide_stop_service_btn</label>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+                    <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </form>
+            <form method="POST" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--bd);display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="notify_maintenance_users">
+                <input type="hidden" name="broadcast_preview_text" id="mBcastHidden" value="">
+                <select name="btn_color" class="select" style="width:auto">
+                    <option value="primary">🔵 Primary Button</option>
+                    <option value="success">🟢 Success Button</option>
+                    <option value="danger">🔴 Danger Button</option>
+                </select>
+                <button type="submit" class="btn btn-ghost btn-sm" onclick="document.getElementById('mBcastHidden').value=document.getElementById('mMsgInp').value">📢 <?= $panelLang === 'fa' ? 'ارسال اعلان به کاربران فعال' : 'Notify all active users' ?></button>
+            </form>
+        </div>
+    </div>
+    <script>
+    (function(){
+      var mInp = document.getElementById('mMsgInp'), eInp = document.getElementById('mEtaInp'), pv = document.getElementById('mLivePreview');
+      if (!mInp || !pv) return;
+      function upd(){
+        var txt = (mInp.value || '🛠 ربات موقتاً در حال بروزرسانی است. بازگشت: {eta}').replaceAll('{eta}', (eInp && eInp.value) ? eInp.value : 'به‌زودی');
+        pv.textContent = txt;
+      }
+      mInp.addEventListener('input', upd);
+      if (eInp) eInp.addEventListener('input', upd);
+      upd();
+    })();
+    </script>
+
     <form method="POST" class="ui-stack">
         <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
         <input type="hidden" name="action" value="save_core">

@@ -33,6 +33,12 @@ function token_panelm($code_panel){
     );
     $curl_token = curl_init($url_get_token);
     curl_setopt_array($curl_token, $options);
+    if (!function_exists('panel_apply_curl_proxy') && is_file(__DIR__ . '/../../core/MaintenanceGuard.php')) {
+        require_once __DIR__ . '/../../core/MaintenanceGuard.php';
+    }
+    if (function_exists('panel_apply_curl_proxy')) {
+        panel_apply_curl_proxy($curl_token, is_array($panel) ? $panel : null);
+    }
     $token = curl_exec($curl_token);
     if (curl_error($curl_token)) {
         $token = [];

@@ -19,6 +19,12 @@ function request_wgmate($location, $method, $path, $body = null)
     if ($body !== null) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
     }
+    if (!function_exists('panel_apply_curl_proxy') && is_file(__DIR__ . '/../../core/MaintenanceGuard.php')) {
+        require_once __DIR__ . '/../../core/MaintenanceGuard.php';
+    }
+    if (function_exists('panel_apply_curl_proxy')) {
+        panel_apply_curl_proxy($ch, is_array($panel) ? $panel : null);
+    }
     $response = curl_exec($ch);
     if ($response === false) {
         $error = curl_error($ch);
