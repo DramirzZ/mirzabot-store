@@ -78,6 +78,67 @@ function payloadHasCustomEmoji(array $datas)
     }
     return false;
 }
+function applyUniformRowButtonStyles($replyMarkup)
+{
+    if (!is_string($replyMarkup) || $replyMarkup === '') {
+        return $replyMarkup;
+    }
+    $markup = json_decode($replyMarkup, true);
+    if (!is_array($markup)) {
+        return $replyMarkup;
+    }
+    $valid = ['primary', 'success', 'danger'];
+    $changed = false;
+    foreach (['inline_keyboard', 'keyboard'] as $markupKey) {
+        if (!isset($markup[$markupKey]) || !is_array($markup[$markupKey])) {
+            continue;
+        }
+        $rowIdx = 0;
+        foreach ($markup[$markupKey] as $rk => $row) {
+            if (!is_array($row) || empty($row)) {
+                continue;
+            }
+            $rowStyle = '';
+            $joinedText = '';
+            $joinedCb = '';
+            foreach ($row as $btn) {
+                if (!is_array($btn)) {
+                    continue;
+                }
+                if ($rowStyle === '' && isset($btn['style']) && in_array($btn['style'], $valid, true)) {
+                    $rowStyle = $btn['style'];
+                }
+                $joinedText .= ' ' . (string) ($btn['text'] ?? '');
+                $joinedCb .= ' ' . (string) ($btn['callback_data'] ?? '');
+            }
+            if ($rowStyle === '') {
+                $hay = mb_strtolower($joinedText . ' ' . $joinedCb, 'UTF-8');
+                if (preg_match('/(بازگشت|لغو|انصراف|حذف|خاموش|رد |خطا|تست|شانس|panic|cancel|delete|backuser|backorder|back_)/u', $hay)) {
+                    $rowStyle = 'danger';
+                } elseif (preg_match('/(خرید|پرداخت|شارژ|تایید|تأیید|روشن|فعال|فروشگاه|تخفیف|buy|pay|confirm|shop_home|add_balance)/u', $hay)) {
+                    $rowStyle = 'success';
+                } else {
+                    $rowStyle = ($rowIdx % 2 === 0) ? 'primary' : 'success';
+                }
+            }
+            foreach ($row as $bk => $btn) {
+                if (!is_array($btn) || !isset($btn['text'])) {
+                    continue;
+                }
+                if (($btn['style'] ?? '') !== $rowStyle) {
+                    $markup[$markupKey][$rk][$bk]['style'] = $rowStyle;
+                    $changed = true;
+                }
+            }
+            $rowIdx++;
+        }
+    }
+    if (!$changed) {
+        return $replyMarkup;
+    }
+    $encoded = json_encode($markup, JSON_UNESCAPED_UNICODE);
+    return $encoded === false ? $replyMarkup : $encoded;
+}
 function applyCustomEmojiPayload(array $datas)
 {
     if (!payloadRendersHtml($datas)) {
@@ -89,6 +150,7 @@ function applyCustomEmojiPayload(array $datas)
     }
     if (isset($datas['reply_markup'])) {
         $datas['reply_markup'] = applyCustomEmojiToMarkup($datas['reply_markup']);
+        $datas['reply_markup'] = applyUniformRowButtonStyles($datas['reply_markup']);
     }
     return $datas;
 }
