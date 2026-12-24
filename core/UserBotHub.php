@@ -206,23 +206,23 @@ function user_hub_menu_payload(string $lang = 'fa'): array
     $on = static fn(string $k): bool => !function_exists('bot_feature_enabled') || bot_feature_enabled($k, true);
     $rows = [];
     if ($on('feature_outage_radar')) {
-        $rows[] = [['text' => $tx['btn_radar'], 'callback_data' => 'user_radar_status']];
+        $rows[] = [['text' => $tx['btn_radar'], 'callback_data' => 'user_radar_status', 'style' => 'primary']];
     }
     if ($on('feature_concierge')) {
-        $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start']];
+        $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start', 'style' => 'success']];
     }
     $pair = [];
     if ($on('feature_account_merge')) {
-        $pair[] = ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp'];
+        $pair[] = ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp', 'style' => 'primary'];
     }
     if ($on('feature_gift_sub')) {
-        $pair[] = ['text' => $tx['btn_gift'], 'callback_data' => 'user_gift_hub'];
+        $pair[] = ['text' => $tx['btn_gift'], 'callback_data' => 'user_gift_hub', 'style' => 'primary'];
     }
     if (!empty($pair)) {
         $rows[] = $pair;
     }
-    $rows[] = [['text' => $tx['btn_paysupport'], 'callback_data' => 'user_paysupport']];
-    $rows[] = [['text' => $tx['btn_back'], 'callback_data' => 'backuser']];
+    $rows[] = [['text' => $tx['btn_paysupport'], 'callback_data' => 'user_paysupport', 'style' => 'danger']];
+    $rows[] = [['text' => $tx['btn_back'], 'callback_data' => 'backuser', 'style' => 'primary']];
 
     return [
         'text'     => $tx['hub_title'],
@@ -345,11 +345,11 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
     }
     if ($publicUrl !== '' && preg_match('#^https?://#i', $publicUrl)) {
         $sep = str_contains($publicUrl, '?') ? '&' : '?';
-        $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l]];
+        $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l, 'style' => 'success']];
     }
     $kb[] = [
-        ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_status'],
-        ['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub'],
+        ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_status', 'style' => 'primary'],
+        ['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub', 'style' => 'primary'],
     ];
 
     return [
@@ -431,8 +431,8 @@ function user_hub_devices_payload(PDO $pdo, array $invoice, string $lang = 'fa')
     $msg .= $tx['dev_hint'];
 
     $kb = [
-        [['text' => $tx['btn_panic'], 'callback_data' => 'panic_reset_' . $invId]],
-        [['text' => $tx['btn_back'], 'callback_data' => 'product_' . $invId]],
+        [['text' => $tx['btn_panic'], 'callback_data' => 'panic_reset_' . $invId, 'style' => 'danger']],
+        [['text' => $tx['btn_back'], 'callback_data' => 'product_' . $invId, 'style' => 'primary']],
     ];
 
     return [

@@ -110,7 +110,7 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
         }
     }
     if ($admin_idss != 0) {
-        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin"];
+        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin", 'style' => 'primary'];
     }
     $keyboard = ['inline_keyboard' => []];
     $keyboardcustom = $trace_keyboard;
@@ -118,7 +118,12 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
         require_once __DIR__ . '/core/UserBotHub.php';
         $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
-        $keyboardcustom[] = [['text' => $hubBtnText, 'callback_data' => 'user_smart_hub']];
+        $hubCfg = menuBtnConfig('main', 'user_smart_hub', $hubBtnText, 'primary');
+        $hubBtn = ['text' => $hubCfg['text'], 'callback_data' => 'user_smart_hub'];
+        if ($hubCfg['style'] !== '') {
+            $hubBtn['style'] = $hubCfg['style'];
+        }
+        $keyboardcustom[] = [$hubBtn];
     }
     if (!empty($temp_addtional_key)) {
         $keyboardcustom[] = $temp_addtional_key;
