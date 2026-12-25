@@ -15,6 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
   csrf_check_post();
   $remark = trim($_POST['remark'] ?? '');
   $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
+  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
+  $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
+  $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
+  $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
+  $maxBuy = max(0, (int) ($_POST['max_buy_per_user'] ?? 0));
   if ($remark === '') {
     flash('error', $textbotlang['panel']['categoryNameRequired']);
     header('Location: category.php');
@@ -26,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
     exit;
   }
   try {
-    db_query($pdo, "INSERT INTO category (remark, parent_id) VALUES (?, ?)", [$remark, $parentId]);
+    db_query($pdo, "INSERT INTO category (remark, parent_id, sales_status, pause_message, hide_in_buy, allow_discount, max_buy_per_user) VALUES (?, ?, ?, ?, ?, ?, ?)", [$remark, $parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $maxBuy]);
     db_query($pdo, "UPDATE category SET display_order = id WHERE id = ?", [$pdo->lastInsertId()]);
     flash('success', $textbotlang['panel']['categoryAdded']);
   } catch (Exception $e) {
@@ -41,6 +46,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
   $cid = (int) ($_POST['edit_id'] ?? 0);
   $remark = trim($_POST['remark'] ?? '');
   $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
+  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
+  $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
+  $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
+  $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
+  $maxBuy = max(0, (int) ($_POST['max_buy_per_user'] ?? 0));
   if ($parentId === $cid) {
     $parentId = 0;
   }
@@ -48,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
     try {
       $pdo->beginTransaction();
       update("category", "remark", $remark, "id", $cid);
-      db_query($pdo, "UPDATE category SET parent_id = ? WHERE id = ?", [$parentId, $cid]);
+      db_query($pdo, "UPDATE category SET parent_id = ?, sales_status = ?, pause_message = ?, hide_in_buy = ?, allow_discount = ?, max_buy_per_user = ? WHERE id = ?", [$parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $maxBuy, $cid]);
       if (isset($_POST['position'])) {
         move_display_order($pdo, 'category', $cid, (int) $_POST['position']);
       }
@@ -144,6 +154,7 @@ include __DIR__ . '/inc/layout_head.php';
           <tr>
             <th style="width:70px">#</th>
             <th><?= $textbotlang['panel']['categoryColName'] ?></th>
+            <th>وضعیت و قوانین فروش</th>
             <th style="width:110px;text-align:left"><?= $textbotlang['panel']['categoryColActions'] ?></th>
           </tr>
         </thead>
@@ -162,6 +173,26 @@ include __DIR__ . '/inc/layout_head.php';
                 <?= htmlspecialchars($c['remark'] ?? '') ?>
                 <?php if ($parentName !== ''): ?>
                   <span class="tag tag-info" style="margin-inline-start:6px">زیرمجموعه: <?= htmlspecialchars($parentName) ?></span>
+                <?php endif; ?>
+              </td>
+              <td>
+                <?php
+                  $cSt = (string) ($c['sales_status'] ?? 'active');
+                  $stTag = match ($cSt) {
+                    'paused'     => ['tag-no', '⏸ فروش و تمدید متوقف'],
+                    'renew_only' => ['tag-warn', '🔄 فقط تمدید'],
+                    default      => ['tag-ok', '🟢 فعال (خرید و تمدید)'],
+                  };
+                ?>
+                <span class="tag <?= $stTag[0] ?>"><?= $stTag[1] ?></span>
+                <?php if (!empty($c['hide_in_buy'])): ?>
+                  <span class="tag tag-plain">مخفی در خرید</span>
+                <?php endif; ?>
+                <?php if (isset($c['allow_discount']) && (int) $c['allow_discount'] === 0): ?>
+                  <span class="tag tag-plain">بدون تخفیف</span>
+                <?php endif; ?>
+                <?php if (!empty($c['max_buy_per_user'])): ?>
+                  <span class="tag tag-info">سقف: <?= (int) $c['max_buy_per_user'] ?></span>
                 <?php endif; ?>
               </td>
               <td>
@@ -209,6 +240,26 @@ include __DIR__ . '/inc/layout_head.php';
               <?php endforeach; ?>
             </select>
           </div>
+          <div class="field full">
+            <label>وضعیت فروش دسته‌بندی</label>
+            <select name="sales_status" class="select">
+              <option value="active">🟢 فعال (فروش جدید + تمدید)</option>
+              <option value="renew_only">🔄 فقط تمدید (خرید جدید بسته)</option>
+              <option value="paused">⏸ متوقف کامل (فروش و تمدید بسته)</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)</label>
+            <input type="text" name="pause_message" class="input" placeholder="مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است">
+          </div>
+          <div class="field full">
+            <label>سقف خرید هر کاربر از این دسته (۰ = نامحدود)</label>
+            <input type="number" min="0" name="max_buy_per_user" class="input mono" dir="ltr" value="0">
+          </div>
+          <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" value="1"> مخفی در لیست خرید جدید</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" value="1" checked> اجازه اعمال کد تخفیف</label>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -248,6 +299,26 @@ include __DIR__ . '/inc/layout_head.php';
             <label><?= $textbotlang['panel']['categoryFieldPosition'] ?></label>
             <input type="number" name="position" id="edit_position" class="input" min="1" max="<?= count($categories) ?>" required>
           </div>
+          <div class="field full">
+            <label>وضعیت فروش دسته‌بندی</label>
+            <select name="sales_status" id="edit_sales_status" class="select">
+              <option value="active">🟢 فعال (فروش جدید + تمدید)</option>
+              <option value="renew_only">🔄 فقط تمدید (خرید جدید بسته)</option>
+              <option value="paused">⏸ متوقف کامل (فروش و تمدید بسته)</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)</label>
+            <input type="text" name="pause_message" id="edit_pause_message" class="input" placeholder="مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است">
+          </div>
+          <div class="field full">
+            <label>سقف خرید هر کاربر از این دسته (۰ = نامحدود)</label>
+            <input type="number" min="0" name="max_buy_per_user" id="edit_max_buy_per_user" class="input mono" dir="ltr" value="0">
+          </div>
+          <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" id="edit_hide_in_buy" value="1"> مخفی در لیست خرید جدید</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" id="edit_allow_discount" value="1"> اجازه اعمال کد تخفیف</label>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -263,6 +334,11 @@ window.openEditModal = function(c) {
   document.getElementById('edit_id').value = c.id || '';
   document.getElementById('edit_remark').value = c.remark || '';
   document.getElementById('edit_position').value = c.position || '';
+  document.getElementById('edit_sales_status').value = c.sales_status || 'active';
+  document.getElementById('edit_pause_message').value = c.pause_message || '';
+  document.getElementById('edit_max_buy_per_user').value = c.max_buy_per_user || 0;
+  document.getElementById('edit_hide_in_buy').checked = String(c.hide_in_buy || '0') === '1';
+  document.getElementById('edit_allow_discount').checked = String(c.allow_discount ?? '1') !== '0';
   var pSel = document.getElementById('edit_parent_id');
   if (pSel) {
     pSel.value = String(c.parent_id || 0);

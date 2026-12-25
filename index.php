@@ -4287,11 +4287,17 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     Editmessagetext($from_id, $message_id, $textbotlang['users']['extend']['selectservice'], KeyboardCategory($nameloc['Service_location'], $user['agent'], "product_" . $nameloc['id_invoice'], "extcategorynames_"));
 } elseif (preg_match('/^extcategorynames_(\d+)$/', $datain, $dataget)) {
-    $catname = select("category", "remark", "id", $dataget[1], "select")['remark'] ?? null;
+    $extCatRow = select("category", "*", "id", $dataget[1], "select");
+    $catname = $extCatRow['remark'] ?? null;
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'] ?? '', "select");
     if ($catname === null || !$nameloc || !invoiceBelongsToUser($nameloc, $from_id)) {
         sendmessage($from_id, $textbotlang['users']['extend']['error'], null, 'HTML');
+        return;
+    }
+    if (($extCatRow['sales_status'] ?? 'active') === 'paused' && !in_array($from_id, $admin_ids)) {
+        $pMsg = trim((string) ($extCatRow['pause_message'] ?? '')) ?: '⛔ فروش و تمدید این دسته‌بندی موقتاً متوقف شده است.';
+        sendmessage($from_id, $pMsg, null, 'HTML');
         return;
     }
     Editmessagetext($from_id, $message_id, $textbotlang['users']['extend']['selectservice'], extend_product_keyboard($nameloc, $user, $catname, $userdate['extmonth'] ?? null, "extendcatback"));
@@ -4300,6 +4306,32 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $catRow = select("category", "*", "id", $catId, "select");
     $categorynames = $catRow['remark'] ?? '';
     $parentCatId = (int) ($catRow['parent_id'] ?? 0);
+    if (is_array($catRow) && !in_array($from_id, $admin_ids)) {
+        $cSt = (string) ($catRow['sales_status'] ?? 'active');
+        if ($cSt === 'paused') {
+            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: '⛔ فروش این دسته‌بندی موقتاً متوقف شده است.';
+            sendmessage($from_id, $pMsg, null, 'HTML');
+            return;
+        }
+        if ($cSt === 'renew_only') {
+            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: '🔄 فروش اشتراک جدید برای این دسته‌بندی بسته است و فقط برای تمدید سرویس‌های فعلی فعال می‌باشد.';
+            sendmessage($from_id, $pMsg, null, 'HTML');
+            return;
+        }
+        $catMaxBuy = (int) ($catRow['max_buy_per_user'] ?? 0);
+        if ($catMaxBuy > 0 && $categorynames !== '') {
+            $cCntStmt = $pdo->prepare("
+                SELECT COUNT(*) FROM invoice i
+                INNER JOIN product p ON p.name_product = i.name_product AND (p.Location = i.Service_location OR p.Location = '/all')
+                WHERE i.id_user = ? AND i.Status IN ('active','end_of_time','end_of_volume') AND p.category = ?
+            ");
+            $cCntStmt->execute([$from_id, $categorynames]);
+            if ((int) $cCntStmt->fetchColumn() >= $catMaxBuy) {
+                sendmessage($from_id, "⚠️ سقف خرید مجاز از دسته‌بندی <b>" . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . "</b> ({$catMaxBuy} عدد) برای شما تکمیل شده است.", null, 'HTML');
+                return;
+            }
+        }
+    }
     $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
     if (!is_array($userdate) || empty($userdate['name_panel'])) {
         Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_panel_user);

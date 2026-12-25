@@ -1578,7 +1578,15 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
 
     $list_category = ['inline_keyboard' => []];
     $catStyles = menuStylesLoad()['vpn_cat'] ?? [];
+    $isExtendFlow = ($callbackPrefix === 'extcategorynames_');
     foreach ($childrenMap[$parentId] ?? [] as $row) {
+        $catSalesStatus = (string) ($row['sales_status'] ?? 'active');
+        if ($catSalesStatus === 'paused') {
+            continue;
+        }
+        if (!$isExtendFlow && ($catSalesStatus === 'renew_only' || !empty($row['hide_in_buy']))) {
+            continue;
+        }
         if (!empty($catStyles[(string) $row['id']]['hidden']) || !$hasProductsTree($row)) {
             continue;
         }
