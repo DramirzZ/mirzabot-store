@@ -4031,6 +4031,13 @@ if ($datain == "start" || $text == "start") {
                 ]);
             }
         } else {
+            $backinfoss = json_encode([
+                'inline_keyboard' => [
+                    [
+                        ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "helpbtn", 'style' => 'danger'],
+                    ]
+                ]
+            ], JSON_UNESCAPED_UNICODE);
             sendmessage($from_id, $helpdata['Description_os'], $backinfoss, 'HTML');
         }
     }
