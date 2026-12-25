@@ -550,6 +550,41 @@ function bot_t(string $key, ?string $lang = null, array $vars = []): string
             'ru' => '🏪 Управление магазином',
             'zh' => '🏪 商城管理',
         ],
+        'gift_detected' => [
+            'fa' => "🎁 کد هدیه اشتراک شناسایی شد: <code>{code}</code>\nبرای فعال‌سازی، کد را با دستور <code>/redeemgift {code}</code> ارسال کنید.",
+            'en' => "🎁 Gift subscription code detected: <code>{code}</code>\nSend <code>/redeemgift {code}</code> to redeem it.",
+            'ar' => "🎁 تم اكتشاف كود اشتراك هدية: <code>{code}</code>\nأرسل <code>/redeemgift {code}</code> لتفعيله.",
+            'ru' => "🎁 Обнаружен подарочный код подписки: <code>{code}</code>\nОтправьте <code>/redeemgift {code}</code> для активации.",
+            'zh' => "🎁 检测到礼品订阅码：<code>{code}</code>\n请发送 <code>/redeemgift {code}</code> 进行兑换。",
+        ],
+        'custom_vol_tag' => [
+            'fa' => '🎛 حجم دلخواه',
+            'en' => '🎛 Custom Volume',
+            'ar' => '🎛 حجم مخصص',
+            'ru' => '🎛 Свой объём',
+            'zh' => '🎛 自定义流量',
+        ],
+        'paysupport_default' => [
+            'fa' => '💬 برای پیگیری تراکنش‌ها و پشتیبانی پرداخت، شناسه سفارش یا رسید خود را به بخش پشتیبانی ارسال کنید.',
+            'en' => '💬 For payment tracking and billing support, send your order ID or receipt to support.',
+            'ar' => '💬 لمتابعة المدفوعات ودعم الفواتير، أرسل رقم الطلب أو الإيصال إلى الدعم الفني.',
+            'ru' => '💬 Для проверки платежей отправьте номер заказа или чек в поддержку.',
+            'zh' => '💬 如需查询支付记录或账单支持，请将订单号或付款凭证发送给客服。',
+        ],
+        'alt_sub_link' => [
+            'fa' => '🌐 <b>لینک جایگزین (دامنه دوم):</b>',
+            'en' => '🌐 <b>Backup Link (Secondary Domain):</b>',
+            'ar' => '🌐 <b>رابط بديل (النطاق الثاني):</b>',
+            'ru' => '🌐 <b>Резервная ссылка (второй домен):</b>',
+            'zh' => '🌐 <b>备用订阅链接（第二域名）：</b>',
+        ],
+        'tetrapay_bot_btn' => [
+            'fa' => '🤖 پرداخت در ربات تتراپی',
+            'en' => '🤖 Pay via TetraPay Bot',
+            'ar' => '🤖 الدفع عبر بوت تترابي',
+            'ru' => '🤖 Оплатить в боте TetraPay',
+            'zh' => '🤖 通过 TetraPay 机器人支付',
+        ],
     ];
     $txt = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;
     foreach ($vars as $vk => $vv) {

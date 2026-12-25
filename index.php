@@ -324,7 +324,7 @@ if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage
     }
     if (str_starts_with($affiliatesid, 'gift_') && bot_feature_enabled('feature_gift_sub', true)) {
         $giftCode = strtoupper(substr($affiliatesid, 5));
-        sendmessage($from_id, "🎁 کد هدیه اشتراک شناسایی شد: <code>{$giftCode}</code>\nبرای فعال‌سازی، کد را با دستور <code>/redeemgift {$giftCode}</code> ارسال کنید.", $keyboard, 'HTML');
+        sendmessage($from_id, bot_t('gift_detected', $user['lang'] ?? 'fa', ['code' => htmlspecialchars($giftCode, ENT_QUOTES, 'UTF-8')]), $keyboard, 'HTML');
         step('home', $from_id);
         return;
     }
@@ -622,7 +622,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $kb = [];
     foreach ($recs as $idx => $rec) {
         $isCustom = !empty($rec['is_custom_volume']);
-        $volTxt = $isCustom ? '🎛 حجم دلخواه' : ((float) $rec['Volume_constraint'] > 0 ? ($rec['Volume_constraint'] . ' GB') : '∞');
+        $volTxt = $isCustom ? bot_t('custom_vol_tag', $uLang) : ((float) $rec['Volume_constraint'] > 0 ? ($rec['Volume_constraint'] . ' GB') : '∞');
         $daysVal = (int) ($rec['Service_time'] ?? 0);
         $daysTxt = $daysVal > 0 ? (" · ⏳ {$daysVal}d") : '';
         $priceTxt = number_format((int) $rec['price_product']) . ($isCustom ? ' T/GB' : ' T');
@@ -672,7 +672,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $tx = user_hub_texts((string) ($user['lang'] ?? 'fa'));
     $psText = (string) config_get('setting', 'paysupport_text', '');
     if ($psText === '') {
-        $psText = "💬 برای پیگیری تراکنش‌ها و پشتیبانی پرداخت، شناسه سفارش یا رسید خود را به بخش پشتیبانی ارسال کنید.";
+        $psText = bot_t('paysupport_default', (string) ($user['lang'] ?? 'fa'));
     }
     Editmessagetext($from_id, $message_id, $psText, json_encode(['inline_keyboard' => [[['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub']]]], JSON_UNESCAPED_UNICODE));
     return;
@@ -1581,7 +1581,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             $parsedSub = parse_url((string) $subscriptionurl);
             $subPath = ($parsedSub['path'] ?? '') . (!empty($parsedSub['query']) ? ('?' . $parsedSub['query']) : '');
             if ($subPath !== '') {
-                $textsub .= "\n\n🌐 <b>لینک جایگزین (دامنه دوم):</b>\n<code>" . htmlspecialchars($altBase . $subPath, ENT_QUOTES, 'UTF-8') . "</code>";
+                $textsub .= "\n\n" . bot_t('alt_sub_link', $user['lang'] ?? 'fa') . "\n<code>" . htmlspecialchars($altBase . $subPath, ENT_QUOTES, 'UTF-8') . "</code>";
             }
         }
         $bakinfos = json_encode([
@@ -1797,7 +1797,11 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             'parse_mode' => 'HTML',
         ]);
     }
-    sendmessage($nameloc['id_user'], "✅ سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> حذف شد و مبلغ <b>{$amtFmt} تومان</b> به کیف پول شما واریز شد.", null, 'HTML');
+    $ownerRowCustom = select("user", "lang", "id", $nameloc['id_user'], "select");
+    $ownerLangCustom = (string) ($ownerRowCustom['lang'] ?? 'fa');
+    $userCustomMsg = bot_t('refund_done_user', $ownerLangCustom, ['user' => htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8')])
+        . ($refundAmt > 0 ? bot_t('refund_done_user_amt', $ownerLangCustom, ['amount' => $amtFmt]) : '');
+    sendmessage($nameloc['id_user'], $userCustomMsg, null, 'HTML');
     return;
 } elseif (preg_match('/removeauto-(\w+)/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
@@ -5877,7 +5881,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             [['text' => $textbotlang['users']['Balance']['payments'], 'url' => $pay['pay_url']]]
         ];
         if (!empty($pay['bot_pay_url'])) {
-            $payButtons[] = [['text' => '🤖 پرداخت در ربات تتراپی', 'url' => $pay['bot_pay_url']]];
+            $payButtons[] = [['text' => bot_t('tetrapay_bot_btn', $user['lang'] ?? 'fa'), 'url' => $pay['bot_pay_url']]];
         }
         $paymentkeyboard = json_encode(['inline_keyboard' => $payButtons]);
         $price_format = number_format($user['Processing_value'], 0);
