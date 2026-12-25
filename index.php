@@ -5899,34 +5899,27 @@ if ($datain == "start" || $text == "start") {
             'zh' => '💵 复制金额(Rial)',
             default => '💵 کپی مبلغ (ریال)',
         };
-        if ($setting['statuscopycart'] == "1") {
-            $sendresidcart = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => $textbotlang['keyboard']['copyCardNumber'], 'copy_text' => ["text" => $card_number], 'style' => 'primary'],
-                    ],
-                    [
-                        ['text' => $copyTomanLbl, 'copy_text' => ["text" => $price_toman_str], 'style' => 'primary'],
-                        ['text' => $copyRialLbl, 'copy_text' => ["text" => (string) $price_copy], 'style' => 'primary'],
-                    ],
-                    [
-                        ['text' => $paidBtnLbl, 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'success'],
-                    ],
+        $copyCardLbl = match ($uLangCard) {
+            'en' => '💳 Copy Card Number',
+            'ar' => '💳 نسخ رقم البطاقة',
+            'ru' => '💳 Копировать карту',
+            'zh' => '💳 复制卡号',
+            default => '💳 کپی شماره کارت',
+        };
+        $sendresidcart = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => $copyCardLbl, 'copy_text' => ["text" => $card_number], 'style' => 'primary'],
                 ],
-            ], JSON_UNESCAPED_UNICODE);
-        } else {
-            $sendresidcart = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => $copyTomanLbl, 'copy_text' => ["text" => $price_toman_str], 'style' => 'primary'],
-                        ['text' => $copyRialLbl, 'copy_text' => ["text" => (string) $price_copy], 'style' => 'primary'],
-                    ],
-                    [
-                        ['text' => $paidBtnLbl, 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'success'],
-                    ],
+                [
+                    ['text' => $copyTomanLbl, 'copy_text' => ["text" => $price_toman_str], 'style' => 'primary'],
+                    ['text' => $copyRialLbl, 'copy_text' => ["text" => (string) $price_copy], 'style' => 'primary'],
                 ],
-            ], JSON_UNESCAPED_UNICODE);
-        }
+                [
+                    ['text' => $paidBtnLbl, 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'success'],
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
         $gethelp = config_get('pay', "helpcart");
         if ($gethelp != 2) {
             $data = json_decode($gethelp, true);
