@@ -1484,6 +1484,44 @@ function linkPaymentToOrder(string $order_id, $user): void
         step('home', $user['id']);
     }
 }
+function formatUserServiceListButton(array $row, bool $showCustomName = false, string $lang = 'fa'): array
+{
+    $st = strtolower(trim((string) ($row['Status'] ?? ($row['status'] ?? 'active'))));
+    $notePart = ($showCustomName && !empty($row['note'])) ? (' | ' . (string) $row['note']) : '';
+    $uname = (string) ($row['username'] ?? '');
+
+    if ($st === 'active') {
+        return [
+            'text' => '🟢 ' . $uname . $notePart,
+            'callback_data' => 'product_' . $row['id_invoice'],
+            'style' => 'success',
+        ];
+    }
+    if ($st === 'send_on_hold') {
+        $tag = match ($lang) { 'en' => 'On Hold', 'ar' => 'معلق', 'ru' => 'Ожидание', 'zh' => '待激活', default => 'در انتظار اتصال' };
+        return [
+            'text' => '⏸ ' . $uname . $notePart . ' (' . $tag . ')',
+            'callback_data' => 'product_' . $row['id_invoice'],
+            'style' => 'primary',
+        ];
+    }
+    if ($st === 'sendedwarn') {
+        return [
+            'text' => '⚠️ ' . $uname . $notePart,
+            'callback_data' => 'product_' . $row['id_invoice'],
+            'style' => 'primary',
+        ];
+    }
+    $expTag = ($st === 'end_of_volume')
+        ? match ($lang) { 'en' => 'Out of Data', 'ar' => 'نفد الحجم', 'ru' => 'Нет трафика', 'zh' => '流量已尽', default => 'اتمام حجم' }
+        : match ($lang) { 'en' => 'Expired', 'ar' => 'منتهي', 'ru' => 'Истёк', 'zh' => '已过期', default => 'منقضی' };
+    return [
+        'text' => '🔴 ' . $uname . $notePart . ' (' . $expTag . ')',
+        'callback_data' => 'product_' . $row['id_invoice'],
+        'style' => 'danger',
+    ];
+}
+
 function formatAdminReceiptCard(array $PaymentReport, ?array $userRow, array $paymentOrder, string $firstName = '', string $note = '', ?string $approvedByAdmin = null): string
 {
     global $usernamebot;

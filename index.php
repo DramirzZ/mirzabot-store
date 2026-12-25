@@ -845,32 +845,15 @@ if ($datain == "start" || $text == "start") {
     $keyboardlists = [
         'inline_keyboard' => [],
     ];
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY time_sell DESC LIMIT :start_index, :items_per_page");
+    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY (status = 'active') DESC, time_sell DESC LIMIT :start_index, :items_per_page");
     $stmt->bindParam(':from_id', $from_id, PDO::PARAM_STR);
     $stmt->bindParam(':start_index', $start_index, PDO::PARAM_INT);
     $stmt->bindParam(':items_per_page', $items_per_page, PDO::PARAM_INT);
     $stmt->execute();
-    if ($setting['statusnamecustom'] == 'onnamecustom') {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $data = "";
-            if ($row != null)
-                $data = " | {$row['note']}";
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . $data . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
-    } else {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
+    $showCustomName = ($setting['statusnamecustom'] == 'onnamecustom');
+    $uLangSvc = (string) ($user['lang'] ?? 'fa');
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $keyboardlists['inline_keyboard'][] = [formatUserServiceListButton($row, $showCustomName, $uLangSvc)];
     }
     $pagination_buttons = [
         [
@@ -910,32 +893,15 @@ if ($datain == "start" || $text == "start") {
     $keyboardlists = [
         'inline_keyboard' => [],
     ];
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY time_sell DESC LIMIT :start_index, :items_per_page");
+    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY (status = 'active') DESC, time_sell DESC LIMIT :start_index, :items_per_page");
     $stmt->bindParam(':from_id', $from_id, PDO::PARAM_STR);
     $stmt->bindParam(':start_index', $start_index, PDO::PARAM_INT);
     $stmt->bindParam(':items_per_page', $items_per_page, PDO::PARAM_INT);
     $stmt->execute();
-    if ($setting['statusnamecustom'] == 'onnamecustom') {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $data = "";
-            if ($row != null)
-                $data = " | {$row['note']}";
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . $data . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
-    } else {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
+    $showCustomName = ($setting['statusnamecustom'] == 'onnamecustom');
+    $uLangSvc = (string) ($user['lang'] ?? 'fa');
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $keyboardlists['inline_keyboard'][] = [formatUserServiceListButton($row, $showCustomName, $uLangSvc)];
     }
     $pagination_buttons = [
         [
@@ -979,32 +945,15 @@ if ($datain == "start" || $text == "start") {
     $keyboardlists = [
         'inline_keyboard' => [],
     ];
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY time_sell DESC LIMIT :start_index, :items_per_page");
+    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :from_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') ORDER BY (status = 'active') DESC, time_sell DESC LIMIT :start_index, :items_per_page");
     $stmt->bindParam(':from_id', $from_id, PDO::PARAM_STR);
     $stmt->bindParam(':start_index', $start_index, PDO::PARAM_INT);
     $stmt->bindParam(':items_per_page', $items_per_page, PDO::PARAM_INT);
     $stmt->execute();
-    if ($setting['statusnamecustom'] == 'onnamecustom') {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $data = "";
-            if ($row != null)
-                $data = " | {$row['note']}";
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . $data . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
-    } else {
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $keyboardlists['inline_keyboard'][] = [
-                [
-                    'text' => "✨" . $row['username'] . "✨",
-                    'callback_data' => "product_" . $row['id_invoice']
-                ],
-            ];
-        }
+    $showCustomName = ($setting['statusnamecustom'] == 'onnamecustom');
+    $uLangSvc = (string) ($user['lang'] ?? 'fa');
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $keyboardlists['inline_keyboard'][] = [formatUserServiceListButton($row, $showCustomName, $uLangSvc)];
     }
     $pagination_buttons = [
         [
@@ -1178,27 +1127,10 @@ if ($datain == "start" || $text == "start") {
         $keyboardlists = [
             'inline_keyboard' => [],
         ];
-        if ($setting['statusnamecustom'] == 'onnamecustom') {
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $data = "";
-                if ($row != null)
-                    $data = " | {$row['note']}";
-                $keyboardlists['inline_keyboard'][] = [
-                    [
-                        'text' => "✨" . $row['username'] . $data . "✨",
-                        'callback_data' => "product_" . $row['id_invoice']
-                    ],
-                ];
-            }
-        } else {
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $keyboardlists['inline_keyboard'][] = [
-                    [
-                        'text' => "✨" . $row['username'] . "✨",
-                        'callback_data' => "product_" . $row['id_invoice']
-                    ],
-                ];
-            }
+        $showCustomName = ($setting['statusnamecustom'] == 'onnamecustom');
+        $uLangSvc = (string) ($user['lang'] ?? 'fa');
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $keyboardlists['inline_keyboard'][] = [formatUserServiceListButton($row, $showCustomName, $uLangSvc)];
         }
         $backuser = [
             [
