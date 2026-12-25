@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
   $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
   $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
   $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
+  $allowChangeLoc = !empty($_POST['allow_change_location']) ? 1 : 0;
   $maxBuy = max(0, (int) ($_POST['max_buy_per_user'] ?? 0));
   if ($remark === '') {
     flash('error', $textbotlang['panel']['categoryNameRequired']);
@@ -31,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
     exit;
   }
   try {
-    db_query($pdo, "INSERT INTO category (remark, parent_id, sales_status, pause_message, hide_in_buy, allow_discount, max_buy_per_user) VALUES (?, ?, ?, ?, ?, ?, ?)", [$remark, $parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $maxBuy]);
+    db_query($pdo, "INSERT INTO category (remark, parent_id, sales_status, pause_message, hide_in_buy, allow_discount, allow_change_location, max_buy_per_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [$remark, $parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $allowChangeLoc, $maxBuy]);
     db_query($pdo, "UPDATE category SET display_order = id WHERE id = ?", [$pdo->lastInsertId()]);
     flash('success', $textbotlang['panel']['categoryAdded']);
   } catch (Exception $e) {
@@ -50,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
   $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
   $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
   $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
+  $allowChangeLoc = !empty($_POST['allow_change_location']) ? 1 : 0;
   $maxBuy = max(0, (int) ($_POST['max_buy_per_user'] ?? 0));
   if ($parentId === $cid) {
     $parentId = 0;
@@ -58,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
     try {
       $pdo->beginTransaction();
       update("category", "remark", $remark, "id", $cid);
-      db_query($pdo, "UPDATE category SET parent_id = ?, sales_status = ?, pause_message = ?, hide_in_buy = ?, allow_discount = ?, max_buy_per_user = ? WHERE id = ?", [$parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $maxBuy, $cid]);
+      db_query($pdo, "UPDATE category SET parent_id = ?, sales_status = ?, pause_message = ?, hide_in_buy = ?, allow_discount = ?, allow_change_location = ?, max_buy_per_user = ? WHERE id = ?", [$parentId, $salesStatus, $pauseMsg !== '' ? $pauseMsg : null, $hideInBuy, $allowDiscount, $allowChangeLoc, $maxBuy, $cid]);
       if (isset($_POST['position'])) {
         move_display_order($pdo, 'category', $cid, (int) $_POST['position']);
       }
@@ -192,6 +194,9 @@ include __DIR__ . '/inc/layout_head.php';
                 <?php if (isset($c['allow_discount']) && (int) $c['allow_discount'] === 0): ?>
                   <span class="tag tag-plain"><?= $panelLang === 'fa' ? 'بدون تخفیف' : 'No Discount' ?></span>
                 <?php endif; ?>
+                <?php if (!empty($c['allow_change_location'])): ?>
+                  <span class="tag tag-ok"><?= $panelLang === 'fa' ? '🌍 تغییر لوکیشن' : '🌍 Change Location' ?></span>
+                <?php endif; ?>
                 <?php if (!empty($c['max_buy_per_user'])): ?>
                   <span class="tag tag-info"><?= $panelLang === 'fa' ? 'سقف:' : 'Limit:' ?> <?= (int) $c['max_buy_per_user'] ?></span>
                 <?php endif; ?>
@@ -261,6 +266,7 @@ include __DIR__ . '/inc/layout_head.php';
           <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
             <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" value="1"> <?= $panelLang === 'fa' ? 'مخفی در لیست خرید جدید' : 'Hide in New Purchase List' ?></label>
             <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" value="1" checked> <?= $panelLang === 'fa' ? 'اجازه اعمال کد تخفیف' : 'Allow Discount Codes' ?></label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_change_location" value="1"> <?= $panelLang === 'fa' ? '🌍 اجازه تغییر لوکیشن' : '🌍 Allow Change Location' ?></label>
           </div>
         </div>
       </div>
@@ -321,6 +327,7 @@ include __DIR__ . '/inc/layout_head.php';
           <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
             <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" id="edit_hide_in_buy" value="1"> <?= $panelLang === 'fa' ? 'مخفی در لیست خرید جدید' : 'Hide in New Purchase List' ?></label>
             <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" id="edit_allow_discount" value="1"> <?= $panelLang === 'fa' ? 'اجازه اعمال کد تخفیف' : 'Allow Discount Codes' ?></label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_change_location" id="edit_allow_change_location" value="1"> <?= $panelLang === 'fa' ? '🌍 اجازه تغییر لوکیشن' : '🌍 Allow Change Location' ?></label>
           </div>
         </div>
       </div>
@@ -342,6 +349,7 @@ window.openEditModal = function(c) {
   document.getElementById('edit_max_buy_per_user').value = c.max_buy_per_user || 0;
   document.getElementById('edit_hide_in_buy').checked = String(c.hide_in_buy || '0') === '1';
   document.getElementById('edit_allow_discount').checked = String(c.allow_discount ?? '1') !== '0';
+  document.getElementById('edit_allow_change_location').checked = String(c.allow_change_location || '0') === '1';
   var pSel = document.getElementById('edit_parent_id');
   if (pSel) {
     pSel.value = String(c.parent_id || 0);

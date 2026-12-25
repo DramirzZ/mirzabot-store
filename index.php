@@ -1397,6 +1397,9 @@ if ($datain == "start" || $text == "start") {
                 'callback_data' => "disorder-"
             )
         );
+        if (function_exists('bot_invoice_allows_change_location') && !bot_invoice_allows_change_location($pdo, $nameloc)['allowed']) {
+            unset($keyboarddate['change-location']);
+        }
         if ($nameloc['name_product'] == $textbotlang['common']['labels']['testService1']) {
             unset($keyboarddate['transfor']);
             unset($keyboarddate['Extra_time']);
@@ -2818,7 +2821,63 @@ if ($datain == "start" || $text == "start") {
             'parse_mode' => "HTML"
         ]);
     }
-} elseif (preg_match('/changeloc_(\w+)/', $datain, $dataget)) {
+} elseif (preg_match('/^changeloc_sl_([A-Za-z0-9_\-]+)_(\d+)$/', (string) $datain, $slc)) {
+    $id_invoice = $slc[1];
+    $newCatId = (int) $slc[2];
+    $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
+    if (!invoiceBelongsToUser($nameloc, $from_id)) {
+        return;
+    }
+    $locPerm = bot_invoice_allows_change_location($pdo, $nameloc);
+    if (!$locPerm['allowed'] || !$locPerm['is_singleloc']) {
+        sendmessage($from_id, $textbotlang['users']['featureUnavailable2'], null, 'html');
+        return;
+    }
+    $newCat = select("category", "*", "id", $newCatId, "select");
+    if (!is_array($newCat)) {
+        return;
+    }
+    $pNew = $pdo->prepare("SELECT inbounds FROM product WHERE category = ? AND Location = ? AND inbounds IS NOT NULL LIMIT 1");
+    $pNew->execute([(string) $newCat['remark'], (string) $nameloc['Service_location']]);
+    $inbJson = (string) ($pNew->fetchColumn() ?: '');
+    $inbArr = json_decode($inbJson, true);
+    $svcIds = is_array($inbArr['services'] ?? null) ? array_map('intval', $inbArr['services']) : [];
+    if (empty($svcIds)) {
+        sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'html');
+        return;
+    }
+    $modRes = $ManagePanel->Modifyuser($nameloc['username'], $nameloc['Service_location'], ['group_ids' => $svcIds]);
+    if (is_array($modRes) && (($modRes['status'] ?? '') === 'Unsuccessful')) {
+        sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'html');
+        return;
+    }
+    // Update invoice product flag/label cleanly
+    $oldFlag = is_array($locPerm['category']) ? strtok((string) $locPerm['category']['remark'], ' ') : '';
+    $newFlag = strtok((string) $newCat['remark'], ' ');
+    $newInvName = ($oldFlag !== '' && $newFlag !== '' && str_contains((string) $nameloc['name_product'], $oldFlag))
+        ? str_replace($oldFlag, $newFlag, (string) $nameloc['name_product'])
+        : ((string) $newCat['remark'] . ' • ' . (string) $nameloc['name_product']);
+    update("invoice", "name_product", $newInvName, "id_invoice", $id_invoice);
+    $newLim = (int) ($user['limitchangeloc'] ?? 0) + 1;
+    update("user", "limitchangeloc", $newLim, "id", $from_id);
+
+    $backKb = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => 'product_' . $id_invoice, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
+    Editmessagetext(
+        $from_id,
+        $message_id,
+        "✅ <b>لوکیشن سرویس شما با موفقیت تغییر کرد!</b>\n\n🏷 نام کاربری: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n📍 لوکیشن جدید: <b>" . htmlspecialchars((string) $newCat['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n\n🔄 کافی است لینک اشتراک خود را یک بار در اپلیکیشن VPN آپدیت (Refresh) کنید.",
+        $backKb
+    );
+    if (strlen((string) ($setting['Channel_Report'] ?? '')) > 0) {
+        telegram('sendmessage', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => $otherservice ?: null,
+            'text' => "🌍 <b>تغییر لوکیشن تک‌لوکیشن</b>\n👤 کاربر: <code>{$from_id}</code>\n🏷 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n📍 لوکیشن جدید: <b>" . htmlspecialchars((string) $newCat['remark'], ENT_QUOTES, 'UTF-8') . "</b>",
+            'parse_mode' => 'HTML',
+        ]);
+    }
+    return;
+} elseif (preg_match('/^changeloc_(\w+)$/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
     $limitchangeloc = json_decode($setting['limitnumber'], true);
     if ($user['limitchangeloc'] > $limitchangeloc['all'] and intval($setting['statuslimitchangeloc']) == 1) {
@@ -2829,7 +2888,35 @@ if ($datain == "start" || $text == "start") {
     if (!invoiceBelongsToUser($nameloc, $from_id)) {
         return;
     }
+    $locPerm = bot_invoice_allows_change_location($pdo, $nameloc);
+    if (!$locPerm['allowed']) {
+        sendmessage($from_id, $textbotlang['users']['featureUnavailable2'], null, 'html');
+        return;
+    }
     update("user", "Processing_value", $nameloc['id_invoice'], "id", $from_id);
+    if ($locPerm['is_singleloc']) {
+        require_once __DIR__ . '/core/TestQuotaManager.php';
+        $countries = test_quota_singleloc_countries($pdo);
+        $curCatId = (int) ($locPerm['category']['id'] ?? 0);
+        $rows = [];
+        $cur = [];
+        foreach ($countries as $c) {
+            if ((int) $c['id'] === $curCatId) {
+                continue;
+            }
+            $cur[] = ['text' => (string) $c['remark'], 'callback_data' => 'changeloc_sl_' . $id_invoice . '_' . (int) $c['id'], 'style' => 'success'];
+            if (count($cur) === 2) {
+                $rows[] = $cur;
+                $cur = [];
+            }
+        }
+        if (!empty($cur)) {
+            $rows[] = $cur;
+        }
+        $rows[] = [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => 'product_' . $id_invoice, 'style' => 'danger']];
+        Editmessagetext($from_id, $message_id, "🌍 <b>کشور جدید مورد نظر خود را انتخاب کنید:</b>\n\n🔄 پس از انتخاب، لوکیشن سرویس شما بدون تغییر لینک اشتراک به‌صورت آنی تغییر می‌کند.", json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE));
+        return;
+    }
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
     if ($marzban_list_get['changeloc'] == "offchangeloc") {
         sendmessage($from_id, $textbotlang['users']['featureUnavailable2'], null, 'html');

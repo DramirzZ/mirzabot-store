@@ -9157,7 +9157,7 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
 } elseif ($datain === 'catctrl_back' && $adminrulecheck['rule'] == 'administrator') {
     deletemessage($from_id, $message_id);
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard_Category_manage, 'HTML');
-} elseif (preg_match('/^catctrl_(view|set|hide|disc)_(\d+)(?:_(active|renew_only|new_users_only|paused))?$/', $datain, $cm) && $adminrulecheck['rule'] == 'administrator') {
+} elseif (preg_match('/^catctrl_(view|set|hide|disc|loc)_(\d+)(?:_(active|renew_only|new_users_only|paused))?$/', $datain, $cm) && $adminrulecheck['rule'] == 'administrator') {
     $cAct = $cm[1];
     $cid = (int) $cm[2];
     if ($cAct === 'set' && !empty($cm[3])) {
@@ -9166,6 +9166,10 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
         $pdo->prepare("UPDATE category SET hide_in_buy = IF(COALESCE(hide_in_buy,0)=1, 0, 1) WHERE id = ?")->execute([$cid]);
     } elseif ($cAct === 'disc') {
         $pdo->prepare("UPDATE category SET allow_discount = IF(COALESCE(allow_discount,1)=1, 0, 1) WHERE id = ?")->execute([$cid]);
+    } elseif ($cAct === 'loc') {
+        $curLoc = (int) ($pdo->query("SELECT COALESCE(allow_change_location,0) FROM category WHERE id = {$cid}")->fetchColumn() ?: 0);
+        $nextLoc = $curLoc === 1 ? 0 : 1;
+        $pdo->prepare("UPDATE category SET allow_change_location = ? WHERE id = ? OR parent_id = ?")->execute([$nextLoc, $cid, $cid]);
     }
     $cRow = select("category", "*", "id", $cid, "select");
     if (is_array($cRow)) {
@@ -9178,10 +9182,12 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
         };
         $isHidden = !empty($cRow['hide_in_buy']);
         $allowDisc = !isset($cRow['allow_discount']) || (int) $cRow['allow_discount'] !== 0;
+        $allowLoc = !empty($cRow['allow_change_location']);
         $txt = "📁 <b>دسته‌بندی: " . htmlspecialchars((string) $cRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
             . "📊 حالت فعلی: <b>{$stLbl}</b>\n"
             . "👁 نمایش در لیست خرید: <b>" . ($isHidden ? 'مخفی ❌' : 'نمایش ✅') . "</b>\n"
-            . "🏷 کد تخفیف: <b>" . ($allowDisc ? 'مجاز ✅' : 'غیرمجاز ❌') . "</b>";
+            . "🏷 کد تخفیف: <b>" . ($allowDisc ? 'مجاز ✅' : 'غیرمجاز ❌') . "</b>\n"
+            . "🌍 تغییر لوکیشن: <b>" . ($allowLoc ? 'فعال ✅' : 'خاموش ❌') . "</b>";
         $kb = json_encode([
             'inline_keyboard' => [
                 [
@@ -9195,6 +9201,9 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
                 [
                     ['text' => $isHidden ? '👁 نمایش در خرید' : '🙈 مخفی در خرید', 'callback_data' => "catctrl_hide_{$cid}", 'style' => $isHidden ? 'danger' : 'success'],
                     ['text' => $allowDisc ? '🏷 تخفیف: مجاز' : '🏷 تخفیف: بسته', 'callback_data' => "catctrl_disc_{$cid}", 'style' => $allowDisc ? 'success' : 'danger'],
+                ],
+                [
+                    ['text' => $allowLoc ? '🌍 تغییر لوکیشن: فعال ✅' : '🌍 تغییر لوکیشن: خاموش ❌', 'callback_data' => "catctrl_loc_{$cid}", 'style' => $allowLoc ? 'success' : 'danger'],
                 ],
                 [['text' => '🔙 بازگشت به لیست دسته‌ها', 'callback_data' => 'catctrl_list', 'style' => 'danger']],
             ],

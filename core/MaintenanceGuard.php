@@ -263,14 +263,15 @@ function bot_user_is_new_buyer(PDO $pdo, string $userId): bool
 function bot_effective_category_rule(PDO $pdo, ?array $catRow): array
 {
     if (!is_array($catRow)) {
-        return ['sales_status' => 'active', 'pause_message' => '', 'hide_in_buy' => 0, 'allow_discount' => 1, 'max_buy_per_user' => 0];
+        return ['sales_status' => 'active', 'pause_message' => '', 'hide_in_buy' => 0, 'allow_discount' => 1, 'max_buy_per_user' => 0, 'allow_change_location' => 0];
     }
     $eff = [
-        'sales_status'     => (string) ($catRow['sales_status'] ?? 'active'),
-        'pause_message'    => trim((string) ($catRow['pause_message'] ?? '')),
-        'hide_in_buy'      => !empty($catRow['hide_in_buy']) ? 1 : 0,
-        'allow_discount'   => isset($catRow['allow_discount']) ? (int) $catRow['allow_discount'] : 1,
-        'max_buy_per_user' => (int) ($catRow['max_buy_per_user'] ?? 0),
+        'sales_status'          => (string) ($catRow['sales_status'] ?? 'active'),
+        'pause_message'         => trim((string) ($catRow['pause_message'] ?? '')),
+        'hide_in_buy'           => !empty($catRow['hide_in_buy']) ? 1 : 0,
+        'allow_discount'        => isset($catRow['allow_discount']) ? (int) $catRow['allow_discount'] : 1,
+        'max_buy_per_user'      => (int) ($catRow['max_buy_per_user'] ?? 0),
+        'allow_change_location' => !empty($catRow['allow_change_location']) ? 1 : 0,
     ];
     $parentId = (int) ($catRow['parent_id'] ?? 0);
     if ($parentId > 0) {
@@ -293,11 +294,71 @@ function bot_effective_category_rule(PDO $pdo, ?array $catRow): array
                 if (isset($pRow['allow_discount']) && (int) $pRow['allow_discount'] === 0) {
                     $eff['allow_discount'] = 0;
                 }
+                if (!empty($pRow['allow_change_location'])) {
+                    $eff['allow_change_location'] = 1;
+                }
             }
         } catch (Throwable $e) {
         }
     }
     return $eff;
+}
+
+/**
+ * Determine whether an invoice's category allows change-location (and whether it belongs to Single-Location).
+ */
+function bot_invoice_allows_change_location(PDO $pdo, array $invoice): array
+{
+    $nameProd = (string) ($invoice['name_product'] ?? '');
+    $loc = (string) ($invoice['Service_location'] ?? '');
+    if ($nameProd === '') {
+        return ['allowed' => false, 'category' => null, 'is_singleloc' => false];
+    }
+    try {
+        $pStmt = $pdo->prepare("SELECT category FROM product WHERE name_product = ? AND (Location = ? OR Location = '/all') LIMIT 1");
+        $pStmt->execute([$nameProd, $loc]);
+        $catName = (string) ($pStmt->fetchColumn() ?: '');
+
+        // Handle custom-volume / single-location test invoices whose name_product starts with a country flag
+        $catRow = null;
+        if ($catName !== '') {
+            $cStmt = $pdo->prepare("SELECT * FROM category WHERE remark = ? LIMIT 1");
+            $cStmt->execute([$catName]);
+            $catRow = $cStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+        if (!$catRow) {
+            $allCats = $pdo->query("SELECT * FROM category WHERE parent_id > 0")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($allCats as $ac) {
+                $flag = strtok((string) $ac['remark'], ' ');
+                if ($flag !== '' && str_contains($nameProd, $flag)) {
+                    $catRow = $ac;
+                    break;
+                }
+            }
+        }
+        if (!is_array($catRow)) {
+            return ['allowed' => false, 'category' => null, 'is_singleloc' => false];
+        }
+        $eff = bot_effective_category_rule($pdo, $catRow);
+        $isSl = false;
+        if ((int) ($catRow['parent_id'] ?? 0) > 0) {
+            $pr = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
+            $pr->execute([(int) $catRow['parent_id']]);
+            $pRem = (string) ($pr->fetchColumn() ?: '');
+            if (str_contains($pRem, 'تک لوکیشن') || str_contains($pRem, 'تک‌لوکیشن')) {
+                $isSl = true;
+            }
+        } elseif (str_contains((string) $catRow['remark'], 'تک لوکیشن') || str_contains((string) $catRow['remark'], 'تک‌لوکیشن')) {
+            $isSl = true;
+        }
+        return [
+            'allowed'      => !empty($eff['allow_change_location']),
+            'category'     => $catRow,
+            'is_singleloc' => $isSl,
+        ];
+    } catch (Throwable $e) {
+        return ['allowed' => false, 'category' => null, 'is_singleloc' => false];
+    }
 }
 
 /**
