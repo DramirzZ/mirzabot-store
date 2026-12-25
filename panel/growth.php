@@ -290,10 +290,38 @@ include __DIR__ . '/inc/layout_head.php';
     </div>
 
 <?php elseif ($tab === 'receipts'):
-    $hasSmsSec = trim((string) config_get('setting', 'sms_webhook_secret', '')) !== '';
+    require_once __DIR__ . '/../core/ReceiptAutoMatcher.php';
+    $smsRelayCfg = receipt_build_sms_relay_config($domainhosts ?? ($_SERVER['HTTP_HOST'] ?? ''));
+    $hasSmsSec = $smsRelayCfg['secret'] !== '';
     $hasOcrKey = trim((string) config_get('setting', 'receipt_ocr_api_key', '')) !== '';
 ?>
     <div class="ui-stack">
+        <div class="card">
+            <div class="card-head"><div class="card-title">📱 <?= $panelLang === 'fa' ? 'کد آماده اتصال اپلیکیشن SMS Relay' : 'SMS Relay One-Click Import Code' ?></div></div>
+            <div class="card-body">
+                <div style="display:grid;gap:12px">
+                    <div class="field" style="margin:0">
+                        <label><?= $panelLang === 'fa' ? 'کد آماده (Base64 — کپی و پیست در برنامه SMS Relay)' : 'Import Code (Base64)' ?></label>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <input type="text" id="smsRelayB64" class="input mono" dir="ltr" readonly value="<?= htmlspecialchars($smsRelayCfg['base64_code'], ENT_QUOTES, 'UTF-8') ?>">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('smsRelayB64').value);this.textContent='✅'"><?= $panelLang === 'fa' ? 'کپی' : 'Copy' ?></button>
+                        </div>
+                    </div>
+                    <div class="field" style="margin:0">
+                        <label><?= $panelLang === 'fa' ? 'لینک وب‌هوک آماده (POST — بدون نیاز به هدر اضافه)' : 'Ready Webhook URL (POST)' ?></label>
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <input type="text" id="smsRelayUrl" class="input mono" dir="ltr" readonly value="<?= htmlspecialchars($smsRelayCfg['url'], ENT_QUOTES, 'UTF-8') ?>">
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('smsRelayUrl').value);this.textContent='✅'"><?= $panelLang === 'fa' ? 'کپی' : 'Copy' ?></button>
+                        </div>
+                    </div>
+                    <div class="field" style="margin:0">
+                        <label><?= $panelLang === 'fa' ? 'کانفیگ JSON آماده' : 'Ready JSON Config' ?></label>
+                        <textarea id="smsRelayJson" rows="6" class="input mono" dir="ltr" readonly><?= htmlspecialchars($smsRelayCfg['json'], ENT_QUOTES, 'UTF-8') ?></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-head"><div class="card-title"><?= htmlspecialchars(panelShopT('gr_sms_title'), ENT_QUOTES, 'UTF-8') ?></div></div>
             <div class="card-body">

@@ -161,6 +161,25 @@ if ($datain === 'paygwopt-toggleMicroOffset' && $adminrulecheck['rule'] == 'admi
     sendmessage($from_id, $stTxt, $CartManage, 'HTML');
     return;
 }
+if ($datain === 'paygwopt-smsRelayCode' && $adminrulecheck['rule'] == 'administrator') {
+    require_once __DIR__ . '/core/ReceiptAutoMatcher.php';
+    $cfg = receipt_build_sms_relay_config($domainhosts ?? '');
+    $microOn = (string) config_get('setting', 'card_micro_offset', '0') === '1';
+    $msg = "📱 <b>کد آماده اتصال اپلیکیشن SMS Relay</b>\n\n"
+        . "🔹 وضعیت مبلغ رندوم فاکتور: <b>" . ($microOn ? 'فعال ✅' : 'خاموش ⚠️ (پیشنهاد می‌شود روشن کنید)') . "</b>\n\n"
+        . "1️⃣ <b>کد آماده (Base64 — برای Import مستقیم):</b>\n<code>" . htmlspecialchars($cfg['base64_code'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+        . "2️⃣ <b>لینک وب‌هوک آماده (POST):</b>\n<code>" . htmlspecialchars($cfg['url'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+        . "3️⃣ <b>کانفیگ JSON آماده:</b>\n<pre>" . htmlspecialchars($cfg['json'], ENT_QUOTES, 'UTF-8') . "</pre>";
+    $kb = json_encode([
+        'inline_keyboard' => [
+            [['text' => '📋 کپی کد آماده (Base64)', 'copy_text' => ['text' => $cfg['base64_code']], 'style' => 'success']],
+            [['text' => '📋 کپی لینک وب‌هوک', 'copy_text' => ['text' => $cfg['url']], 'style' => 'primary'], ['text' => '📋 کپی JSON', 'copy_text' => ['text' => $cfg['compact']], 'style' => 'primary']],
+            [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => 'paygwlist', 'style' => 'danger']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    sendmessage($from_id, $msg, $kb, 'HTML');
+    return;
+}
 $isGatewayOptionClick = preg_match('/^paygwopt-(\w+)$/', $datain, $gatewayOption);
 if ($isGatewayOptionClick) {
     $text = $textbotlang['keyboard'][$gatewayOption[1]] ?? '';

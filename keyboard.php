@@ -260,6 +260,7 @@ $CartManage = json_encode([
         [['text' => $textbotlang['keyboard']['excludeUserAutoConfirm'], 'callback_data' => "paygwopt-excludeUserAutoConfirm"]],
         [['text' => $textbotlang['keyboard']['autoConfirmNoCheckTime'], 'callback_data' => "paygwopt-autoConfirmNoCheckTime"]],
         [['text' => '🔢 مبلغ رندوم فاکتور (تایید خودکار)', 'callback_data' => "paygwopt-toggleMicroOffset"]],
+        [['text' => '📱 کد آماده اتصال SMS Relay', 'callback_data' => "paygwopt-smsRelayCode"]],
         [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
     ]
 ]);

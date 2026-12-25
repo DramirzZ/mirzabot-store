@@ -16,6 +16,50 @@ function receipt_normalize_digits(string $text): string
 }
 
 /**
+ * Build a ready-to-import SMS Relay configuration (URL, JSON, and compact Base64 code).
+ * Auto-generates and persists sms_webhook_secret if missing so fresh installs work out of the box.
+ */
+function receipt_build_sms_relay_config(?string $domainHost = null): array
+{
+    $secret = function_exists('config_get') ? trim((string) config_get('setting', 'sms_webhook_secret', '')) : '';
+    if ($secret === '' && function_exists('config_set')) {
+        $secret = bin2hex(random_bytes(24));
+        config_set('setting', 'sms_webhook_secret', $secret);
+    }
+
+    $host = trim((string) ($domainHost ?? ($GLOBALS['domainhosts'] ?? ($_SERVER['HTTP_HOST'] ?? ''))));
+    $host = preg_replace('#^https?://#i', '', $host);
+    $host = rtrim((string) $host, '/');
+    $baseUrl = 'https://' . $host . '/api/sms_relay';
+    $fullUrl = $baseUrl . '?token=' . rawurlencode($secret);
+
+    $cfg = [
+        'name'         => 'Auto-Approve Bank SMS',
+        'url'          => $fullUrl,
+        'method'       => 'POST',
+        'content_type' => 'application/json',
+        'headers'      => [
+            'Content-Type' => 'application/json',
+            'X-SMS-Token'  => $secret,
+        ],
+        'body'         => '{"text":"%msg%","sender":"%from%"}',
+        'enabled'      => true,
+    ];
+
+    $compactJson = (string) json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $prettyJson = (string) json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+
+    return [
+        'secret'      => $secret,
+        'base_url'    => $baseUrl,
+        'url'         => $fullUrl,
+        'json'        => $prettyJson,
+        'compact'     => $compactJson,
+        'base64_code' => base64_encode($compactJson),
+    ];
+}
+
+/**
  * Parse Iranian bank SMS / receipt text into Toman amount, tracking code, and card last4.
  */
 function receipt_parse_sms(string $rawText): array
