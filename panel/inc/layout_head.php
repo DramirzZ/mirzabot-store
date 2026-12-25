@@ -141,6 +141,7 @@ foreach ($navGroups as $_items) {
   <link rel="stylesheet" href="css/<?= $isRtl ? 'style' : 'style-ltr' ?>.css?v=<?= filemtime(__DIR__ . '/../css/' . ($isRtl ? 'style' : 'style-ltr') . '.css') ?>">
   <link rel="stylesheet" href="css/modern.css?v=<?= filemtime(__DIR__ . '/../css/modern.css') ?>">
   <link rel="stylesheet" href="css/crimson.css?v=<?= filemtime(__DIR__ . '/../css/crimson.css') ?>">
+  <link rel="stylesheet" href="css/studio.css?v=<?= filemtime(__DIR__ . '/../css/studio.css') ?>">
   <link rel="stylesheet" href="css/motion.css?v=<?= filemtime(__DIR__ . '/../css/motion.css') ?>">
   <script>
     (function () {
