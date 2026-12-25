@@ -207,7 +207,7 @@ if ($adminrulecheck['rule'] == "administrator") {
             [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
             [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
             [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
-            [['text' => function_exists('bot_t') ? bot_t('admin_shop_mgr_btn', (string) ($users['lang'] ?? 'fa')) : '🏪 مدیریت فروشگاه']],
+            [['text' => function_exists('bot_t') ? bot_t('admin_shop_mgr_btn', (string) ($users['lang'] ?? 'fa')) : '🏪 مدیریت فروشگاه'], ['text' => '📢 پست‌ساز کانال']],
             [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
             [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],

@@ -105,6 +105,13 @@ if (is_file(__DIR__ . '/core/QuickAccountHandler.php')) {
     }
 }
 
+if (is_file(__DIR__ . '/core/ChannelPostBuilder.php')) {
+    require_once __DIR__ . '/core/ChannelPostBuilder.php';
+    if (channel_post_builder_handle($pdo, $adminrulecheck, $user, (string) $from_id, (string) $text, (string) $datain, $keyboardadmin)) {
+        return;
+    }
+}
+
 if ($adminrulecheck['rule'] == "receipt_approver") {
     $raAllowedTexts = array_merge($textadmin, [
         $textbotlang['Admin']['backAdminBtn'],

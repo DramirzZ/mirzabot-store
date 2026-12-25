@@ -335,7 +335,7 @@ if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage
         step('home', $from_id);
         return;
     }
-    if (!in_array($affiliatesid, ['start', "usertest", "/start", "buy", "help"])) {
+    if (!in_array($affiliatesid, ['start', "usertest", "test", "/start", "buy", "help"])) {
         if (!check_active_btn($setting['keyboardmain'], "text_affiliates")) {
             sendmessage($from_id, $textbotlang['users']['affiliates']['offaffiliates'], $keyboard, 'HTML');
             return;
@@ -373,7 +373,7 @@ if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage
         }
         return;
     } else {
-        $text = $affiliatesid;
+        $text = ($affiliatesid === 'test') ? 'usertest' : $affiliatesid;
     }
 }
 if (intval($user['verify']) == 0 && !in_array($from_id, $admin_ids) && $setting['verifystart'] == "onverify") {
