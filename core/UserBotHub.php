@@ -658,7 +658,8 @@ function user_hub_last_device_line(PDO $pdo, string $username, array $panelUserO
  */
 function user_hub_devices_payload(PDO $pdo, array $invoice, string $lang = 'fa'): array
 {
-    $tx = user_hub_texts($lang);
+    $l = in_array($lang, ['fa', 'en', 'ar', 'ru', 'zh'], true) ? $lang : 'fa';
+    $tx = user_hub_texts($l);
     $username = (string) ($invoice['username'] ?? '');
     $invId = (string) ($invoice['id_invoice'] ?? '');
     $msg = sprintf($tx['dev_title'], htmlspecialchars($username, ENT_QUOTES, 'UTF-8'));
@@ -672,7 +673,68 @@ function user_hub_devices_payload(PDO $pdo, array $invoice, string $lang = 'fa')
     }
 
     if (empty($rows)) {
-        $msg .= $tx['dev_empty'];
+        // Fallback to live panel API telemetry (sub_last_user_agent, online_at, sub_updated_at, peer_ips)
+        $panelLines = [];
+        try {
+            global $ManagePanel;
+            $loc = (string) ($invoice['Service_location'] ?? '');
+            if ($loc !== '' && $username !== '' && isset($ManagePanel) && is_object($ManagePanel) && method_exists($ManagePanel, 'DataUser')) {
+                $pOut = $ManagePanel->DataUser($loc, $username);
+                if (is_array($pOut) && (($pOut['status'] ?? '') !== 'Unsuccessful')) {
+                    $ua = trim((string) ($pOut['sub_last_user_agent'] ?? ''));
+                    if ($ua !== '') {
+                        $osGuess = '';
+                        $ual = strtolower($ua);
+                        if (str_contains($ual, 'v2rayng') || str_contains($ual, 'android') || str_contains($ual, 'nekobox') || str_contains($ual, 'mahsa')) {
+                            $osGuess = 'Android';
+                        } elseif (str_contains($ual, 'streisand') || str_contains($ual, 'v2box') || str_contains($ual, 'shadowrocket') || str_contains($ual, 'foxray') || str_contains($ual, 'ios') || str_contains($ual, 'iphone')) {
+                            $osGuess = 'iOS';
+                        } elseif (str_contains($ual, 'v2rayn') || str_contains($ual, 'windows') || str_contains($ual, 'nekoray')) {
+                            $osGuess = 'Windows';
+                        } elseif (str_contains($ual, 'clash') || str_contains($ual, 'hiddify') || str_contains($ual, 'happ')) {
+                            $osGuess = 'Multi-Platform';
+                        }
+                        $osPart = $osGuess !== '' ? " ({$osGuess})" : '';
+                        $panelLines[] = "📱 <b>" . ($l === 'fa' ? 'اپلیکیشن شناسایی‌شده:' : 'Detected Client:') . "</b> <code>" . htmlspecialchars(mb_substr($ua, 0, 64), ENT_QUOTES, 'UTF-8') . "</code>{$osPart}";
+                    }
+                    $onlineRaw = (string) ($pOut['online_at'] ?? '');
+                    if ($onlineRaw !== '' && $onlineRaw !== 'offline') {
+                        if ($onlineRaw === 'online') {
+                            $panelLines[] = "🟢 <b>" . ($l === 'fa' ? 'وضعیت اتصال:' : 'Connection:') . "</b> " . ($l === 'fa' ? 'آنلاین' : 'Online');
+                        } else {
+                            try {
+                                $dt = (new DateTimeImmutable($onlineRaw, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Tehran'));
+                                $diffSec = max(0, time() - $dt->getTimestamp());
+                                $liveBadge = ($diffSec <= 180)
+                                    ? ($l === 'fa' ? '🟢 آنلاین (هم‌اکنون)' : '🟢 Online (Now)')
+                                    : $dt->format('Y-m-d H:i');
+                                $panelLines[] = "🕒 <b>" . ($l === 'fa' ? 'آخرین اتصال:' : 'Last Active:') . "</b> <code>{$liveBadge}</code>";
+                            } catch (Throwable $e) {
+                            }
+                        }
+                    }
+                    $subUpdRaw = (string) ($pOut['sub_updated_at'] ?? '');
+                    if ($subUpdRaw !== '') {
+                        try {
+                            $dtSub = (new DateTimeImmutable($subUpdRaw, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Tehran'));
+                            $panelLines[] = "🔄 <b>" . ($l === 'fa' ? 'آخرین آپدیت اشتراک:' : 'Last Sub Update:') . "</b> <code>" . $dtSub->format('Y-m-d H:i') . "</code>";
+                        } catch (Throwable $e) {
+                        }
+                    }
+                    $peerIps = $pOut['uuid']['wireguard']['peer_ips'] ?? [];
+                    if (is_array($peerIps) && !empty($peerIps)) {
+                        $panelLines[] = "🌐 <b>IP:</b> <code>" . htmlspecialchars(implode(', ', $peerIps), ENT_QUOTES, 'UTF-8') . "</code>";
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+        }
+
+        if (!empty($panelLines)) {
+            $msg .= implode("\n", $panelLines) . "\n";
+        } else {
+            $msg .= $tx['dev_empty'];
+        }
     } else {
         foreach ($rows as $i => $r) {
             $app = htmlspecialchars(trim((string) $r['client_app'] . ' ' . (string) $r['client_version']), ENT_QUOTES, 'UTF-8');
