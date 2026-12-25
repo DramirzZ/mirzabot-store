@@ -172,6 +172,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             config_set('setting', 'first_purchase_discount_pct', (string) max(0, min(90, (int) ($_POST['first_purchase_discount_pct'] ?? 0))));
             config_set('setting', 'hide_stop_service_btn', !empty($_POST['hide_stop_service_btn']) ? '1' : '0');
             config_set('setting', 'card_protect_content', !empty($_POST['card_protect_content']) ? '1' : '0');
+            config_set('setting', 'convert_enabled', !empty($_POST['convert_enabled']) ? '1' : '0');
+            config_set('setting', 'convert_fee_pct', (string) max(0, min(50, (int) ($_POST['convert_fee_pct'] ?? 5))));
+            config_set('setting', 'convert_day_price', (string) max(0, (int) ($_POST['convert_day_price'] ?? 500)));
             $presetsClean = implode(',', array_values(array_filter(array_map(static fn($v) => (int) preg_replace('/\D/', '', (string) $v), explode(',', (string) ($_POST['wallet_preset_amounts'] ?? ''))), static fn($v) => $v > 0)));
             config_set('setting', 'wallet_preset_amounts', $presetsClean);
             config_set('setting', 'auto_pause_fail_threshold', (string) max(1, min(20, (int) ($_POST['auto_pause_fail_threshold'] ?? 3))));
@@ -635,6 +638,14 @@ include __DIR__ . '/inc/layout_head.php';
                         <label><?= $panelLang === 'fa' ? 'آستانه خطای متوالی برای غیرفعال‌سازی خودکار پنل' : 'Consecutive Failures to Auto-Disable Panel' ?></label>
                         <input type="number" min="1" max="20" name="auto_pause_fail_threshold" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'auto_pause_fail_threshold', '3') ?? 3) ?>">
                     </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? 'کارمزد تبدیل سرویس (درصد — پیش‌فرض ۵٪)' : 'Service Conversion Fee (%)' ?></label>
+                        <input type="number" min="0" max="50" name="convert_fee_pct" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'convert_fee_pct', '5') ?? 5) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? 'هزینه هر روز زمان در تبدیل سرویس (تومان — پیش‌فرض ۵۰۰)' : 'Conversion Price Per Day (Toman)' ?></label>
+                        <input type="number" min="0" step="50" name="convert_day_price" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'convert_day_price', '500') ?? 500) ?>">
+                    </div>
                 </div>
                 <div class="bc-grid" style="margin-top:12px">
                     <div class="field">
@@ -658,6 +669,7 @@ include __DIR__ . '/inc/layout_head.php';
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_micro_offset" value="1" <?= $mMicroOff ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'آفست تصادفی مبلغ کارت‌به‌کارت' : 'Card micro-toman offset' ?></label>
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_stop_service_btn" value="1" <?= $mHideStop ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'مخفی‌کردن دکمه حذف/توقف سرویس' : 'Hide stop/delete service button' ?></label>
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_protect_content" value="1" <?= ((string) config_get('setting', 'card_protect_content', '0') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'محافظت از فوروارد/اسکرین‌شات شماره کارت (protect_content)' : 'Protect card message (protect_content)' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="convert_enabled" value="1" <?= ((string) config_get('setting', 'convert_enabled', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🔄 فعال‌سازی قابلیت تبدیل سرویس‌ها به یکدیگر' : '🔄 Enable Service-to-Service Conversion' ?></label>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
                     <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>

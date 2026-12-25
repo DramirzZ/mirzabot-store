@@ -383,6 +383,13 @@ if (intval($user['verify']) == 0 && !in_array($from_id, $admin_ids) && $setting[
 }
 ;
 
+if (is_file(__DIR__ . '/core/ServiceConverter.php') && (str_starts_with((string) $datain, 'conv_') || ($user['step'] ?? '') === 'conv_custom_days')) {
+    require_once __DIR__ . '/core/ServiceConverter.php';
+    if (service_converter_handle($pdo, $ManagePanel, $user, $setting, (string) $from_id, (string) $text, (string) $datain, (int) $message_id)) {
+        return;
+    }
+}
+
 #-----------Bot_Status (BEFORE roll_Status & joinchannel)------------#
 if (bot_is_maintenance_blocked($setting, in_array($from_id, $admin_ids))) {
     $maint = bot_maintenance_notice($setting, $textbotlang);
@@ -1500,6 +1507,21 @@ if ($datain == "start" || $text == "start") {
             }
         }
         if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
+            if (is_file(__DIR__ . '/core/ServiceConverter.php') && (int) ($nameloc['price_product'] ?? 0) > 0) {
+                require_once __DIR__ . '/core/ServiceConverter.php';
+                if (service_converter_settings()['enabled']) {
+                    $convBtnLbl = match ((string) ($user['lang'] ?? 'fa')) {
+                        'en' => '🔄 Convert Service',
+                        'ar' => '🔄 تحويل الخدمة',
+                        'ru' => '🔄 Конвертировать сервис',
+                        'zh' => '🔄 转换套餐',
+                        default => '🔄 تبدیل سرویس به پلن دیگر',
+                    };
+                    $keyboardsetting['inline_keyboard'][] = [
+                        ['text' => $convBtnLbl, 'callback_data' => 'conv_start_' . $nameloc['id_invoice'], 'style' => 'primary'],
+                    ];
+                }
+            }
             $keyboardsetting['inline_keyboard'][] = [
                 ['text' => bot_t('btn_req_refund', $user['lang'] ?? 'fa'), 'callback_data' => 'req_refund_' . $nameloc['id_invoice'], 'style' => 'danger'],
             ];
