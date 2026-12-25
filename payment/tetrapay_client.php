@@ -91,8 +91,11 @@ function createPayTetraPay($priceToman, string $order_id, string $description = 
     if ($description !== '') {
         $payload['description'] = mb_substr($description, 0, 255);
     }
-    if ($customerPhone !== null && trim($customerPhone) !== '') {
-        $payload['customer_phone'] = trim($customerPhone);
+    if ($customerPhone !== null) {
+        $phoneDigits = preg_replace('/\D+/', '', trim($customerPhone));
+        if (preg_match('/^(?:98|0)?(9\d{9})$/', (string) $phoneDigits, $pm)) {
+            $payload['customer_phone'] = '0' . $pm[1];
+        }
     }
 
     $webhookSecret = trim((string) getPaySettingValue('tetrapay_webhook_secret', ''));
