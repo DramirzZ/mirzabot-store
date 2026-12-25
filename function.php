@@ -2762,11 +2762,13 @@ function applyKeyboardLabels($rows, array $labels)
     }
     return array_values($rows);
 }
-function languagechange($path_dir = null, string $lang = 'fa')
+function languagechange($path_dir = null, ?string $lang = null)
 {
     global $from_id;
-    $user_lang = (!empty($from_id) && $from_id !== 0) ? select("user", "*", "id", $from_id) : false;
-    $lang = (is_array($user_lang) && !empty($user_lang['lang'])) ? $user_lang['lang'] : $lang;
+    if ($lang === null || $lang === '') {
+        $user_lang = (!empty($from_id) && $from_id !== 0) ? select("user", "*", "id", $from_id) : false;
+        $lang = (is_array($user_lang) && !empty($user_lang['lang'])) ? $user_lang['lang'] : 'fa';
+    }
     $allowed = ['fa', 'en', 'ar', 'ru', 'zh'];
     if (!in_array($lang, $allowed, true))
         $lang = 'fa';
