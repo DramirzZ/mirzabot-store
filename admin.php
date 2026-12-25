@@ -2097,6 +2097,19 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $CartManage, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['setCardNumber'] && $adminrulecheck['rule'] == "administrator") {
     $textcart = $textbotlang['Admin']['card']['askNumber'];
+    try {
+        $existingCards = $pdo->query("SELECT cardnumber, namecard FROM card_number ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+        if (!empty($existingCards)) {
+            $cardList = "\n\n📋 <b>شماره کارت‌های ثبت‌شده فعلی (" . count($existingCards) . "):</b>\n";
+            foreach ($existingCards as $ci => $cRow) {
+                $cNum = htmlspecialchars((string) ($cRow['cardnumber'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $cOwn = htmlspecialchars((string) ($cRow['namecard'] ?? '-'), ENT_QUOTES, 'UTF-8');
+                $cardList .= ($ci + 1) . ". <code>{$cNum}</code> — 👤 <b>{$cOwn}</b>\n";
+            }
+            $textcart .= $cardList;
+        }
+    } catch (Throwable $e) {
+    }
     sendmessage($from_id, $textcart, $backadmin, 'HTML');
     step('changecard', $from_id);
 } elseif ($user['step'] == "changecard") {

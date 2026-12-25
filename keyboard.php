@@ -246,7 +246,14 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
     ]);
 }
 $cmPay = function_exists('config_all') ? config_all('pay') : [];
-$cmHasCard = trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '' && trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '0';
+$cmHasCard = false;
+try {
+    if (isset($pdo) && $pdo instanceof PDO) {
+        $cmHasCard = (int) $pdo->query("SELECT COUNT(*) FROM card_number")->fetchColumn() > 0;
+    }
+} catch (Throwable $e) {
+    $cmHasCard = trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '' && trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '0';
+}
 $cmHasSup = trim((string) ($cmPay['CartDirect'] ?? '')) !== '' && trim((string) ($cmPay['CartDirect'] ?? '')) !== '0';
 $cmOfflinePv = (string) ($cmPay['statuscartdirect'] ?? '') === 'on';
 $cmCashback = (float) ($cmPay['chashbackcart'] ?? 0) > 0;
