@@ -211,7 +211,7 @@ if ($adminrulecheck['rule'] == "administrator") {
             [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
             [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
-            [['text' => $textbotlang['bottext']['open_button']]],
+            [['text' => $textbotlang['bottext']['open_button']], ['text' => '🎁 کمپین تخفیف لینکی']],
             [['text' => $textbotlang['users']['backbtn']]]
         ],
         'resize_keyboard' => true

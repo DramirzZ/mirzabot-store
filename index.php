@@ -313,8 +313,43 @@ if (floor($TimeLastMessage / 60) >= 1) {
 }
 
 
+if (is_file(__DIR__ . '/core/PromoCampaign.php')) {
+    require_once __DIR__ . '/core/PromoCampaign.php';
+    promo_sync_user_discount($pdo, $user);
+}
+
 if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
     $affiliatesid = trim((string) (explode(" ", $text)[1] ?? ''));
+    if (str_starts_with($affiliatesid, 'promo_') && is_file(__DIR__ . '/core/PromoCampaign.php')) {
+        require_once __DIR__ . '/core/PromoCampaign.php';
+        $pCode = substr($affiliatesid, 6);
+        $res = promo_claim_campaign($pdo, $user, $pCode);
+        if (!empty($res['ok'])) {
+            $cTitle = htmlspecialchars((string) ($res['campaign']['title'] ?? 'کمپین ویژه'), ENT_QUOTES, 'UTF-8');
+            $pct = (int) $res['discount'];
+            $pKb = json_encode([
+                'inline_keyboard' => [
+                    [['text' => "🛍 خرید سرویس با {$pct}٪ تخفیف", 'callback_data' => 'buy', 'style' => 'success']],
+                    [['text' => '🎁 دریافت اکانت تست رایگان', 'callback_data' => 'usertestbtn', 'style' => 'primary']],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            sendmessage(
+                $from_id,
+                "🎉 <b>{$cTitle}</b>\n\n✅ <b>{$pct}٪ تخفیف ویژه</b> به‌صورت خودکار روی حساب شما فعال شد!\n\nهم‌اکنون تمام پلن‌های خرید، تمدید و حجم دلخواه برای شما با <b>{$pct}٪ تخفیف</b> محاسبه می‌شوند 👇",
+                $pKb,
+                'HTML'
+            );
+            step('home', $from_id);
+            return;
+        } else {
+            $errPromo = ($res['reason'] ?? '') === 'expired'
+                ? "⏳ مهلت این کمپین تخفیف به پایان رسیده است."
+                : "⚠️ این کمپین تخفیف فعال نیست.";
+            sendmessage($from_id, $errPromo, $keyboard, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+    }
     if (str_starts_with($affiliatesid, 'admuser_') && in_array($from_id, $admin_ids)) {
         $admTargetUid = preg_replace('/\D/', '', substr($affiliatesid, 8));
         if ($admTargetUid !== '') {
