@@ -115,10 +115,7 @@ $result = receipt_match_waiting_order($pdo, $parsed, 'sms_relay', static functio
         $uName = (is_array($uRow) && !empty($uRow['username']) && $uRow['username'] !== 'none')
             ? ('@' . ltrim((string) $uRow['username'], '@'))
             : '-';
-        $botUserClean = ltrim((string) ($usernamebot ?? ''), '@');
-        $infoBtn = $botUserClean !== ''
-            ? ['text' => 'ℹ️ اطلاعات بیشتر', 'url' => 'https://t.me/' . $botUserClean . '?start=manageuser_' . $uid]
-            : ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'manageuser_' . $uid];
+        $infoBtn = ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $orderId, 'style' => 'primary'];
         $infoKb = json_encode(['inline_keyboard' => [[$infoBtn]]], JSON_UNESCAPED_UNICODE);
 
         // 1) Verify-Payment (رسیدها) topic — DDBot-style auto-approved card + thumbs-up + reply

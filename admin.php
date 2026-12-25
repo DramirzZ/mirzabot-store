@@ -112,6 +112,143 @@ if (is_file(__DIR__ . '/core/ChannelPostBuilder.php')) {
     }
 }
 
+// Expandable "ℹ️ اطلاعات بیشتر" detail menu under approved receipts in group / PV
+if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (string) $datain, $am) && in_array($adminrulecheck['rule'] ?? '', ['administrator', 'receipt_approver'], true)) {
+    $aMode = $am[1];
+    $aOrderId = $am[2];
+    $targetChat = $chat_id ?: $from_id;
+    $payRow = select('payment_report', '*', 'id_order', $aOrderId, 'select');
+    $uidTarget = is_array($payRow) ? (string) ($payRow['id_user'] ?? '') : '';
+
+    if ($aMode === 'info') {
+        $botU = ltrim((string) ($usernamebot ?? ''), '@');
+        $row3 = [];
+        if ($botU !== '' && $uidTarget !== '') {
+            $row3[] = ['text' => '⚙️ مدیریت در پیوی', 'url' => 'https://t.me/' . $botU . '?start=admuser_' . $uidTarget, 'style' => 'success'];
+        }
+        $row3[] = ['text' => '🔼 بستن جزئیات', 'callback_data' => 'auto_close_' . $aOrderId, 'style' => 'danger'];
+        $expKb = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => '📩 متن پیامک بانکی', 'callback_data' => 'auto_sms_' . $aOrderId, 'style' => 'primary'],
+                    ['text' => '🧾 اطلاعات سرویس', 'callback_data' => 'auto_svc_' . $aOrderId, 'style' => 'success'],
+                ],
+                [
+                    ['text' => '👤 اطلاعات کاربر', 'callback_data' => 'auto_usr_' . $aOrderId, 'style' => 'primary'],
+                    ['text' => '💰 جزئیات مالی', 'callback_data' => 'auto_pay_' . $aOrderId, 'style' => 'primary'],
+                ],
+                $row3,
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        telegram('editmessagereplymarkup', [
+            'chat_id' => $targetChat,
+            'message_id' => $message_id,
+            'reply_markup' => $expKb,
+        ]);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'جزئیات باز شد']);
+        return;
+    }
+
+    if ($aMode === 'close') {
+        $minKb = json_encode([
+            'inline_keyboard' => [[['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $aOrderId, 'style' => 'primary']]],
+        ], JSON_UNESCAPED_UNICODE);
+        telegram('editmessagereplymarkup', [
+            'chat_id' => $targetChat,
+            'message_id' => $message_id,
+            'reply_markup' => $minKb,
+        ]);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+        return;
+    }
+
+    $detailText = '';
+    if ($aMode === 'sms') {
+        $mStmt = $pdo->prepare("SELECT amount_toman, tracking_code, raw_excerpt, created_at FROM receipt_matches WHERE matched_order_id = ? ORDER BY id DESC LIMIT 1");
+        $mStmt->execute([$aOrderId]);
+        $mRow = $mStmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($mRow)) {
+            $detailText = "📩 <b>متن پیامک بانکی سفارش</b> <code>#{$aOrderId}</code>\n\n"
+                . "💬 <code>" . htmlspecialchars((string) ($mRow['raw_excerpt'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+                . "💰 مبلغ تشخیص‌داده‌شده: <b>" . number_format((int) ($mRow['amount_toman'] ?? 0)) . " تومان</b>"
+                . (!empty($mRow['tracking_code']) ? ("\n🔎 پیگیری بانکی: <code>" . htmlspecialchars((string) $mRow['tracking_code'], ENT_QUOTES, 'UTF-8') . "</code>") : '')
+                . "\n🕒 زمان تطبیق: <code>" . htmlspecialchars((string) ($mRow['created_at'] ?? ''), ENT_QUOTES, 'UTF-8') . "</code>";
+        } else {
+            telegram('answerCallbackQuery', [
+                'callback_query_id' => $callback_query_id,
+                'text' => 'برای این سفارش پیامک بانکی ثبت نشده (تایید دستی بوده است).',
+                'show_alert' => true,
+            ]);
+            return;
+        }
+    } elseif ($aMode === 'svc') {
+        $linked = paymentOrder($aOrderId);
+        $inv = $linked['invoice'] ?? null;
+        $srv = $linked['service'] ?? null;
+        if (is_array($inv)) {
+            $volTxt = ((float) ($inv['Volume'] ?? 0) <= 0) ? 'نامحدود' : ($inv['Volume'] . ' گیگ');
+            $dayTxt = ((int) ($inv['Service_time'] ?? 0) <= 0) ? 'نامحدود' : ($inv['Service_time'] . ' روز');
+            $detailText = "🧾 <b>اطلاعات سرویس سفارش</b> <code>#{$aOrderId}</code>\n\n"
+                . "🏷 نام کاربری: <code>" . htmlspecialchars((string) ($inv['username'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "📦 محصول: <b>" . htmlspecialchars((string) ($inv['name_product'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</b>\n"
+                . "🌐 پنل: <code>" . htmlspecialchars((string) ($inv['Service_location'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "📊 حجم: <b>{$volTxt}</b> | ⏳ مدت: <b>{$dayTxt}</b>\n"
+                . "📌 وضعیت: <code>" . htmlspecialchars((string) ($inv['Status'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>";
+        } elseif (is_array($srv)) {
+            $detailText = "🧾 <b>اطلاعات سرویس جانبی/تمدید</b> <code>#{$aOrderId}</code>\n\n"
+                . "🏷 نام کاربری: <code>" . htmlspecialchars((string) ($srv['username'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "🔧 نوع عملیات: <code>" . htmlspecialchars((string) ($srv['type'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "💰 مبلغ: <b>" . number_format((int) ($srv['price'] ?? 0)) . " تومان</b>\n"
+                . "📌 وضعیت: <code>" . htmlspecialchars((string) ($srv['status'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>";
+        } else {
+            $detailText = "💳 سفارش <code>#{$aOrderId}</code> مربوط به <b>شارژ کیف پول</b> بوده است (سرویس VPN جداگانه ندارد).";
+        }
+    } elseif ($aMode === 'usr') {
+        $uInfo = $uidTarget !== '' ? select('user', '*', 'id', $uidTarget, 'select') : null;
+        if (is_array($uInfo)) {
+            $cntInv = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND Status = 'active'");
+            $cntInv->execute([$uidTarget]);
+            $activeCnt = (int) $cntInv->fetchColumn();
+            $uUn = (!empty($uInfo['username']) && $uInfo['username'] !== 'none') ? ('@' . ltrim((string) $uInfo['username'], '@')) : '-';
+            $uPhone = (!empty($uInfo['number']) && $uInfo['number'] !== 'none') ? htmlspecialchars((string) $uInfo['number'], ENT_QUOTES, 'UTF-8') : '-';
+            $detailText = "👤 <b>اطلاعات کاربر سفارش</b> <code>#{$aOrderId}</code>\n\n"
+                . "🆔 شناسه: <code>{$uidTarget}</code>\n"
+                . "🏷 آیدی: {$uUn}\n"
+                . "💰 موجودی کیف پول: <b>" . number_format((int) ($uInfo['Balance'] ?? 0)) . " تومان</b>\n"
+                . "📡 سرویس‌های فعال: <b>{$activeCnt}</b>\n"
+                . "📱 شماره تماس: <code>{$uPhone}</code>";
+        } else {
+            $detailText = "⚠️ اطلاعات کاربر برای سفارش <code>#{$aOrderId}</code> یافت نشد.";
+        }
+    } elseif ($aMode === 'pay') {
+        if (is_array($payRow)) {
+            $pTom = (int) ($payRow['price'] ?? 0);
+            $detailText = "💰 <b>جزئیات مالی سفارش</b> <code>#{$aOrderId}</code>\n\n"
+                . "💵 مبلغ: <b>" . number_format($pTom) . " تومان</b> (" . number_format($pTom * 10) . " ریال)\n"
+                . "🏦 روش پرداخت: <code>" . htmlspecialchars((string) ($payRow['Payment_Method'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "📌 وضعیت: <code>" . htmlspecialchars((string) ($payRow['payment_Status'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "🕒 زمان ثبت: <code>" . htmlspecialchars((string) ($payRow['time'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>";
+        } else {
+            $detailText = "⚠️ رکورد مالی برای <code>#{$aOrderId}</code> یافت نشد.";
+        }
+    }
+
+    if ($detailText !== '') {
+        $repArgs = [
+            'chat_id' => $targetChat,
+            'reply_to_message_id' => $message_id,
+            'text' => $detailText,
+            'parse_mode' => 'HTML',
+        ];
+        if (!empty($message_thread_id)) {
+            $repArgs['message_thread_id'] = $message_thread_id;
+        }
+        telegram('sendmessage', $repArgs);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    }
+    return;
+}
+
 if ($adminrulecheck['rule'] == "receipt_approver") {
     $raAllowedTexts = array_merge($textadmin, [
         $textbotlang['Admin']['backAdminBtn'],
@@ -1423,11 +1560,14 @@ elseif ($datain == "systemsms") {
     }
     DirectPayment($order_id);
     $receiptChatId = $chat_id ?: $from_id;
-    // Update the receipt card's inline keyboard to single "ℹ️ اطلاعات بیشتر" button + 👍 reaction
+    $approvedInfoKb = json_encode([
+        'inline_keyboard' => [[['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $order_id, 'style' => 'primary']]],
+    ], JSON_UNESCAPED_UNICODE);
+    // Update the receipt card's inline keyboard to expandable "ℹ️ اطلاعات بیشتر" button + 👍 reaction
     telegram('editmessagereplymarkup', [
         'chat_id' => $receiptChatId,
         'message_id' => $message_id,
-        'reply_markup' => $Confirm_pay,
+        'reply_markup' => $approvedInfoKb,
     ]);
     telegram('setMessageReaction', [
         'chat_id' => $receiptChatId,
@@ -1438,7 +1578,7 @@ elseif ($datain == "systemsms") {
         'chat_id' => $receiptChatId,
         'reply_to_message_id' => $message_id,
         'text' => "👆🏻 پرداخت با کد پیگیری #<code>" . htmlspecialchars((string) $order_id, ENT_QUOTES, 'UTF-8') . "</code> با موفقیت تایید گردید.",
-        'reply_markup' => $Confirm_pay,
+        'reply_markup' => $approvedInfoKb,
         'parse_mode' => 'HTML',
     ];
     if (!empty($message_thread_id)) {
