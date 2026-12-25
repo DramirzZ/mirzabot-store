@@ -2196,7 +2196,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     } else {
         $pricelastextend = $product['price_product'];
     }
-    $textextend = sprintf($textbotlang['users']['extend']['invoiceCreated'], $nameloc['username'], $product['name_product'], $pricelastextend, $product['Service_time'], $product['Volume_constraint'], $product['note'], $user['Balance']);
+    $volFmtExt = formatVolumeGb($product['Volume_constraint']);
+    $textextend = stripVolumeTrailingUnit(sprintf($textbotlang['users']['extend']['invoiceCreated'], $nameloc['username'], $product['name_product'], $pricelastextend, $product['Service_time'], $volFmtExt['text'], $product['note'], $user['Balance']), $volFmtExt['has_unit']);
     if ($user['step'] == "getvolumecustomuserforextend") {
         sendmessage($from_id, $textextend, $keyboardextend, 'HTML');
     } else {
@@ -2277,7 +2278,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $info_product['Service_time'] = $textbotlang['users']['status']['unlimited'];
     if ($info_product['price_product'] < 0)
         $info_product['price_product'] = 0;
-    $textextend = sprintf($textbotlang['users']['extend']['invoiceCreated2'], $nameloc['username'], $info_product['name_product'], $info_product['price_product'], $info_product['Service_time'], $info_product['Volume_constraint'], $info_product['note'], $user['Balance']);
+    $volFmtExt2 = formatVolumeGb($info_product['Volume_constraint']);
+    $textextend = stripVolumeTrailingUnit(sprintf($textbotlang['users']['extend']['invoiceCreated2'], $nameloc['username'], $info_product['name_product'], $info_product['price_product'], $info_product['Service_time'], $volFmtExt2['text'], $info_product['note'], $user['Balance']), $volFmtExt2['has_unit']);
     $keyboardextend = json_encode([
         'inline_keyboard' => [
             [
@@ -3687,8 +3689,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $textcreatuser = str_replace('{username}', $dataoutput['username'], $textbotlang['textbot']['afterText']);
     $textcreatuser = str_replace('{name_service}', $textbotlang['common']['labels']['test'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
-    $textcreatuser = str_replace('{day}', $marzban_list_get['time_usertest'], $textcreatuser);
-    $textcreatuser = str_replace('{volume}', $marzban_list_get['val_usertest'], $textcreatuser);
+    $textcreatuser = str_replace('{day}', (string) $testHours, $textcreatuser);
+    $textcreatuser = str_replace('{volume}', (string) $testMb, $textcreatuser);
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
@@ -3715,7 +3717,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]
     ]);
     $timejalali = jdate('Y/m/d H:i:s');
-    $text_report = sprintf($textbotlang['Admin']['reportgroup']['testAccountCreated'], $from_id, $username, $username_ac, $first_name, $marzban_list_get['name_panel'], $marzban_list_get['time_usertest'], $marzban_list_get['val_usertest'], $randomString, $user['agent'], $user['number'], $timejalali);
+    $text_report = sprintf($textbotlang['Admin']['reportgroup']['testAccountCreated'], $from_id, $username, $username_ac, $first_name, $marzban_list_get['name_panel'], $testHours, $testMb, $randomString, $user['agent'], $user['number'], $timejalali);
     if (strlen($setting['Channel_Report']) > 0) {
         telegram('sendmessage', [
             'chat_id' => $setting['Channel_Report'],
@@ -4883,7 +4885,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $textcreatuser = str_replace('{name_service}', $info_product['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $info_product['Service_time'], $textcreatuser);
-    $textcreatuser = str_replace('{volume}', $info_product['Volume_constraint'], $textcreatuser);
+    $volFmtBuy = formatVolumeGb($info_product['Volume_constraint']);
+    $textcreatuser = stripVolumeTrailingUnit(str_replace('{volume}', $volFmtBuy['text'], $textcreatuser), $volFmtBuy['has_unit']);
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
