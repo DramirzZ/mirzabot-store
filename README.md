@@ -33,7 +33,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main
 1. **Port Conflict Detection:** Checks whether ports `80` or `443` are already used (e.g., by Xray/VPN panels). Automatically recommends **Cloudflare Proxied + Origin Port `9443`** (with Cloudflare-only IP allowlist) or direct **Let's Encrypt SSL on Port `443`**.
 2. **Domain & Optional Isolated Status Page:** Prompts for your main bot/panel domain (e.g. `storebot.example.com`) and an optional isolated public status domain (e.g. `status.example.com` where `/panel/*` returns `404`).
 3. **Live Bot Token Verification:** Validates your `@BotFather` token directly against Telegram's `getMe` API and auto-detects `@your_bot`.
-4. **Full Stack & Database Setup:** Installs Apache2, MariaDB, PHP 8.4/8.5, `php-apcu`, `OPcache` tuning (`pcre.jit=0`), and Composer; creates the database, runs all migrations (`001`–`031`), generates a dedicated `$panel_enc_key` for `AES-256-GCM`, and creates your Argon2id web admin account.
+4. **Full Stack & Database Setup:** Installs Apache2, MariaDB, PHP 8.4/8.5, `php-apcu`, `OPcache` tuning (`pcre.jit=0`), and Composer; creates the database, runs all migrations (`001`–`035`), generates a dedicated `$panel_enc_key` for `AES-256-GCM`, and creates your Argon2id web admin account.
 5. **Webhook & Cron:** Registers the Telegram webhook with the official `X-Telegram-Bot-Api-Secret-Token` header (never exposed in URLs/logs), installs the 1-minute cron dispatcher, and links `/usr/local/bin/mirzastore`.
 
 ---
@@ -68,7 +68,8 @@ mirzastore
 ### 🛡 VPN Automation (14 Panel Drivers)
 `PasarGuard` · `Guard (Erfjab)` · `Marzban` · `Marzneshin` · `3x-ui (Sanaei)` · `Hiddify` · `Rebecca` · `Nexora` · `WGDashboard` · `WG-Mate` · `MikroTik` · `IBSng` · `Mirza Agent` · `Manual Sale`
 
-- Supports **subcategories** (`parent_id`), **fractional volumes** (e.g. `0.125 GB`), **custom-volume GB plans** (user picks any GB within min/max at a per-GB rate), and **isolated test accounts** (`🔑 Test Account` separated from paid categories).
+- Supports **subcategories** (`parent_id`), **automatic multi-duration picker** (1/2/3/6-month selector before volume), **fractional volumes** (e.g. `0.125 GB`), **custom-volume GB plans**, **per-category sales modes** (`active`, `renew_only`, `new_users_only`, `paused` with parent inheritance), **per-category change-location toggle** (with instant single-location country switch), and **per-panel / per-category test account quotas** (`core/TestQuotaManager.php`).
+- **Full Service-to-Service Converter (`core/ServiceConverter.php`):** Lets users convert remaining pro-rata value of any active service to another panel/plan with admin-configurable conversion fee (`convert_fee_pct`, default `5%`), per-day time pricing (`convert_day_price`, default `500 Toman/day`), exact fractional GB calculation, and atomic create-before-delete safety.
 - **Node Health Guard:** Auto-pauses a VPN panel after 3 consecutive health-check failures and auto-resumes when recovered.
 
 ### 🛒 Multi-Product Digital Store & External Supplier API
@@ -77,8 +78,9 @@ mirzastore
 - **Generic External Supplier Sync:** Connect external `/api/v1/*` digital suppliers with live online USD/USDT exchange rate sync (with fallback alert to admin), `%` or fixed profit markup, masked supplier names, and automatic user refund if upstream ordering fails.
 
 ### 🧠 Smart User Hub & Privacy-Hardened Status Page
-- **User Tools Hub (`📡 Network Radar & Tools`):** Country Internet Outage Radar (IODA + OONI), 3-question offline **Smart Plan Concierge**, **Account Merge OTP** (`/merge`), **Gift Subscriptions**, and Payment Support.
-- **Per-Subscription Security Controls:** Last connected device telemetry, `📱 Connected Devices` log, `🚨 Not My Device (Emergency Reset)` (`Revoke_sub` with cooldown), and `🔄 Auto-Renew` toggle.
+- **User Tools Hub (`📡 Network Radar & Tools`):** Live Country Internet Outage Radar (IODA v2 telemetry for 4 major operators + affected provinces + 3-step recovery guide + 1-tap Support), 3-question offline **Smart Plan Concierge**, **Account Merge OTP** (`/merge`), **Gift Subscriptions**, and Payment Support.
+- **Per-Subscription UX & Security:** Color-coded My Services list (🟢 active first, 🔴 expired/out-of-data), live panel device telemetry (`sub_last_user_agent`, `online_at`, `sub_updated_at`), `🚨 Not My Device (Emergency Reset)`, `🔄 Auto-Renew`, and `🔄 Convert Service`.
+- **Channel Post Builder (`core/ChannelPostBuilder.php`):** Compose text/photo/video channel posts with Telegram Bot API 9.4 colored inline buttons (`success`/`primary`/`danger`) and deep links (`?start=usertest`, `?start=buy`, `?start=help`) directly from the admin bot menu.
 - **Isolated Status Domain (`status.example.com`):** Displays qualitative connectivity bands only (🟢 Stable / 🟡 Fluctuating / 🔴 Disrupted) with **zero** panel names, server types, online user counts, percentages, or latency numbers; `/panel/*` returns `404`.
 
 ### 🎨 5-Language Web Admin Panel & Visual Flowchart Studio
@@ -89,6 +91,8 @@ mirzastore
 ### 💳 12 Payment Gateways & Atomic Delivery
 `TetraPay v1` · `Zarinpal` · `Aqayepardakht` · `IranPay` · `Variza` · `AbanGateway` · `Card-to-Card` · `NOWPayments` · `Plisio` · `CubePay` · `Offline Crypto` · `Telegram Stars`
 - `payment_report.delivery_status` (`pending` → `claiming` → `done`/`failed`) guarantees **zero double-deliveries** and safe webhook retries on transient failures.
+- **Automagen SMS Relay Auto-Approval (`api/sms_relay.php` + `core/ReceiptAutoMatcher.php`):** 1-click clipboard/deep-link import for `automagen-ab/sms-relay`, collision-free non-round micro-offset (`+100..+800 Toman`), separate Toman & Rial copy buttons, Auto-Verify waiting screen with manual receipt fallback, and expandable `ℹ️ More Info` group receipt inspection (raw bank SMS, service, user, financial details).
+- **Bulk Plan Editor (`panel/product.php`):** Migrate or clone plans between panels and adjust prices by `%`, `±delta`, or fixed amount with rounding & live preview.
 
 ---
 

@@ -174,6 +174,37 @@ function service_converter_targets(PDO $pdo): array
         }
     }
 
+    // Generic fallback for any fresh installation with custom panel names
+    if (empty($targets)) {
+        try {
+            $activePanels = $pdo->query("SELECT code_panel, name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($activePanels as $ap) {
+                $pName = (string) $ap['name_panel'];
+                $pCode = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $ap['code_panel']);
+                $pr = $pdo->prepare("SELECT code_product, price_product, Volume_constraint, Service_time, is_custom_volume FROM product WHERE (Location = ? OR Location = '/all') AND status_product != 'disable' AND CAST(price_product AS UNSIGNED) > 0 ORDER BY is_custom_volume DESC, CAST(Volume_constraint AS UNSIGNED) ASC LIMIT 1");
+                $pr->execute([$pName]);
+                $prRow = $pr->fetch(PDO::FETCH_ASSOC);
+                if (!$prRow) {
+                    continue;
+                }
+                $perGb = !empty($prRow['is_custom_volume'])
+                    ? (int) $prRow['price_product']
+                    : max(1000, (int) round(((int) $prRow['price_product']) / max(1, (float) $prRow['Volume_constraint'])));
+                $isTimed = (int) ($prRow['Service_time'] ?? 30) > 0;
+                $targets['pnl_' . $pCode] = [
+                    'id'         => 'pnl_' . $pCode,
+                    'label'      => '⚡ ' . $pName . ($isTimed ? '' : ' (زمان نامحدود)'),
+                    'panel_name' => $pName,
+                    'code_prod'  => (string) $prRow['code_product'],
+                    'price_gb'   => max(1000, $perGb),
+                    'timed'      => $isTimed,
+                    'cat_name'   => '',
+                ];
+            }
+        } catch (Throwable $e) {
+        }
+    }
+
     return $targets;
 }
 
