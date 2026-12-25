@@ -5,7 +5,7 @@ function token_guard(array $panel, bool $forceRefresh = false)
     static $tokenCache = [];
     $cacheKey = (string) ($panel['name_panel'] ?? ($panel['url_panel'] ?? ''));
     if (!$forceRefresh && !empty($tokenCache[$cacheKey])) {
-        return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
+        return ['status' => 200] + $tokenCache[$cacheKey];
     }
 
     $username = trim((string) ($panel['username_panel'] ?? ''));
@@ -19,25 +19,31 @@ function token_guard(array $panel, bool $forceRefresh = false)
         ];
     }
 
-    // Support direct Bearer token mode when username is empty/null
+    // Support direct API Key (X-API-Key) or raw JWT Bearer token when username is empty/null
     if ($username === '' || strtolower($username) === 'null') {
         if ($password === '') {
-            return ['status' => 400, 'error' => 'Guard username/password or Bearer token is not configured'];
+            return ['status' => 400, 'error' => 'Guard username/password or API key is not configured'];
         }
-        $tokenCache[$cacheKey] = $password;
-        return ['status' => 200, 'token' => $password];
+        $mode = substr_count($password, '.') === 2 ? 'bearer' : 'apikey';
+        $entry = ['token' => $password, 'mode' => $mode];
+        $tokenCache[$cacheKey] = $entry;
+        return ['status' => 200] + $entry;
     }
 
     $cacheFile = sys_get_temp_dir() . '/mirza_guard_tok_' . hash('sha256', $cacheKey) . '.json';
     if (!$forceRefresh && is_file($cacheFile)) {
         $cached = json_decode((string) @file_get_contents($cacheFile), true);
         if (is_array($cached) && !empty($cached['token']) && (int) ($cached['exp'] ?? 0) > time() + 60) {
-            $tokenCache[$cacheKey] = (string) $cached['token'];
-            return ['status' => 200, 'token' => $tokenCache[$cacheKey]];
+            $entry = ['token' => (string) $cached['token'], 'mode' => 'bearer'];
+            $tokenCache[$cacheKey] = $entry;
+            return ['status' => 200] + $entry;
         }
     }
 
     $req = new CurlRequest(rtrim($panel['url_panel'], '/') . '/api/admins/token');
+    if (!empty($panel['proxy_url'])) {
+        $req->setProxy((string) $panel['proxy_url']);
+    }
     $req->setHeaders([
         'Accept: application/json',
         'Content-Type: application/json',
@@ -59,11 +65,12 @@ function token_guard(array $panel, bool $forceRefresh = false)
         ];
     }
 
-    $tokenCache[$cacheKey] = $decoded['token'];
+    $entry = ['token' => (string) $decoded['token'], 'mode' => 'bearer'];
+    $tokenCache[$cacheKey] = $entry;
     $ttl = isset($decoded['expires_in']) && is_numeric($decoded['expires_in']) ? max(120, (int) $decoded['expires_in']) : 3000;
     @file_put_contents($cacheFile, json_encode(['token' => $decoded['token'], 'exp' => time() + $ttl]), LOCK_EX);
     @chmod($cacheFile, 0600);
-    return ['status' => 200, 'token' => $decoded['token']];
+    return ['status' => 200] + $entry;
 }
 
 function request_guard(string $location, string $method, string $path, $body = null, bool $retry = true)
@@ -82,11 +89,17 @@ function request_guard(string $location, string $method, string $path, $body = n
     if (!empty($panel['proxy_url'])) {
         $req->setProxy((string) $panel['proxy_url']);
     }
-    $req->setHeaders([
+    $headers = [
         'Accept: application/json',
         'Content-Type: application/json',
-    ]);
-    $req->setBearerToken($auth['token']);
+    ];
+    if (($auth['mode'] ?? 'bearer') === 'apikey') {
+        $headers[] = 'X-API-Key: ' . $auth['token'];
+        $req->setHeaders($headers);
+    } else {
+        $req->setHeaders($headers);
+        $req->setBearerToken($auth['token']);
+    }
 
     $payload = $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE);
     $upper = strtoupper($method);
