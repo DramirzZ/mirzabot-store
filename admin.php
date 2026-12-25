@@ -165,14 +165,17 @@ if ($datain === 'paygwopt-smsRelayCode' && $adminrulecheck['rule'] == 'administr
     require_once __DIR__ . '/core/ReceiptAutoMatcher.php';
     $cfg = receipt_build_sms_relay_config($domainhosts ?? '');
     $microOn = (string) config_get('setting', 'card_micro_offset', '0') === '1';
-    $msg = "📱 <b>کد آماده اتصال اپلیکیشن SMS Relay</b>\n\n"
+    $msg = "📱 <b>کد آماده اتصال اپلیکیشن Automagen SMS Relay</b>\n\n"
         . "🔹 وضعیت مبلغ رندوم فاکتور: <b>" . ($microOn ? 'فعال ✅' : 'خاموش ⚠️ (پیشنهاد می‌شود روشن کنید)') . "</b>\n\n"
-        . "1️⃣ <b>کد آماده (Base64 — با یک لمس کپی می‌شود):</b>\n<code>" . htmlspecialchars($cfg['base64_code'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
-        . "2️⃣ <b>لینک وب‌هوک آماده (POST):</b>\n<code>" . htmlspecialchars($cfg['url'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
-        . "3️⃣ <b>کانفیگ JSON آماده:</b>\n<pre>" . htmlspecialchars($cfg['json'], ENT_QUOTES, 'UTF-8') . "</pre>";
+        . "📌 <b>روش نصب در ۳ ثانیه:</b>\n"
+        . "۱) روی کد زیر یک بار لمس کنید تا کپی شود.\n"
+        . "۲) در اپلیکیشن <b>SMS Relay</b> وارد بخش <b>Settings</b> شوید.\n"
+        . "۳) روی سه‌نقطه بالا (⋮) بزنید و <b>Import Remote from Clipboard</b> را انتخاب کنید.\n\n"
+        . "1️⃣ <b>کد ایمپورت آماده (کلیک برای کپی):</b>\n<code>" . htmlspecialchars($cfg['compact'], ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+        . "2️⃣ <b>لینک مستقیم وب‌هوک (در صورت تنظیم دستی):</b>\n<code>" . htmlspecialchars($cfg['url'], ENT_QUOTES, 'UTF-8') . "</code>";
     $kb = json_encode([
         'inline_keyboard' => [
-            [['text' => '📋 کپی لینک وب‌هوک آماده', 'copy_text' => ['text' => $cfg['url']], 'style' => 'success']],
+            [['text' => '📋 کپی لینک وب‌هوک (تنظیم دستی)', 'copy_text' => ['text' => $cfg['url']], 'style' => 'success']],
             [['text' => '📋 کپی توکن امنیتی', 'copy_text' => ['text' => $cfg['secret']], 'style' => 'primary']],
             [['text' => ($microOn ? '✅' : '❌') . ' تغییر وضعیت مبلغ رندوم', 'callback_data' => 'paygwopt-toggleMicroOffset', 'style' => $microOn ? 'success' : 'danger']],
             [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => 'paygwlist', 'style' => 'danger']],

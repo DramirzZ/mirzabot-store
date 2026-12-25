@@ -16,7 +16,9 @@ function receipt_normalize_digits(string $text): string
 }
 
 /**
- * Build a ready-to-import SMS Relay configuration (URL, JSON, and compact Base64 code).
+ * Build a ready-to-import Automagen SMS Relay (automagen-ab/sms-relay) configuration.
+ * Compatible with both "Import Remote from Clipboard" (JsonDataParser.parseSingleRemoteFromUri)
+ * and the Android deep link (smsrelay://settings/add_remote?data=...).
  * Auto-generates and persists sms_webhook_secret if missing so fresh installs work out of the box.
  */
 function receipt_build_sms_relay_config(?string $domainHost = null): array
@@ -33,21 +35,34 @@ function receipt_build_sms_relay_config(?string $domainHost = null): array
     $baseUrl = 'https://' . $host . '/api/sms_relay';
     $fullUrl = $baseUrl . '?token=' . rawurlencode($secret);
 
+    $postJsonBody = (string) json_encode([
+        'token'     => $secret,
+        'message'   => '{sms_body}',
+        'sender'    => '{sms_sender}',
+        'timestamp' => '{sms_timestamp}',
+        'checksum'  => '{sms_checksum}',
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
     $cfg = [
-        'name'         => 'Auto-Approve Bank SMS',
-        'url'          => $fullUrl,
-        'method'       => 'POST',
-        'content_type' => 'application/json',
-        'headers'      => [
-            'Content-Type' => 'application/json',
-            'X-SMS-Token'  => $secret,
+        'name'               => 'MirzaBot Auto-Approve',
+        'regexFilter'        => '',
+        'method'             => 'POST',
+        'url'                => $baseUrl,
+        'useFormData'        => true,
+        'formDataParameters' => [
+            ['key' => 'token', 'value' => $secret],
+            ['key' => 'message', 'value' => '{sms_body}'],
+            ['key' => 'sender', 'value' => '{sms_sender}'],
+            ['key' => 'timestamp', 'value' => '{sms_timestamp}'],
+            ['key' => 'checksum', 'value' => '{sms_checksum}'],
         ],
-        'body'         => '{"text":"%msg%","sender":"%from%"}',
-        'enabled'      => true,
+        'postJsonBody'       => $postJsonBody,
+        'version'            => 2,
     ];
 
     $compactJson = (string) json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $prettyJson = (string) json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    $deepLink = 'smsrelay://settings/add_remote?data=' . rawurlencode($compactJson);
 
     return [
         'secret'      => $secret,
@@ -55,6 +70,7 @@ function receipt_build_sms_relay_config(?string $domainHost = null): array
         'url'         => $fullUrl,
         'json'        => $prettyJson,
         'compact'     => $compactJson,
+        'deep_link'   => $deepLink,
         'base64_code' => base64_encode($compactJson),
     ];
 }

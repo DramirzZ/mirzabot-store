@@ -28,6 +28,9 @@ if ($secret === '') {
     exit;
 }
 
+$rawBody = (string) file_get_contents('php://input');
+$json = json_decode($rawBody, true);
+
 $token = trim((string) ($_SERVER['HTTP_X_SMS_TOKEN'] ?? ''));
 if ($token === '') {
     $authHdr = trim((string) ($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
@@ -38,6 +41,12 @@ if ($token === '') {
 if ($token === '' && isset($_GET['token'])) {
     $token = trim((string) $_GET['token']);
 }
+if ($token === '' && isset($_POST['token'])) {
+    $token = trim((string) $_POST['token']);
+}
+if ($token === '' && is_array($json) && isset($json['token']) && is_string($json['token'])) {
+    $token = trim($json['token']);
+}
 
 if ($token === '' || !hash_equals($secret, $token)) {
     http_response_code(401);
@@ -45,8 +54,6 @@ if ($token === '' || !hash_equals($secret, $token)) {
     exit;
 }
 
-$rawBody = (string) file_get_contents('php://input');
-$json = json_decode($rawBody, true);
 $smsText = '';
 if (is_array($json)) {
     foreach (['text', 'message', 'msg', 'body', 'content', 'sms'] as $k) {
