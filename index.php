@@ -229,8 +229,10 @@ if ($user['username'] == "none" || $user['username'] == null || $user['username'
     update("user", "username", $username, "id", $from_id);
 }
 $lang_array = ['fa', 'en', 'ru', 'zh', 'ar'];
-if (!in_array($user['lang'], $lang_array)) {
+$userNeedsLangPick = !in_array((string) ($user['lang'] ?? ''), $lang_array, true);
+if ($userNeedsLangPick) {
     update("user", "lang", 'fa', "id", $from_id);
+    $user['lang'] = 'fa';
 }
 if ($user['register'] == "none") {
     update("user", "register", time(), "id", $from_id);
@@ -519,12 +521,31 @@ if ($conciergeProdRow) {
     $datain = $cPrefix . (string) $conciergeProdRow['code_product'];
 }
 if ($text == "/start" || $datain == "start" || $text == "start") {
-    sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
     update("user", "Processing_value", "0", "id", $from_id);
     update("user", "Processing_value_one", "0", "id", $from_id);
     update("user", "Processing_value_tow", "0", "id", $from_id);
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
+    if ($text == "/start") {
+        $startLangKb = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => '🇮🇷 فارسی', 'callback_data' => 'setlang:fa', 'style' => 'success'],
+                    ['text' => '🇬🇧 English', 'callback_data' => 'setlang:en', 'style' => 'success'],
+                ],
+                [
+                    ['text' => '🇸🇦 العربية', 'callback_data' => 'setlang:ar', 'style' => 'primary'],
+                    ['text' => '🇷🇺 Русский', 'callback_data' => 'setlang:ru', 'style' => 'primary'],
+                ],
+                [
+                    ['text' => '🇨🇳 中文', 'callback_data' => 'setlang:zh', 'style' => 'primary'],
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        sendmessage($from_id, bot_t('lang_pick_welcome', (string) ($user['lang'] ?? 'fa')), $startLangKb, 'HTML');
+        return;
+    }
+    sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
     return;
 } elseif ($text == "/paysupport") {
     require_once __DIR__ . '/core/BillingService.php';
@@ -1474,7 +1495,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         }
         if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
             $keyboardsetting['inline_keyboard'][] = [
-                ['text' => '🗑 درخواست حذف و بازگشت وجه', 'callback_data' => 'req_refund_' . $nameloc['id_invoice'], 'style' => 'danger'],
+                ['text' => bot_t('btn_req_refund', $user['lang'] ?? 'fa'), 'callback_data' => 'req_refund_' . $nameloc['id_invoice'], 'style' => 'danger'],
             ];
         }
         $keyboardsetting['inline_keyboard'][] = [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']];
@@ -4037,13 +4058,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     return;
 } elseif ($text == $textbotlang['textbot']['sell'] || $datain == "buy" || $datain == "buybacktow" || $datain == "buyback" || $text == "/buy" || $text == "buy" || $user['step'] == "statusnamecustom") {
     if (!in_array($from_id, $admin_ids) && !bot_sales_enabled($setting)) {
-        sendmessage($from_id, '⏸ فروش اشتراک جدید موقتاً متوقف شده است. سرویس‌های فعلی شما بدون اختلال در دسترس هستند.', $keyboard, 'HTML');
+        sendmessage($from_id, bot_t('sales_paused', $user['lang'] ?? 'fa'), $keyboard, 'HTML');
         return;
     }
     if (!in_array($from_id, $admin_ids)) {
         $buyLim = bot_check_daily_buy_limit($pdo, (string) $from_id, $setting);
         if (!$buyLim['allowed']) {
-            sendmessage($from_id, "⚠️ سقف خرید روزانه شما ({$buyLim['used']}/{$buyLim['limit']}) تکمیل شده است. لطفاً فردا مجدداً تلاش کنید.", $keyboard, 'HTML');
+            sendmessage($from_id, bot_t('daily_buy_limit', $user['lang'] ?? 'fa', ['used' => $buyLim['used'], 'limit' => $buyLim['limit']]), $keyboard, 'HTML');
             return;
         }
     }
@@ -4296,7 +4317,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         return;
     }
     if (($extCatRow['sales_status'] ?? 'active') === 'paused' && !in_array($from_id, $admin_ids)) {
-        $pMsg = trim((string) ($extCatRow['pause_message'] ?? '')) ?: '⛔ فروش و تمدید این دسته‌بندی موقتاً متوقف شده است.';
+        $pMsg = trim((string) ($extCatRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
         sendmessage($from_id, $pMsg, null, 'HTML');
         return;
     }
@@ -4309,12 +4330,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if (is_array($catRow) && !in_array($from_id, $admin_ids)) {
         $cSt = (string) ($catRow['sales_status'] ?? 'active');
         if ($cSt === 'paused') {
-            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: '⛔ فروش این دسته‌بندی موقتاً متوقف شده است.';
+            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
             sendmessage($from_id, $pMsg, null, 'HTML');
             return;
         }
         if ($cSt === 'renew_only') {
-            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: '🔄 فروش اشتراک جدید برای این دسته‌بندی بسته است و فقط برای تمدید سرویس‌های فعلی فعال می‌باشد.';
+            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_renew_only', $user['lang'] ?? 'fa');
             sendmessage($from_id, $pMsg, null, 'HTML');
             return;
         }
@@ -4327,7 +4348,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             ");
             $cCntStmt->execute([$from_id, $categorynames]);
             if ((int) $cCntStmt->fetchColumn() >= $catMaxBuy) {
-                sendmessage($from_id, "⚠️ سقف خرید مجاز از دسته‌بندی <b>" . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . "</b> ({$catMaxBuy} عدد) برای شما تکمیل شده است.", null, 'HTML');
+                sendmessage($from_id, bot_t('cat_max_buy', $user['lang'] ?? 'fa', ['cat' => htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8'), 'limit' => $catMaxBuy]), null, 'HTML');
                 return;
             }
         }
@@ -5558,7 +5579,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     step('get_step_payment', $from_id);
 } elseif (in_array($user['step'], ["get_step_payment", "get_step_payment_buy", "get_step_payment_service"]) && in_array($datain, ["cart_to_offline", "aqayepardakht", "zarinpal", "variza", "tetrapay", "nowpayment", "iranpay1", "iranpay2", "iranpay4", "iranpay3", "digitaltron", "startelegrams"])) {
     if (in_array($user['step'], ["get_step_payment_buy", "get_step_payment_service"], true) && bot_wallet_only_purchase($setting)) {
-        sendmessage($from_id, '💳 خرید فقط از طریق موجودی کیف پول فعال است. لطفاً ابتدا کیف پول خود را شارژ کنید.', json_encode(['inline_keyboard' => [[['text' => '💳 شارژ کیف پول', 'callback_data' => 'Add_Balance', 'style' => 'success']]]], JSON_UNESCAPED_UNICODE), 'HTML');
+        sendmessage($from_id, bot_t('wallet_only', $user['lang'] ?? 'fa'), json_encode(['inline_keyboard' => [[['text' => $textbotlang['textbot']['addBalance'], 'callback_data' => 'Add_Balance', 'style' => 'success']]]], JSON_UNESCAPED_UNICODE), 'HTML');
         return;
     }
     if ($user['step'] == "get_step_payment_buy") {
@@ -7230,7 +7251,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     sendmessage($from_id, sprintf($textbotlang['users']['priceArze']['tetherPrice'], $price), null, 'HTML');
 } elseif ($text == $textbotlang['textbot']['extend'] or $datain == "extendbtn") {
     if (!in_array($from_id, $admin_ids) && !bot_renew_enabled($setting)) {
-        sendmessage($from_id, '⏸ تمدید سرویس موقتاً متوقف شده است. لطفاً کمی بعد مجدداً تلاش کنید.', $keyboard, 'HTML');
+        sendmessage($from_id, bot_t('renew_paused', $user['lang'] ?? 'fa'), $keyboard, 'HTML');
         return;
     }
     $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold')");
@@ -7640,39 +7661,57 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             'parse_mode' => "HTML"
         ]);
     }
-} elseif ($datain == "change_language" || $datain == "ّchange_language") {
+} elseif ($datain == "change_language" || $datain == "ّchange_language" || $text === "/lang" || $text === "/language") {
     $keyboard_language = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['language']['btnFa'], 'callback_data' => "setlang:fa"],
-                ['text' => $textbotlang['language']['btnEn'], 'callback_data' => "setlang:en"],
+                ['text' => '🇮🇷 فارسی', 'callback_data' => "setlang:fa", 'style' => 'success'],
+                ['text' => '🇬🇧 English', 'callback_data' => "setlang:en", 'style' => 'success'],
             ],
             [
-                ['text' => $textbotlang['language']['btnZh'], 'callback_data' => "setlang:zh"],
-                ['text' => $textbotlang['language']['btnRu'], 'callback_data' => "setlang:ru"],
+                ['text' => '🇸🇦 العربية', 'callback_data' => "setlang:ar", 'style' => 'primary'],
+                ['text' => '🇷🇺 Русский', 'callback_data' => "setlang:ru", 'style' => 'primary'],
             ],
             [
-                ['text' => $textbotlang['language']['btnAr'] ?? '🇸🇦 العربية', 'callback_data' => "setlang:ar"],
+                ['text' => '🇨🇳 中文', 'callback_data' => "setlang:zh", 'style' => 'primary'],
             ],
             [
-                ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "account"]
+                ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser", 'style' => 'danger'],
             ],
         ]
-    ]);
-    $text_change_lang = $textbotlang['language']['selectPrompt'];
-    Editmessagetext($from_id, $message_id, $text_change_lang, $keyboard_language);
+    ], JSON_UNESCAPED_UNICODE);
+    $text_change_lang = $textbotlang['language']['selectPrompt'] ?? bot_t('lang_pick_welcome', $user['lang'] ?? 'fa');
+    if ($datain === "change_language" || $datain === "ّchange_language") {
+        Editmessagetext($from_id, $message_id, $text_change_lang, $keyboard_language);
+    } else {
+        sendmessage($from_id, $text_change_lang, $keyboard_language, 'HTML');
+    }
 
-} elseif (preg_match('/^setlang:(.*)/', $datain, $dataget)) {
+} elseif (preg_match('/^setlang:([a-z]{2})$/', (string) $datain, $dataget)) {
     $lang = $dataget[1];
+    if (!in_array($lang, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
+        $lang = 'fa';
+    }
     update("user", "lang", $lang, "id", $from_id);
-    $keyboard_back = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "account"]
-            ],
-        ]
-    ]);
-    Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'], $keyboard_back);
+    clearSelectCache('user');
+    $user['lang'] = $lang;
+    $users['lang'] = $lang;
+    $textbotlang = languagechange(null, $lang);
+    require __DIR__ . '/keyboard.php';
+    if (!empty($callback_query_id)) {
+        telegram('answerCallbackQuery', [
+            'callback_query_id' => $callback_query_id,
+            'text' => strip_tags((string) ($textbotlang['language']['setSuccess'] ?? '✅ Language updated')),
+            'show_alert' => false,
+        ]);
+    }
+    if ($setting['inlinebtnmain'] == "oninline") {
+        Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard);
+    } else {
+        deletemessage($from_id, $message_id);
+        sendmessage($from_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard, 'HTML');
+    }
+    step('home', $from_id);
 } elseif ($text != "" && $Chat_type == "private" && !in_array($from_id, $admin_ids)) {
     sendmessage($from_id, $textbotlang['users']['invalidCommand'], $keyboard, 'HTML');
 }

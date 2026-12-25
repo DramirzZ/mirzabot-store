@@ -265,3 +265,105 @@ function admin_role_allows_action(string $role, string $action): bool
     }
     return in_array($role, ['seller', 'support'], true);
 }
+
+/**
+ * 5-Language helper (fa, en, ar, ru, zh) for operational, category, refund, and delivery notices.
+ */
+function bot_t(string $key, ?string $lang = null, array $vars = []): string
+{
+    $l = strtolower(trim((string) ($lang ?? ($GLOBALS['user']['lang'] ?? ($GLOBALS['users']['lang'] ?? 'fa')))));
+    if (!in_array($l, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
+        $l = 'fa';
+    }
+    static $dict = [
+        'lang_pick_welcome' => [
+            'fa' => "🌐 <b>خوش آمدید! لطفاً زبان خود را انتخاب کنید:</b>\nWelcome! Please choose your language:",
+            'en' => "🌐 <b>Welcome! Please choose your language:</b>",
+            'ar' => "🌐 <b>مرحباً بك! يرجى اختيار لغتك:</b>",
+            'ru' => "🌐 <b>Добро пожаловать! Пожалуйста, выберите язык:</b>",
+            'zh' => "🌐 <b>欢迎！请选择您的语言：</b>",
+        ],
+        'sales_paused' => [
+            'fa' => '⏸ فروش اشتراک جدید موقتاً متوقف شده است. سرویس‌های فعلی شما بدون اختلال در دسترس هستند.',
+            'en' => '⏸ New subscription sales are temporarily paused. Your existing services remain active.',
+            'ar' => '⏸ تم إيقاف مبيعات الاشتراكات الجديدة مؤقتاً. خدماتك الحالية تعمل بشكل طبيعي.',
+            'ru' => '⏸ Продажа новых подписок временно приостановлена. Ваши текущие сервисы работают.',
+            'zh' => '⏸ 新订阅销售已暂时停止。您现有的服务仍可正常使用。',
+        ],
+        'renew_paused' => [
+            'fa' => '⏸ تمدید سرویس موقتاً متوقف شده است. لطفاً کمی بعد مجدداً تلاش کنید.',
+            'en' => '⏸ Service renewals are temporarily paused. Please try again shortly.',
+            'ar' => '⏸ تم إيقاف تجديد الخدمات مؤقتاً. يرجى المحاولة لاحقاً.',
+            'ru' => '⏸ Продление сервисов временно приостановлено. Попробуйте позже.',
+            'zh' => '⏸ 服务续费已暂时停止，请稍后再试。',
+        ],
+        'daily_buy_limit' => [
+            'fa' => '⚠️ سقف خرید روزانه شما ({used}/{limit}) تکمیل شده است. لطفاً فردا مجدداً تلاش کنید.',
+            'en' => '⚠️ You have reached your daily purchase limit ({used}/{limit}). Please try again tomorrow.',
+            'ar' => '⚠️ لقد وصلت إلى الحد اليومي للشراء ({used}/{limit}). يرجى المحاولة غداً.',
+            'ru' => '⚠️ Достигнут дневной лимит покупок ({used}/{limit}). Попробуйте завтра.',
+            'zh' => '⚠️ 您已达到今日购买上限 ({used}/{limit})，请明天再试。',
+        ],
+        'wallet_only' => [
+            'fa' => '💳 خرید فقط از طریق موجودی کیف پول فعال است. لطفاً ابتدا کیف پول خود را شارژ کنید.',
+            'en' => '💳 Purchases are wallet-only. Please top up your wallet balance first.',
+            'ar' => '💳 الشراء متاح عبر رصيد المحفظة فقط. يرجى شحن محفظتك أولاً.',
+            'ru' => '💳 Покупка доступна только с баланса кошелька. Сначала пополните баланс.',
+            'zh' => '💳 当前仅支持钱包余额购买，请先为钱包充值。',
+        ],
+        'cat_paused' => [
+            'fa' => '⛔ فروش و تمدید این دسته‌بندی موقتاً متوقف شده است.',
+            'en' => '⛔ This category is temporarily paused for both new purchases and renewals.',
+            'ar' => '⛔ تم إيقاف البيع والتجديد لهذه الفئة مؤقتاً.',
+            'ru' => '⛔ Покупка и продление в этой категории временно приостановлены.',
+            'zh' => '⛔ 该分类的新购和续费均已暂时停止。',
+        ],
+        'cat_renew_only' => [
+            'fa' => '🔄 فروش اشتراک جدید برای این دسته‌بندی بسته است و فقط برای تمدید سرویس‌های فعلی فعال می‌باشد.',
+            'en' => '🔄 New purchases are closed for this category — renewals for existing services remain open.',
+            'ar' => '🔄 الشراء الجديد مغلق لهذه الفئة، والتجديد متاح فقط للخدمات الحالية.',
+            'ru' => '🔄 Новые покупки в этой категории закрыты; доступно только продление текущих сервисов.',
+            'zh' => '🔄 该分类暂停新购，仅支持现有服务续费。',
+        ],
+        'cat_max_buy' => [
+            'fa' => '⚠️ سقف خرید مجاز از دسته‌بندی <b>{cat}</b> ({limit} عدد) برای شما تکمیل شده است.',
+            'en' => '⚠️ You have reached the purchase limit ({limit}) for category <b>{cat}</b>.',
+            'ar' => '⚠️ لقد وصلت إلى الحد الأقصى للشراء ({limit}) في فئة <b>{cat}</b>.',
+            'ru' => '⚠️ Достигнут лимит покупок ({limit}) для категории <b>{cat}</b>.',
+            'zh' => '⚠️ 您已达到分类 <b>{cat}</b> 的购买上限 ({limit})。',
+        ],
+        'btn_req_refund' => [
+            'fa' => '🗑 درخواست حذف و بازگشت وجه',
+            'en' => '🗑 Request Delete & Refund',
+            'ar' => '🗑 طلب حذف واسترداد الرصيد',
+            'ru' => '🗑 Запрос на удаление и возврат',
+            'zh' => '🗑 申请删除并退款',
+        ],
+        'delivery_failed_title' => [
+            'fa' => '⚠️ <b>پرداخت شما با موفقیت ثبت شد، اما تحویل سرویس با خطای موقت مواجه شد.</b>',
+            'en' => '⚠️ <b>Your payment succeeded, but service delivery encountered a temporary error.</b>',
+            'ar' => '⚠️ <b>تم تأكيد دفعتك بنجاح، لكن تسليم الخدمة واجه خطأً مؤقتاً.</b>',
+            'ru' => '⚠️ <b>Оплата прошла успешно, но при выдаче сервиса произошла временная ошибка.</b>',
+            'zh' => '⚠️ <b>您的付款已成功，但服务交付遇到临时错误。</b>',
+        ],
+        'delivery_failed_order' => [
+            'fa' => '🧾 کد سفارش: <code>{order}</code>',
+            'en' => '🧾 Order ID: <code>{order}</code>',
+            'ar' => '🧾 رقم الطلب: <code>{order}</code>',
+            'ru' => '🧾 Номер заказа: <code>{order}</code>',
+            'zh' => '🧾 订单号：<code>{order}</code>',
+        ],
+        'delivery_failed_retry' => [
+            'fa' => '🔄 سیستم به‌صورت خودکار مجدداً تحویل را تلاش می‌کند. در صورت نیاز با یک کلیک به پشتیبانی پیام دهید:',
+            'en' => '🔄 The system will retry delivery automatically. Tap below if you need support:',
+            'ar' => '🔄 سيعيد النظام محاولة التسليم تلقائياً. اضغط أدناه للتواصل مع الدعم عند الحاجة:',
+            'ru' => '🔄 Система автоматически повторит выдачу. При необходимости свяжитесь с поддержкой:',
+            'zh' => '🔄 系统将自动重试交付。如需帮助，请点击下方联系客服：',
+        ],
+    ];
+    $txt = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;
+    foreach ($vars as $vk => $vv) {
+        $txt = str_replace('{' . $vk . '}', (string) $vv, $txt);
+    }
+    return $txt;
+}

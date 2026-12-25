@@ -24,6 +24,7 @@ return [
                         'en' => '🇬🇧 English',
                         'ru' => '🇷🇺 Русский',
                         'zh' => '🇨🇳 中文',
+                        'ar' => '🇸🇦 العربية',
                 ],
                 'items' => [
                         [
@@ -120,6 +121,7 @@ return [
                 'btnEn' => '🇬🇧 English',
                 'btnRu' => '🇷🇺 Русский',
                 'btnZh' => '🇨🇳 中文',
+                'btnAr' => '🇸🇦 العربية',
         ],
         'common' => [
                 'units' => [

@@ -24,6 +24,7 @@ To enable it, the bot owner needs a Telegram Premium subscription, or the bot mu
                         'en' => '🇬🇧 English',
                         'ru' => '🇷🇺 Русский',
                         'zh' => '🇨🇳 中文',
+                        'ar' => '🇸🇦 العربية',
                 ],
                 'items' => [
                         [
@@ -120,6 +121,7 @@ To enable it, the bot owner needs a Telegram Premium subscription, or the bot mu
                 'btnEn' => '🇬🇧 English',
                 'btnRu' => '🇷🇺 Русский',
                 'btnZh' => '🇨🇳 中文',
+                'btnAr' => '🇸🇦 العربية',
         ],
         'common' => [
                 'units' => [
@@ -3277,10 +3279,10 @@ User username : @%s',
 💵 <b>Total sales:</b> <code>%s</code> Toman  
 💵 <b>Total sales of active services:</b> <code>%s</code> Toman  
 🔄 <b>Total renewals:</b> <code>%s</code> Toman  
-📈 <b>Conversion rate to customer:</b> <code>%s</code>٪  
+📈 <b>Conversion rate to customer:</b> <code>%s</code>%  
 💳 <b>Average purchase per customer:</b> <code>%s</code> Toman  
 📅 <b>Projected monthly revenue:</b> <code>%s</code> Toman  
-📊 <b>Renewal percentage of sales:</b> <code>%s</code>٪  
+📊 <b>Renewal percentage of sales:</b> <code>%s</code>%  
 
 
 👨‍💼 <b>Total agents:</b> <code>%s</code> people  
@@ -4489,7 +4491,7 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'productFieldProductType' => 'Add new product',
                 'productFieldServiceDays' => 'T',
                 'productFieldVolumeGb' => 'Operation',
-                'productFiftyValue' => '۵۰',
+                'productFiftyValue' => '50',
                 'productNameExample' => 'e.g.: 50 GB one month',
                 'productNameExists' => 'A product with this name is already registered.',
                 'productNameRequired' => 'Product name is required.',
@@ -4497,12 +4499,12 @@ We hope you had a good experience with the ease and speed of your service. If yo
                 'productNoProductYet' => 'Duration',
                 'productSaveBtn' => 'Price (Toman)',
                 'productSearchPlaceholder' => 'Search...',
-                'productThirtyValue' => '۳۰',
+                'productThirtyValue' => '30',
                 'productTomanUnit' => 'Cancel',
                 'productUnlimitedLabel' => 'Description',
                 'productLimitIp' => 'Simultaneous IP limit (0 = unlimited; x-ui services)',
                 'productVolumeGbSuffix' => 'Volume (GB)',
-                'productZeroValue' => '۰',
+                'productZeroValue' => '0',
                 'productsHeading' => 'Registered product',
                 'productsSubtitle' => 'List of products available for sale and managing them.',
                 'filterPanel' => 'Panel',

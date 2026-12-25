@@ -1543,16 +1543,20 @@ function isPaymentFullySettled(?array $payment): bool
 function sendPaymentDeliveryFailureNotice(string $userId, string $orderId, ?int $refundAmount = null): void
 {
     global $textbotlang;
-    $supportLabel = (string) ($textbotlang['textbot']['support'] ?? '☎️ پشتیبانی');
+    $uRow = select("user", "lang", "id", $userId, "select");
+    $uLang = is_array($uRow) && !empty($uRow['lang']) ? (string) $uRow['lang'] : 'fa';
+    $supportLabel = (string) ($textbotlang['textbot']['support'] ?? '☎️ Support');
     $safeOrder = htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8');
-    $msg = "⚠️ <b>پرداخت شما با موفقیت ثبت شد، اما تحویل سرویس با خطای موقت مواجه شد.</b>\n"
-         . "🧾 کد سفارش: <code>{$safeOrder}</code>\n";
-    if ($refundAmount !== null && $refundAmount > 0) {
-        $msg .= "💰 مبلغ <b>" . number_format($refundAmount) . " تومان</b> به کیف پول شما بازگردانده شد.\n";
+    if (function_exists('bot_t')) {
+        $msg = bot_t('delivery_failed_title', $uLang) . "\n"
+             . bot_t('delivery_failed_order', $uLang, ['order' => $safeOrder]) . "\n";
+        if ($refundAmount !== null && $refundAmount > 0) {
+            $msg .= "💰 " . number_format($refundAmount) . "\n";
+        }
+        $msg .= bot_t('delivery_failed_retry', $uLang);
     } else {
-        $msg .= "🔄 سیستم به‌صورت خودکار مجدداً تحویل را تلاش می‌کند.\n";
+        $msg = "⚠️ Payment succeeded, delivery delayed. Order: <code>{$safeOrder}</code>";
     }
-    $msg .= "در صورت نیاز، با یک کلیک به پشتیبانی پیام دهید:";
     $kb = json_encode([
         'inline_keyboard' => [
             [['text' => $supportLabel, 'callback_data' => 'supportbtns']],

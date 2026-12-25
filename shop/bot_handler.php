@@ -84,12 +84,12 @@ function shopHandleUserUpdate(PDO $pdo, array $user, string $from_id, string $te
         $isShopPurchase = str_starts_with($datain, 'shop_buy_') || str_starts_with($datain, 'shop_confirm_');
         if ($isShopPurchase && !$isAdm) {
             if (!bot_sales_enabled($setArr)) {
-                sendmessage($from_id, '⏸ فروش موقتاً متوقف شده است.', $keyboard, 'HTML');
+                sendmessage($from_id, bot_t('sales_paused', (string) ($user['lang'] ?? 'fa')), $keyboard, 'HTML');
                 return true;
             }
             $buyLim = bot_check_daily_buy_limit($pdo, $from_id, $setArr);
             if (!$buyLim['allowed']) {
-                sendmessage($from_id, "⚠️ سقف خرید روزانه شما ({$buyLim['used']}/{$buyLim['limit']}) تکمیل شده است.", $keyboard, 'HTML');
+                sendmessage($from_id, bot_t('daily_buy_limit', (string) ($user['lang'] ?? 'fa'), ['used' => $buyLim['used'], 'limit' => $buyLim['limit']]), $keyboard, 'HTML');
                 return true;
             }
         }

@@ -24,6 +24,7 @@ return [
                         'en' => '🇬🇧 English',
                         'ru' => '🇷🇺 Русский',
                         'zh' => '🇨🇳 中文',
+                        'ar' => '🇸🇦 العربية',
                 ],
                 'items' => [
                         [
@@ -120,6 +121,7 @@ return [
                 'btnEn' => '🇬🇧 English',
                 'btnRu' => '🇷🇺 Русский',
                 'btnZh' => '🇨🇳 中文',
+                'btnAr' => '🇸🇦 العربية',
         ],
         'common' => [
                 'units' => [
@@ -3277,10 +3279,10 @@ f,n.n2',
 💵 <b>总销售额：</b> <code>%s</code> 托曼  
 💵 <b>活跃服务的总销售额：</b> <code>%s</code> 托曼  
 🔄 <b>总续费额：</b> <code>%s</code> 托曼  
-📈 <b>客户转化率：</b> <code>%s</code>٪  
+📈 <b>客户转化率：</b> <code>%s</code>%  
 💳 <b>每位客户平均购买额：</b> <code>%s</code> 托曼  
 📅 <b>预计月收入：</b> <code>%s</code> 托曼  
-📊 <b>续费占销售比例：</b> <code>%s</code>٪  
+📊 <b>续费占销售比例：</b> <code>%s</code>%  
 
 
 👨‍💼 <b>代理总数：</b> <code>%s</code> 人  
@@ -4489,7 +4491,7 @@ f,n.n2',
                 'productFieldProductType' => '添加新产品',
                 'productFieldServiceDays' => '托',
                 'productFieldVolumeGb' => '操作',
-                'productFiftyValue' => '۵۰',
+                'productFiftyValue' => '50',
                 'productNameExample' => '例如：50 GB 一个月',
                 'productNameExists' => '已存在同名产品。',
                 'productNameRequired' => '产品名称为必填项。',
@@ -4497,12 +4499,12 @@ f,n.n2',
                 'productNoProductYet' => '时长',
                 'productSaveBtn' => '价格（托曼）',
                 'productSearchPlaceholder' => '搜索...',
-                'productThirtyValue' => '۳۰',
+                'productThirtyValue' => '30',
                 'productTomanUnit' => '取消',
                 'productUnlimitedLabel' => '说明',
                 'productLimitIp' => '同时在线 IP 限制（0 = 不限；x-ui 服务）',
                 'productVolumeGbSuffix' => '流量 (GB)',
-                'productZeroValue' => '۰',
+                'productZeroValue' => '0',
                 'productsHeading' => '已登记产品',
                 'productsSubtitle' => '可销售产品及其管理的列表。',
                 'filterPanel' => '面板',

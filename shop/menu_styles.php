@@ -39,9 +39,20 @@ function menuBtnConfig(string $section, string $key, string $defaultLabel, strin
 {
     $all = menuStylesLoad();
     $item = $all[$section][$key] ?? null;
-    $label = (is_array($item) && isset($item['label']) && trim((string) $item['label']) !== '')
-        ? (string) $item['label']
-        : $defaultLabel;
+    $curLang = 'fa';
+    if (isset($GLOBALS['users']['lang']) && is_string($GLOBALS['users']['lang']) && $GLOBALS['users']['lang'] !== '') {
+        $curLang = strtolower($GLOBALS['users']['lang']);
+    } elseif (isset($GLOBALS['user']['lang']) && is_string($GLOBALS['user']['lang']) && $GLOBALS['user']['lang'] !== '') {
+        $curLang = strtolower($GLOBALS['user']['lang']);
+    }
+    $label = $defaultLabel;
+    if (is_array($item)) {
+        if (!empty($item['labels'][$curLang]) && trim((string) $item['labels'][$curLang]) !== '') {
+            $label = (string) $item['labels'][$curLang];
+        } elseif ($curLang === 'fa' && isset($item['label']) && trim((string) $item['label']) !== '') {
+            $label = (string) $item['label'];
+        }
+    }
     $style = (is_array($item) && array_key_exists('style', $item))
         ? menuStyleNormalize((string) $item['style'])
         : menuStyleNormalize($defaultStyle);

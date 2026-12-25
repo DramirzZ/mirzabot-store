@@ -24,6 +24,7 @@ return [
                         'en' => '🇬🇧 English',
                         'ru' => '🇷🇺 Русский',
                         'zh' => '🇨🇳 中文',
+                        'ar' => '🇸🇦 العربية',
                 ],
                 'items' => [
                         [
@@ -120,6 +121,7 @@ return [
                 'btnEn' => '🇬🇧 English',
                 'btnRu' => '🇷🇺 Русский',
                 'btnZh' => '🇨🇳 中文',
+                'btnAr' => '🇸🇦 العربية',
         ],
         'common' => [
                 'units' => [
@@ -3277,10 +3279,10 @@ ID пользователя : %s
 💵 <b>Сумма всех продаж:</b> <code>%s</code> туманов  
 💵 <b>Сумма продаж активных сервисов:</b> <code>%s</code> туманов  
 🔄 <b>Сумма всех продлений:</b> <code>%s</code> туманов  
-📈 <b>Конверсия в клиента:</b> <code>%s</code>٪  
+📈 <b>Конверсия в клиента:</b> <code>%s</code>%  
 💳 <b>Средняя покупка на клиента:</b> <code>%s</code> туманов  
 📅 <b>Прогнозируемый месячный доход:</b> <code>%s</code> туманов  
-📊 <b>Доля продлений от продаж:</b> <code>%s</code>٪  
+📊 <b>Доля продлений от продаж:</b> <code>%s</code>%  
 
 
 👨‍💼 <b>Всего агентов:</b> <code>%s</code> чел.  
@@ -4489,7 +4491,7 @@ ID пользователя : %s
                 'productFieldProductType' => 'Добавить новый продукт',
                 'productFieldServiceDays' => 'т',
                 'productFieldVolumeGb' => 'Операция',
-                'productFiftyValue' => '۵۰',
+                'productFiftyValue' => '50',
                 'productNameExample' => 'например: 50 ГБ на месяц',
                 'productNameExists' => 'Продукт с таким названием уже зарегистрирован.',
                 'productNameRequired' => 'Название продукта обязательно.',
@@ -4497,12 +4499,12 @@ ID пользователя : %s
                 'productNoProductYet' => 'Длительность',
                 'productSaveBtn' => 'Цена (туманов)',
                 'productSearchPlaceholder' => 'Поиск...',
-                'productThirtyValue' => '۳۰',
+                'productThirtyValue' => '30',
                 'productTomanUnit' => 'Отмена',
                 'productUnlimitedLabel' => 'Описание',
                 'productLimitIp' => 'Лимит одновременных IP (0 = без ограничения; сервисы x-ui)',
                 'productVolumeGbSuffix' => 'Объём (ГБ)',
-                'productZeroValue' => '۰',
+                'productZeroValue' => '0',
                 'productsHeading' => 'Зарегистрированный продукт',
                 'productsSubtitle' => 'Список продуктов, доступных для продажи, и управление ими.',
                 'filterPanel' => 'Панель',
