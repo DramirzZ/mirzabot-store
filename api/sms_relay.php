@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../jdf.php';
 require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../panels.php';
@@ -85,23 +86,80 @@ $parsed = receipt_parse_sms($smsText);
 $ManagePanel = new ManagePanel();
 $setting = config_all('setting');
 
-$result = receipt_match_waiting_order($pdo, $parsed, 'sms_relay', static function (array $pay) use ($pdo, $setting): void {
-    global $textbotlang;
+$result = receipt_match_waiting_order($pdo, $parsed, 'sms_relay', static function (array $pay) use ($pdo, $setting, $parsed): void {
+    global $textbotlang, $usernamebot;
     $orderId = (string) ($pay['id_order'] ?? '');
     $uid = (string) ($pay['id_user'] ?? '');
     $uRow = select('user', '*', 'id', $uid, 'select');
     $uLang = is_array($uRow) ? (string) ($uRow['lang'] ?? 'fa') : 'fa';
     $textbotlang = languagechange(__DIR__ . '/..', $uLang);
+
+    // Clear receipt-upload step so user isn't stuck waiting to upload a screenshot
+    if (is_array($uRow) && !empty($uRow['step']) && $uRow['step'] !== 'home') {
+        $pdo->prepare("UPDATE user SET step = 'home' WHERE id = ?")->execute([$uid]);
+        clearSelectCache('user');
+    }
+
     clearSelectCache('payment_report');
-    DirectPayment($orderId);
+    $fullPay = select('payment_report', '*', 'id_order', $orderId, 'select');
+    $payData = is_array($fullPay) ? $fullPay : $pay;
+    $linkedOrder = paymentOrder($orderId);
+
+    DirectPayment($orderId, __DIR__ . '/../images.jpg');
+
     if (!empty($setting['Channel_Report'])) {
-        $amtFmt = number_format((int) ($pay['price'] ?? 0));
-        $repTopic = config_get('topic', 'paymentreport');
-        telegram('sendmessage', [
-            'chat_id' => $setting['Channel_Report'],
-            'message_thread_id' => $repTopic ?: null,
-            'text' => "🤖 <b>تایید خودکار پیامکی (SMS Relay)</b>\n\n🧾 کد سفارش: <code>{$orderId}</code>\n👤 کاربر: <code>{$uid}</code>\n💰 مبلغ: <b>{$amtFmt} تومان</b>",
+        $chatReport = $setting['Channel_Report'];
+        $amtToman = (int) ($payData['price'] ?? 0);
+        $amtFmt = number_format($amtToman);
+        $amtRialFmt = number_format($amtToman * 10);
+        $uName = (is_array($uRow) && !empty($uRow['username']) && $uRow['username'] !== 'none')
+            ? ('@' . ltrim((string) $uRow['username'], '@'))
+            : '-';
+        $botUserClean = ltrim((string) ($usernamebot ?? ''), '@');
+        $infoBtn = $botUserClean !== ''
+            ? ['text' => 'ℹ️ اطلاعات بیشتر', 'url' => 'https://t.me/' . $botUserClean . '?start=manageuser_' . $uid]
+            : ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'manageuser_' . $uid];
+        $infoKb = json_encode(['inline_keyboard' => [[$infoBtn]]], JSON_UNESCAPED_UNICODE);
+
+        // 1) Verify-Payment (رسیدها) topic — DDBot-style auto-approved card + thumbs-up + reply
+        $verifyTopic = config_get('topic', 'verify_payment');
+        $cardText = formatAdminReceiptCard($payData, is_array($uRow) ? $uRow : null, $linkedOrder, '', 'تایید خودکار پیامکی (SMS Relay)');
+        $sentCard = telegram('sendmessage', [
+            'chat_id' => $chatReport,
+            'message_thread_id' => $verifyTopic ?: null,
+            'text' => $cardText,
             'parse_mode' => 'HTML',
+            'reply_markup' => $infoKb,
+        ]);
+        $cardMsgId = (int) ($sentCard['result']['message_id'] ?? 0);
+        if ($cardMsgId > 0) {
+            telegram('setMessageReaction', [
+                'chat_id' => $chatReport,
+                'message_id' => $cardMsgId,
+                'reaction' => json_encode([['type' => 'emoji', 'emoji' => '👍']]),
+            ]);
+            telegram('sendmessage', [
+                'chat_id' => $chatReport,
+                'message_thread_id' => $verifyTopic ?: null,
+                'reply_to_message_id' => $cardMsgId,
+                'text' => "👆🏻 پرداخت با کد پیگیری <code>#{$orderId}</code> به صورت اتوماتیک و با موفقیت تایید گردید.",
+                'parse_mode' => 'HTML',
+                'reply_markup' => $infoKb,
+            ]);
+        }
+
+        // 2) Financial / Accounting (حسابداری) topic
+        $repTopic = config_get('topic', 'paymentreport');
+        $trk = !empty($parsed['tracking_code']) ? ("\n🔎 پیگیری بانکی: <code>" . htmlspecialchars((string) $parsed['tracking_code'], ENT_QUOTES, 'UTF-8') . "</code>") : '';
+        telegram('sendmessage', [
+            'chat_id' => $chatReport,
+            'message_thread_id' => $repTopic ?: null,
+            'text' => "🤖 <b>تایید خودکار پیامکی (SMS Relay)</b>\n\n"
+                . "🧾 کد سفارش: <code>#{$orderId}</code>\n"
+                . "👤 کاربر: <code>{$uid}</code> ({$uName})\n"
+                . "💰 مبلغ: <b>{$amtFmt} تومان</b> ({$amtRialFmt} ریال){$trk}",
+            'parse_mode' => 'HTML',
+            'reply_markup' => $infoKb,
         ]);
     }
 }, 45, true);

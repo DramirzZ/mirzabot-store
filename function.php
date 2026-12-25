@@ -1657,6 +1657,12 @@ function sendPaymentDeliveryFailureNotice(string $userId, string $orderId, ?int 
 function DirectPayment($order_id, $image = 'images.jpg')
 {
     global $pdo, $ManagePanel, $textbotlang, $keyboardextendfnished, $keyboard, $Confirm_pay, $from_id, $message_id;
+    if (!function_exists('jdate') && is_file(__DIR__ . '/jdf.php')) {
+        require_once __DIR__ . '/jdf.php';
+    }
+    if ($image === 'images.jpg' && !is_file($image) && is_file(__DIR__ . '/images.jpg')) {
+        $image = __DIR__ . '/images.jpg';
+    }
     $buyreport = config_get('topic', "buyreport");
     $admin_ids = select("admin", "id_admin", null, null, "FETCH_COLUMN");
     $otherservice = config_get('topic', "otherservice");
