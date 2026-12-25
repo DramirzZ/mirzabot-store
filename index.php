@@ -555,15 +555,19 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 } elseif ($text == "/merge" && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
     $otp = retention_create_merge_otp($pdo, (string) $from_id, 900);
-    sendmessage($from_id, "🔗 <b>کد انتقال/ادغام حساب شما:</b>\n<code>/merge {$otp['code']}</code>\n\nاین کد تا ۱۵ دقیقه معتبر است. از حساب تلگرام جدید خود همین دستور را برای ربات ارسال کنید تا موجودی، سرویس‌ها و سفارش‌ها منتقل شوند.", null, 'HTML');
+    sendmessage($from_id, bot_t('merge_otp', $user['lang'] ?? 'fa', ['code' => $otp['code']]), null, 'HTML');
     return;
 } elseif (preg_match('/^\/merge\s+([A-Za-z0-9]{6,16})$/', (string) $text, $mm) && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
     $mRes = retention_redeem_merge_otp($pdo, $mm[1], (string) $from_id);
     if (!empty($mRes['ok'])) {
-        sendmessage($from_id, "✅ ادغام حساب با موفقیت انجام شد!\n💰 موجودی منتقل‌شده: <b>" . number_format((int) $mRes['balance']) . "</b> تومان\n📦 سرویس‌ها: <b>" . (int) $mRes['invoices'] . "</b> | سفارش‌ها: <b>" . (int) $mRes['orders'] . "</b>", null, 'HTML');
+        sendmessage($from_id, bot_t('merge_ok', $user['lang'] ?? 'fa', [
+            'balance' => number_format((int) $mRes['balance']),
+            'invoices' => (int) $mRes['invoices'],
+            'orders' => (int) $mRes['orders'],
+        ]), null, 'HTML');
     } else {
-        sendmessage($from_id, "❌ کد ادغام نامعتبر یا منقضی شده است.", null, 'HTML');
+        sendmessage($from_id, bot_t('merge_bad', $user['lang'] ?? 'fa'), null, 'HTML');
     }
     return;
 } elseif (preg_match('/^toggle_autorenew_([A-Za-z0-9_\-]+)$/', (string) $datain, $arm) && bot_feature_enabled('auto_renew_enabled', true)) {
@@ -572,20 +576,20 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
         $nextState = empty($invRow['auto_renew']);
         retention_toggle_auto_renew($pdo, $arm[1], (string) $from_id, $nextState);
-        $stateTxt = $nextState ? '✅ تمدید خودکار از کیف‌پول برای این سرویس فعال شد.' : '⏸ تمدید خودکار برای این سرویس غیرفعال شد.';
+        $stateTxt = bot_t($nextState ? 'autorenew_on' : 'autorenew_off', $user['lang'] ?? 'fa');
         sendmessage($from_id, $stateTxt, null, 'HTML');
     }
     return;
 } elseif (preg_match('/^gw_waitlist_([a-zA-Z0-9_\-]+)$/', (string) $datain, $gwm)) {
     require_once __DIR__ . '/core/BillingService.php';
     billing_join_gateway_waitlist($pdo, (string) $from_id, $gwm[1]);
-    sendmessage($from_id, "🔔 شما در لیست انتظار این درگاه ثبت شدید. به‌محض فعال‌شدن دوباره درگاه به شما اطلاع می‌دهیم.", null, 'HTML');
+    sendmessage($from_id, bot_t('gw_waitlist_ok', $user['lang'] ?? 'fa'), null, 'HTML');
     return;
 } elseif (preg_match('/^\/apply_reseller\s+(.+)$/su', (string) $text, $arm)) {
     $desc = trim($arm[1]);
     $pdo->prepare("INSERT INTO requestagent (username, time, Description, status, type, price) VALUES (?, ?, ?, 'pending', 'reseller', '0')")
         ->execute([(string) $from_id, (string) time(), mb_substr($desc, 0, 500)]);
-    sendmessage($from_id, "✅ درخواست نمایندگی شما با موفقیت و به‌صورت محرمانه ثبت شد. تیم مدیریت پس از بررسی از همین ربات به شما اطلاع می‌دهد.", null, 'HTML');
+    sendmessage($from_id, bot_t('reseller_ok', $user['lang'] ?? 'fa'), null, 'HTML');
     return;
 } elseif (($text === '/concierge' || $datain === 'concierge_start') && bot_feature_enabled('feature_concierge', true)) {
     require_once __DIR__ . '/core/ShopConcierge.php';
@@ -1608,30 +1612,32 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
 } elseif (preg_match('/^req_refund_(\w+)$/', (string) $datain, $rm)) {
     $id_invoice = $rm[1];
+    $uLang = (string) ($user['lang'] ?? 'fa');
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
     if (!$nameloc || (string) $nameloc['id_user'] !== (string) $from_id || (string) ($nameloc['Status'] ?? '') !== 'active') {
-        sendmessage($from_id, '❌ این سرویس فعال نیست یا متعلق به شما نمی‌باشد.', null, 'HTML');
+        sendmessage($from_id, bot_t('refund_inactive', $uLang), null, 'HTML');
         return;
     }
-    $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
+    $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0)) . ' ' . ($textbotlang['common']['labels']['toman'] ?? '');
     $confirmKb = json_encode([
         'inline_keyboard' => [
-            [['text' => '✅ بله، ارسال درخواست حذف و بازگشت وجه', 'callback_data' => 'req_refund_send_' . $id_invoice, 'style' => 'danger']],
-            [['text' => '🔙 انصراف', 'callback_data' => 'product_' . $id_invoice, 'style' => 'primary']],
+            [['text' => bot_t('refund_confirm_btn', $uLang), 'callback_data' => 'req_refund_send_' . $id_invoice, 'style' => 'danger']],
+            [['text' => bot_t('refund_cancel_btn', $uLang), 'callback_data' => 'product_' . $id_invoice, 'style' => 'primary']],
         ],
     ], JSON_UNESCAPED_UNICODE);
-    $confirmTxt = "🗑 <b>درخواست حذف سرویس و بازگشت وجه</b>\n\n"
-        . "🔹 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
-        . "📦 پلن: " . htmlspecialchars((string) $nameloc['name_product'], ENT_QUOTES, 'UTF-8') . "\n"
-        . "💰 مبلغ پرداختی: <b>{$priceFmt} تومان</b>\n\n"
-        . "آیا مطمئن هستید که درخواست حذف این سرویس و بازگشت وجه برای مدیریت ارسال شود؟";
+    $confirmTxt = bot_t('refund_confirm_msg', $uLang, [
+        'user' => htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8'),
+        'plan' => htmlspecialchars((string) $nameloc['name_product'], ENT_QUOTES, 'UTF-8'),
+        'price' => $priceFmt,
+    ]);
     Editmessagetext($from_id, $message_id, $confirmTxt, $confirmKb);
     return;
 } elseif (preg_match('/^req_refund_send_(\w+)$/', (string) $datain, $rm)) {
     $id_invoice = $rm[1];
+    $uLang = (string) ($user['lang'] ?? 'fa');
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
     if (!$nameloc || (string) $nameloc['id_user'] !== (string) $from_id || (string) ($nameloc['Status'] ?? '') !== 'active') {
-        sendmessage($from_id, '❌ این سرویس دیگر فعال نیست.', null, 'HTML');
+        sendmessage($from_id, bot_t('refund_inactive', $uLang), null, 'HTML');
         return;
     }
     $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
@@ -1666,7 +1672,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             sendmessage($id_admin, $reqTxt, $admKb, 'HTML');
         }
     }
-    Editmessagetext($from_id, $message_id, "✅ درخواست حذف و بازگشت وجه سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> با موفقیت برای مدیریت ارسال شد. نتیجه پس از بررسی به شما اطلاع داده می‌شود.", json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت به سرویس‌ها', 'callback_data' => 'backorder', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+    Editmessagetext(
+        $from_id,
+        $message_id,
+        bot_t('refund_sent', $uLang, ['user' => htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8')]),
+        json_encode(['inline_keyboard' => [[['text' => bot_t('refund_back_services', $uLang), 'callback_data' => 'backorder', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE)
+    );
     return;
 } elseif (preg_match('/^refund_adm_reject_(\w+)$/', (string) $datain, $rm)) {
     if (!in_array($from_id, $admin_ids)) {
@@ -1677,7 +1688,9 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $targetChat = $chat_id ?: $from_id;
     Editmessagetext($targetChat, $message_id, "❌ درخواست حذف و بازگشت وجه فاکتور <code>" . htmlspecialchars((string) $id_invoice, ENT_QUOTES, 'UTF-8') . "</code> توسط ادمین رد شد.", null);
     if ($nameloc && !empty($nameloc['id_user'])) {
-        sendmessage($nameloc['id_user'], "❌ درخواست حذف و بازگشت وجه سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> توسط مدیریت تایید نشد.", null, 'HTML');
+        $ownerRow = select("user", "lang", "id", $nameloc['id_user'], "select");
+        $ownerLang = (string) ($ownerRow['lang'] ?? 'fa');
+        sendmessage($nameloc['id_user'], bot_t('refund_rejected_user', $ownerLang, ['user' => htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8')]), null, 'HTML');
     }
     return;
 } elseif (preg_match('/^refund_adm_approve_(\w+)$/', (string) $datain, $rm)) {
@@ -1727,8 +1740,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $amtFmt = number_format($refundAmt);
     Editmessagetext($targetChat, $message_id, "✅ <b>انجام شد!</b>\n🔑 سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> حذف شد.\n💰 مبلغ <b>{$amtFmt} تومان</b> به کیف پول کاربر <code>" . htmlspecialchars((string) $nameloc['id_user'], ENT_QUOTES, 'UTF-8') . "</code> واریز شد.", null);
-    $userMsg = "✅ درخواست حذف سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code> انجام شد."
-        . ($refundAmt > 0 ? "\n💰 مبلغ <b>{$amtFmt} تومان</b> به کیف پول شما بازگردانده شد." : "");
+    $ownerRow = select("user", "lang", "id", $nameloc['id_user'], "select");
+    $ownerLang = (string) ($ownerRow['lang'] ?? 'fa');
+    $userMsg = bot_t('refund_done_user', $ownerLang, ['user' => htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8')])
+        . ($refundAmt > 0 ? bot_t('refund_done_user_amt', $ownerLang, ['amount' => $amtFmt]) : '');
     sendmessage($nameloc['id_user'], $userMsg, null, 'HTML');
     return;
 } elseif (preg_match('/^refund_exec_custom_(\w+)$/', (string) $datain, $rm)) {
@@ -2233,6 +2248,14 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'], "select");
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
+    $extProdRow = select("product", "category", "code_product", $userdate['code_product'] ?? '', "select");
+    if (!empty($extProdRow['category'])) {
+        $extCatChk = select("category", "allow_discount", "remark", $extProdRow['category'], "select");
+        if (is_array($extCatChk) && isset($extCatChk['allow_discount']) && (int) $extCatChk['allow_discount'] === 0) {
+            sendmessage($from_id, bot_t('cat_no_discount', $user['lang'] ?? 'fa'), $backuser, 'HTML');
+            return;
+        }
+    }
     if (!rowExists("discountsell", "codeDiscount", $text)) {
         sendmessage($from_id, $textbotlang['users']['Discount']['notcode'], $backuser, 'HTML');
         return;
@@ -4318,7 +4341,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     if (($extCatRow['sales_status'] ?? 'active') === 'paused' && !in_array($from_id, $admin_ids)) {
         $pMsg = trim((string) ($extCatRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
-        sendmessage($from_id, $pMsg, null, 'HTML');
+        $catBackKb = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'extendcatback', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
+        sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
         return;
     }
     Editmessagetext($from_id, $message_id, $textbotlang['users']['extend']['selectservice'], extend_product_keyboard($nameloc, $user, $catname, $userdate['extmonth'] ?? null, "extendcatback"));
@@ -4329,14 +4353,15 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $parentCatId = (int) ($catRow['parent_id'] ?? 0);
     if (is_array($catRow) && !in_array($from_id, $admin_ids)) {
         $cSt = (string) ($catRow['sales_status'] ?? 'active');
+        $catBackKb = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'buy', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
         if ($cSt === 'paused') {
             $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
-            sendmessage($from_id, $pMsg, null, 'HTML');
+            sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
             return;
         }
         if ($cSt === 'renew_only') {
             $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_renew_only', $user['lang'] ?? 'fa');
-            sendmessage($from_id, $pMsg, null, 'HTML');
+            sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
             return;
         }
         $catMaxBuy = (int) ($catRow['max_buy_per_user'] ?? 0);
@@ -4348,7 +4373,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             ");
             $cCntStmt->execute([$from_id, $categorynames]);
             if ((int) $cCntStmt->fetchColumn() >= $catMaxBuy) {
-                sendmessage($from_id, bot_t('cat_max_buy', $user['lang'] ?? 'fa', ['cat' => htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8'), 'limit' => $catMaxBuy]), null, 'HTML');
+                sendmessage($from_id, bot_t('cat_max_buy', $user['lang'] ?? 'fa', ['cat' => htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8'), 'limit' => $catMaxBuy]), $catBackKb, 'HTML');
                 return;
             }
         }
@@ -4527,12 +4552,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
                 $unitPrice = $unitPrice - (($unitPrice * $user['pricediscount']) / 100);
             }
             $daysText = intval($cpProd['Service_time']) == 0 ? $textbotlang['users']['status']['unlimited'] : ($cpProd['Service_time'] . ' ' . $textbotlang['common']['units']['dayShort']);
-            $prompt = "🎚 <b>" . htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
-                . "📌 حجم درخواستی خود را به گیگابایت ارسال کنید.\n"
-                . "🔹 حداقل: <b>{$minV}</b> گیگابایت\n"
-                . "🔹 حداکثر: <b>{$maxV}</b> گیگابایت\n"
-                . "⏳ مدت اعتبار: <b>{$daysText}</b>\n"
-                . "💵 قیمت هر گیگابایت: <b>" . number_format((int) round($unitPrice)) . " تومان</b>";
+            $prompt = bot_t('custom_vol_prompt', $user['lang'] ?? 'fa', [
+                'name' => htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8'),
+                'min' => $minV,
+                'max' => $maxV,
+                'days' => $daysText,
+                'price' => number_format((int) round($unitPrice)) . ' ' . ($textbotlang['common']['labels']['toman'] ?? ''),
+            ]);
             sendmessage($from_id, $prompt, $backuser, 'HTML');
             return;
         }
@@ -4561,7 +4587,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $minVol = (float) ($cpProd['min_volume'] ?? 0);
         $maxVol = (float) ($cpProd['max_volume'] ?? 0);
         if ($chosenVol <= 0 || ($minVol > 0 && $chosenVol < $minVol) || ($maxVol > 0 && $chosenVol > $maxVol)) {
-            $errText = "⚠️ حجم واردشده باید بین <b>" . formatVolumeNumber($minVol) . "</b> تا <b>" . formatVolumeNumber($maxVol) . "</b> گیگابایت باشد.";
+            $errText = bot_t('custom_vol_range_err', $user['lang'] ?? 'fa', [
+                'min' => formatVolumeNumber($minVol),
+                'max' => formatVolumeNumber($maxVol),
+            ]);
             sendmessage($from_id, $errText, $backuser, 'HTML');
             return;
         }
@@ -4607,12 +4636,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
                 $unitPrice = $unitPrice - (($unitPrice * $user['pricediscount']) / 100);
             }
             $daysText = intval($cpProd['Service_time']) == 0 ? $textbotlang['users']['status']['unlimited'] : ($cpProd['Service_time'] . ' ' . $textbotlang['common']['units']['dayShort']);
-            $prompt = "🎚 <b>" . htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
-                . "📌 حجم درخواستی خود را به گیگابایت ارسال کنید.\n"
-                . "🔹 حداقل: <b>{$minV}</b> گیگابایت\n"
-                . "🔹 حداکثر: <b>{$maxV}</b> گیگابایت\n"
-                . "⏳ مدت اعتبار: <b>{$daysText}</b>\n"
-                . "💵 قیمت هر گیگابایت: <b>" . number_format((int) round($unitPrice)) . " تومان</b>";
+            $prompt = bot_t('custom_vol_prompt', $user['lang'] ?? 'fa', [
+                'name' => htmlspecialchars($cpProd['name_product'], ENT_QUOTES, 'UTF-8'),
+                'min' => $minV,
+                'max' => $maxV,
+                'days' => $daysText,
+                'price' => number_format((int) round($unitPrice)) . ' ' . ($textbotlang['common']['labels']['toman'] ?? ''),
+            ]);
             sendmessage($from_id, $prompt, $backuser, 'HTML');
             return;
         }
@@ -5065,6 +5095,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $stmt->execute();
     $info_product = $stmt->fetch(PDO::FETCH_ASSOC);
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+    if (!empty($info_product['category'])) {
+        $buyCatChk = select("category", "allow_discount", "remark", $info_product['category'], "select");
+        if (is_array($buyCatChk) && isset($buyCatChk['allow_discount']) && (int) $buyCatChk['allow_discount'] === 0) {
+            sendmessage($from_id, bot_t('cat_no_discount', $user['lang'] ?? 'fa'), $backuser, 'HTML');
+            return;
+        }
+    }
     if (!rowExists("discountsell", "codeDiscount", $text)) {
         sendmessage($from_id, $textbotlang['users']['Discount']['notcode'], $backuser, 'HTML');
         return;

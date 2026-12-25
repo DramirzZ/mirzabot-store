@@ -13,8 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build the hosting bundle for
-        required: true
+        description: Existing tag to build the hosting bundle for (leave empty to only run lint-and-smoke)
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -84,12 +85,16 @@ jobs:
           assert(bot_gateway_allowed_for_user([], "tetrapay", 10000, 20000, 100000) === false, "gateway min_amount failed");
           assert(admin_role_allows_action("receipt_approver", "Confirm_pay_1") === true, "receipt_approver allow failed");
           assert(admin_role_allows_action("receipt_approver", "delete_panel") === false, "receipt_approver deny failed");
+          // 7. 5-language bot_t() and Arabic pack coverage
+          foreach (["fa", "en", "ar", "ru", "zh"] as $l) {
+              assert(bot_t("sales_paused", $l) !== "" && bot_t("cat_no_discount", $l) !== "", "bot_t failed for $l");
+          }
           echo "ALL SMOKE TESTS PASSED\n";
           '
 
   bundle:
     needs: lint-and-smoke
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-latest
     steps:
       - name: Resolve tag
@@ -99,7 +104,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.tag.outputs.name }}
+          ref: refs/tags/${{ steps.tag.outputs.name }}
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2

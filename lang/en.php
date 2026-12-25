@@ -218,7 +218,7 @@ To enable it, the bot owner needs a Telegram Premium subscription, or the bot mu
 ⚠️ The username must not contain extra characters such as @, space, or hyphen. 
 ⚠️ The username must be in English.
 ✅ Valid usernames: ali12 | mahdi | ws1_ksdf
-❌ Invalid usernames: ali_ | tele@ | _mahdi | محسن',
+❌ Invalid usernames: ali_ | tele@ | _mahdi | bad@name',
                 'text_start' => 'Hello, welcome',
                 'Balance' => [
                         'addBalanceUser' => '⭕️ Manually add balance',

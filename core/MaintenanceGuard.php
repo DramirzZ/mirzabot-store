@@ -24,6 +24,7 @@ function bot_is_maintenance_blocked(array $setting, bool $isAdmin = false): bool
 
 function bot_maintenance_notice(array $setting, array $textbotlang = []): array
 {
+    $lang = (string) ($GLOBALS['user']['lang'] ?? ($GLOBALS['users']['lang'] ?? 'fa'));
     $eta = trim((string) ($setting['maintenance_eta'] ?? ''));
     $until = (int) ($setting['maintenance_until'] ?? 0);
     if ($eta === '' && $until > 0) {
@@ -31,23 +32,23 @@ function bot_maintenance_notice(array $setting, array $textbotlang = []): array
     }
     $tpl = trim((string) ($setting['maintenance_message'] ?? ''));
     if ($tpl === '') {
-        $tpl = (string) ($textbotlang['textbot']['botOff'] ?? '🛠 ربات موقتاً در حال بروزرسانی و نگهداری است. لطفاً کمی بعد مجدداً تلاش کنید.');
+        $tpl = (string) ($textbotlang['textbot']['botOff'] ?? bot_t('maint_default', $lang));
         if ($eta !== '') {
-            $tpl .= "\n⏳ زمان تقریبی بازگشت: <b>{eta}</b>";
+            $tpl .= "\n" . bot_t('maint_eta', $lang);
         }
     }
-    $text = str_replace('{eta}', htmlspecialchars($eta !== '' ? $eta : 'به‌زودی', ENT_QUOTES, 'UTF-8'), $tpl);
+    $text = str_replace('{eta}', htmlspecialchars($eta !== '' ? $eta : bot_t('maint_soon', $lang), ENT_QUOTES, 'UTF-8'), $tpl);
 
     $kb = null;
     if (($setting['maintenance_support_btn'] ?? '1') === '1') {
         $row = [];
         $sup = ltrim(trim((string) ($setting['id_support'] ?? '')), '@');
         if ($sup !== '') {
-            $row[] = ['text' => '💬 پشتیبانی', 'url' => 'https://t.me/' . $sup, 'style' => 'primary'];
+            $row[] = ['text' => bot_t('maint_btn_support', $lang), 'url' => 'https://t.me/' . $sup, 'style' => 'primary'];
         }
         $chan = ltrim(trim((string) ($setting['Channel_Report'] ?? '')), '@');
         if ($chan !== '' && !preg_match('/^-?\d+$/', $chan)) {
-            $row[] = ['text' => '📢 کانال اطلاع‌رسانی', 'url' => 'https://t.me/' . $chan, 'style' => 'success'];
+            $row[] = ['text' => bot_t('maint_btn_channel', $lang), 'url' => 'https://t.me/' . $chan, 'style' => 'success'];
         }
         if (!empty($row)) {
             $kb = json_encode(['inline_keyboard' => [$row]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -86,7 +87,7 @@ function bot_newuser_closed_blocked(array $setting, bool $userExists, bool $isAd
 function bot_newuser_closed_message(array $setting): string
 {
     $msg = trim((string) ($setting['newuser_closed_msg'] ?? ''));
-    return $msg !== '' ? $msg : '⛔ عضویت کاربران جدید موقتاً بسته است.';
+    return $msg !== '' ? $msg : bot_t('newuser_closed');
 }
 
 function bot_sales_enabled(array $setting): bool
@@ -359,6 +360,195 @@ function bot_t(string $key, ?string $lang = null, array $vars = []): string
             'ar' => '🔄 سيعيد النظام محاولة التسليم تلقائياً. اضغط أدناه للتواصل مع الدعم عند الحاجة:',
             'ru' => '🔄 Система автоматически повторит выдачу. При необходимости свяжитесь с поддержкой:',
             'zh' => '🔄 系统将自动重试交付。如需帮助，请点击下方联系客服：',
+        ],
+        'maint_default' => [
+            'fa' => '🛠 ربات موقتاً در حال بروزرسانی و نگهداری است. لطفاً کمی بعد مجدداً تلاش کنید.',
+            'en' => '🛠 The bot is temporarily under maintenance. Please try again shortly.',
+            'ar' => '🛠 البوت قيد الصيانة والتحديث مؤقتاً. يرجى المحاولة بعد قليل.',
+            'ru' => '🛠 Бот временно на техническом обслуживании. Попробуйте позже.',
+            'zh' => '🛠 机器人正在维护升级中，请稍后再试。',
+        ],
+        'maint_eta' => [
+            'fa' => '⏳ زمان تقریبی بازگشت: <b>{eta}</b>',
+            'en' => '⏳ Estimated return: <b>{eta}</b>',
+            'ar' => '⏳ الوقت المتوقع للعودة: <b>{eta}</b>',
+            'ru' => '⏳ Ожидаемое время возврата: <b>{eta}</b>',
+            'zh' => '⏳ 预计恢复时间：<b>{eta}</b>',
+        ],
+        'maint_soon' => [
+            'fa' => 'به‌زودی',
+            'en' => 'soon',
+            'ar' => 'قريباً',
+            'ru' => 'скоро',
+            'zh' => '很快',
+        ],
+        'maint_btn_support' => [
+            'fa' => '💬 پشتیبانی',
+            'en' => '💬 Support',
+            'ar' => '💬 الدعم الفني',
+            'ru' => '💬 Поддержка',
+            'zh' => '💬 联系客服',
+        ],
+        'maint_btn_channel' => [
+            'fa' => '📢 کانال اطلاع‌رسانی',
+            'en' => '📢 Announcements Channel',
+            'ar' => '📢 قناة الإعلانات',
+            'ru' => '📢 Канал новостей',
+            'zh' => '📢 官方频道',
+        ],
+        'newuser_closed' => [
+            'fa' => '⛔ عضویت کاربران جدید موقتاً بسته است.',
+            'en' => '⛔ New user registration is temporarily closed.',
+            'ar' => '⛔ تسجيل المستخدمين الجدد مغلق مؤقتاً.',
+            'ru' => '⛔ Регистрация новых пользователей временно закрыта.',
+            'zh' => '⛔ 暂时关闭新用户注册。',
+        ],
+        'merge_otp' => [
+            'fa' => "🔗 <b>کد انتقال/ادغام حساب شما:</b>\n<code>/merge {code}</code>\n\nاین کد تا ۱۵ دقیقه معتبر است. از حساب تلگرام جدید خود همین دستور را ارسال کنید تا موجودی، سرویس‌ها و سفارش‌ها منتقل شوند.",
+            'en' => "🔗 <b>Your account merge code:</b>\n<code>/merge {code}</code>\n\nValid for 15 minutes. Send this command from your new Telegram account to transfer balance, services, and orders.",
+            'ar' => "🔗 <b>كود دمج/نقل حسابك:</b>\n<code>/merge {code}</code>\n\nصالح لمدة 15 دقيقة. أرسل هذا الأمر من حسابك الجديد لنقل الرصيد والخدمات والطلبات.",
+            'ru' => "🔗 <b>Код переноса/слияния аккаунта:</b>\n<code>/merge {code}</code>\n\nДействует 15 минут. Отправьте эту команду с нового аккаунта Telegram для переноса баланса, сервисов и заказов.",
+            'zh' => "🔗 <b>您的账号合并码：</b>\n<code>/merge {code}</code>\n\n15分钟内有效。请在新 Telegram 账号发送此命令以转移余额、服务和订单。",
+        ],
+        'merge_ok' => [
+            'fa' => "✅ ادغام حساب با موفقیت انجام شد!\n💰 موجودی منتقل‌شده: <b>{balance}</b>\n📦 سرویس‌ها: <b>{invoices}</b> | سفارش‌ها: <b>{orders}</b>",
+            'en' => "✅ Account merge completed!\n💰 Transferred balance: <b>{balance}</b>\n📦 Services: <b>{invoices}</b> | Orders: <b>{orders}</b>",
+            'ar' => "✅ تم دمج الحساب بنجاح!\n💰 الرصيد المنقول: <b>{balance}</b>\n📦 الخدمات: <b>{invoices}</b> | الطلبات: <b>{orders}</b>",
+            'ru' => "✅ Слияние аккаунта выполнено!\n💰 Перенесённый баланс: <b>{balance}</b>\n📦 Сервисы: <b>{invoices}</b> | Заказы: <b>{orders}</b>",
+            'zh' => "✅ 账号合并成功！\n💰 已转移余额：<b>{balance}</b>\n📦 服务：<b>{invoices}</b> | 订单：<b>{orders}</b>",
+        ],
+        'merge_bad' => [
+            'fa' => '❌ کد ادغام نامعتبر یا منقضی شده است.',
+            'en' => '❌ Invalid or expired merge code.',
+            'ar' => '❌ كود الدمج غير صالح أو منتهي الصلاحية.',
+            'ru' => '❌ Неверный или просроченный код слияния.',
+            'zh' => '❌ 合并码无效或已过期。',
+        ],
+        'autorenew_on' => [
+            'fa' => '✅ تمدید خودکار از کیف‌پول برای این سرویس فعال شد.',
+            'en' => '✅ Auto-renew from wallet has been enabled for this service.',
+            'ar' => '✅ تم تفعيل التجديد التلقائي من المحفظة لهذه الخدمة.',
+            'ru' => '✅ Автопродление с кошелька для этого сервиса включено.',
+            'zh' => '✅ 已为此服务开启钱包自动续费。',
+        ],
+        'autorenew_off' => [
+            'fa' => '⏸ تمدید خودکار برای این سرویس غیرفعال شد.',
+            'en' => '⏸ Auto-renew has been disabled for this service.',
+            'ar' => '⏸ تم إيقاف التجديد التلقائي لهذه الخدمة.',
+            'ru' => '⏸ Автопродление для этого сервиса отключено.',
+            'zh' => '⏸ 已关闭此服务的自动续费。',
+        ],
+        'gw_waitlist_ok' => [
+            'fa' => '🔔 شما در لیست انتظار این درگاه ثبت شدید. به‌محض فعال‌شدن دوباره به شما اطلاع می‌دهیم.',
+            'en' => '🔔 You have joined the waitlist for this gateway. We will notify you once it is back online.',
+            'ar' => '🔔 تم تسجيلك في قائمة الانتظار لهذه البوابة. سنبلغك فور عودتها للعمل.',
+            'ru' => '🔔 Вы добавлены в список ожидания этого шлюза. Мы уведомим вас, когда он снова заработает.',
+            'zh' => '🔔 您已加入该支付通道等待列表，恢复后将立即通知您。',
+        ],
+        'reseller_ok' => [
+            'fa' => '✅ درخواست نمایندگی شما با موفقیت ثبت شد. تیم مدیریت پس از بررسی به شما اطلاع می‌دهد.',
+            'en' => '✅ Your reseller application has been submitted. Our team will review it and notify you here.',
+            'ar' => '✅ تم إرسال طلب الوكالة بنجاح. سيتم إعلامك بعد المراجعة.',
+            'ru' => '✅ Ваша заявка на статус реселлера отправлена. Мы уведомим вас после проверки.',
+            'zh' => '✅ 您的代理申请已提交，审核通过后会在此通知您。',
+        ],
+        'refund_inactive' => [
+            'fa' => '❌ این سرویس فعال نیست یا متعلق به شما نمی‌باشد.',
+            'en' => '❌ This service is not active or does not belong to you.',
+            'ar' => '❌ هذه الخدمة غير نشطة أو لا تخص حسابك.',
+            'ru' => '❌ Этот сервис неактивен или не принадлежит вам.',
+            'zh' => '❌ 该服务未激活或不属于您。',
+        ],
+        'refund_confirm_btn' => [
+            'fa' => '✅ بله، ارسال درخواست حذف و بازگشت وجه',
+            'en' => '✅ Yes, submit delete & refund request',
+            'ar' => '✅ نعم، إرسال طلب الحذف والاسترداد',
+            'ru' => '✅ Да, отправить запрос на удаление и возврат',
+            'zh' => '✅ 确认提交删除并退款申请',
+        ],
+        'refund_cancel_btn' => [
+            'fa' => '🔙 انصراف',
+            'en' => '🔙 Cancel',
+            'ar' => '🔙 إلغاء',
+            'ru' => '🔙 Отмена',
+            'zh' => '🔙 取消',
+        ],
+        'refund_confirm_msg' => [
+            'fa' => "🗑 <b>درخواست حذف سرویس و بازگشت وجه</b>\n\n🔹 سرویس: <code>{user}</code>\n📦 پلن: {plan}\n💰 مبلغ پرداختی: <b>{price}</b>\n\nآیا مطمئن هستید که درخواست حذف این سرویس و بازگشت وجه برای مدیریت ارسال شود؟",
+            'en' => "🗑 <b>Delete Service & Refund Request</b>\n\n🔹 Service: <code>{user}</code>\n📦 Plan: {plan}\n💰 Paid amount: <b>{price}</b>\n\nAre you sure you want to submit a deletion and refund request to support?",
+            'ar' => "🗑 <b>طلب حذف الخدمة واسترداد الرصيد</b>\n\n🔹 الخدمة: <code>{user}</code>\n📦 الباقة: {plan}\n💰 المبلغ المدفوع: <b>{price}</b>\n\nهل أنت متأكد من إرسال طلب الحذف والاسترداد للإدارة؟",
+            'ru' => "🗑 <b>Запрос на удаление сервиса и возврат</b>\n\n🔹 Сервис: <code>{user}</code>\n📦 Тариф: {plan}\n💰 Оплачено: <b>{price}</b>\n\nВы уверены, что хотите отправить запрос на удаление и возврат?",
+            'zh' => "🗑 <b>删除服务与退款申请</b>\n\n🔹 服务：<code>{user}</code>\n📦 套餐：{plan}\n💰 支付金额：<b>{price}</b>\n\n确定要向管理员提交删除并退款申请吗？",
+        ],
+        'refund_sent' => [
+            'fa' => '✅ درخواست حذف و بازگشت وجه سرویس <code>{user}</code> با موفقیت برای مدیریت ارسال شد. نتیجه پس از بررسی به شما اطلاع داده می‌شود.',
+            'en' => '✅ Your delete & refund request for <code>{user}</code> has been sent to management. You will be notified once reviewed.',
+            'ar' => '✅ تم إرسال طلب حذف واسترداد الخدمة <code>{user}</code> للإدارة بنجاح. سيتم إعلامك بعد المراجعة.',
+            'ru' => '✅ Запрос на удаление и возврат для <code>{user}</code> отправлен администратору. Результат придёт после проверки.',
+            'zh' => '✅ 服务 <code>{user}</code> 的删除及退款申请已提交，审核完成后会通知您。',
+        ],
+        'refund_back_services' => [
+            'fa' => '🔙 بازگشت به سرویس‌ها',
+            'en' => '🔙 Back to Services',
+            'ar' => '🔙 العودة للخدمات',
+            'ru' => '🔙 Назад к сервисам',
+            'zh' => '🔙 返回我的服务',
+        ],
+        'refund_rejected_user' => [
+            'fa' => '❌ درخواست حذف و بازگشت وجه سرویس <code>{user}</code> توسط مدیریت تایید نشد.',
+            'en' => '❌ Your delete & refund request for <code>{user}</code> was not approved.',
+            'ar' => '❌ لم تتم الموافقة على طلب حذف واسترداد الخدمة <code>{user}</code>.',
+            'ru' => '❌ Запрос на удаление и возврат для <code>{user}</code> был отклонён.',
+            'zh' => '❌ 您对服务 <code>{user}</code> 的删除及退款申请未获批准。',
+        ],
+        'refund_done_user' => [
+            'fa' => '✅ درخواست حذف سرویس <code>{user}</code> انجام شد.',
+            'en' => '✅ Your service <code>{user}</code> has been removed.',
+            'ar' => '✅ تم تنفيذ طلب حذف الخدمة <code>{user}</code>.',
+            'ru' => '✅ Сервис <code>{user}</code> удалён по вашему запросу.',
+            'zh' => '✅ 您的服务 <code>{user}</code> 已按申请删除。',
+        ],
+        'refund_done_user_amt' => [
+            'fa' => "\n💰 مبلغ <b>{amount}</b> به کیف پول شما بازگردانده شد.",
+            'en' => "\n💰 <b>{amount}</b> has been refunded to your wallet.",
+            'ar' => "\n💰 تمت إعادة مبلغ <b>{amount}</b> إلى محفظتك.",
+            'ru' => "\n💰 Сумма <b>{amount}</b> возвращена на ваш кошелёк.",
+            'zh' => "\n💰 金额 <b>{amount}</b> 已退回至您的钱包。",
+        ],
+        'custom_vol_prompt' => [
+            'fa' => "🎚 <b>{name}</b>\n\n📌 حجم درخواستی خود را به گیگابایت ارسال کنید.\n🔹 حداقل: <b>{min} GB</b>\n🔹 حداکثر: <b>{max} GB</b>\n⏳ مدت اعتبار: <b>{days}</b>\n💵 قیمت هر گیگابایت: <b>{price}</b>",
+            'en' => "🎚 <b>{name}</b>\n\n📌 Send your desired traffic volume in GB.\n🔹 Min: <b>{min} GB</b>\n🔹 Max: <b>{max} GB</b>\n⏳ Duration: <b>{days}</b>\n💵 Price per GB: <b>{price}</b>",
+            'ar' => "🎚 <b>{name}</b>\n\n📌 أرسل حجم البيانات المطلوب بالجيجابايت.\n🔹 الحد الأدنى: <b>{min} GB</b>\n🔹 الحد الأقصى: <b>{max} GB</b>\n⏳ المدة: <b>{days}</b>\n💵 السعر لكل جيجابايت: <b>{price}</b>",
+            'ru' => "🎚 <b>{name}</b>\n\n📌 Отправьте нужный объём трафика в ГБ.\n🔹 Мин.: <b>{min} GB</b>\n🔹 Макс.: <b>{max} GB</b>\n⏳ Срок: <b>{days}</b>\n💵 Цена за ГБ: <b>{price}</b>",
+            'zh' => "🎚 <b>{name}</b>\n\n📌 请发送您需要的流量大小 (GB)。\n🔹 最小：<b>{min} GB</b>\n🔹 最大：<b>{max} GB</b>\n⏳ 有效期：<b>{days}</b>\n💵 每 GB 单价：<b>{price}</b>",
+        ],
+        'custom_vol_range_err' => [
+            'fa' => '⚠️ حجم واردشده باید بین <b>{min}</b> تا <b>{max}</b> گیگابایت باشد.',
+            'en' => '⚠️ Volume must be between <b>{min}</b> and <b>{max}</b> GB.',
+            'ar' => '⚠️ يجب أن يكون الحجم بين <b>{min}</b> و <b>{max}</b> جيجابايت.',
+            'ru' => '⚠️ Объём должен быть от <b>{min}</b> до <b>{max}</b> ГБ.',
+            'zh' => '⚠️ 流量大小必须在 <b>{min}</b> 至 <b>{max}</b> GB 之间。',
+        ],
+        'per_gb_label' => [
+            'fa' => 'هر گیگ',
+            'en' => 'per GB',
+            'ar' => 'لكل GB',
+            'ru' => 'за ГБ',
+            'zh' => '每GB',
+        ],
+        'cat_no_discount' => [
+            'fa' => '⛔ استفاده از کد تخفیف برای این دسته‌بندی مجاز نیست.',
+            'en' => '⛔ Discount codes are not allowed for this category.',
+            'ar' => '⛔ أكواد الخصم غير مسموحة لهذه الفئة.',
+            'ru' => '⛔ Промокоды не действуют для этой категории.',
+            'zh' => '⛔ 该分类不支持使用优惠码。',
+        ],
+        'admin_shop_mgr_btn' => [
+            'fa' => '🏪 مدیریت فروشگاه',
+            'en' => '🏪 Shop Manager',
+            'ar' => '🏪 إدارة المتجر',
+            'ru' => '🏪 Управление магазином',
+            'zh' => '🏪 商城管理',
         ],
     ];
     $txt = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;

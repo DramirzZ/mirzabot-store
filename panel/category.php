@@ -154,7 +154,7 @@ include __DIR__ . '/inc/layout_head.php';
           <tr>
             <th style="width:70px">#</th>
             <th><?= $textbotlang['panel']['categoryColName'] ?></th>
-            <th>وضعیت و قوانین فروش</th>
+            <th><?= $panelLang === 'fa' ? 'وضعیت و قوانین فروش' : 'Sales Status & Rules' ?></th>
             <th style="width:110px;text-align:left"><?= $textbotlang['panel']['categoryColActions'] ?></th>
           </tr>
         </thead>
@@ -172,27 +172,27 @@ include __DIR__ . '/inc/layout_head.php';
                 <?php endif; ?>
                 <?= htmlspecialchars($c['remark'] ?? '') ?>
                 <?php if ($parentName !== ''): ?>
-                  <span class="tag tag-info" style="margin-inline-start:6px">زیرمجموعه: <?= htmlspecialchars($parentName) ?></span>
+                  <span class="tag tag-info" style="margin-inline-start:6px"><?= $panelLang === 'fa' ? 'زیرمجموعه:' : 'Subcategory of:' ?> <?= htmlspecialchars($parentName) ?></span>
                 <?php endif; ?>
               </td>
               <td>
                 <?php
                   $cSt = (string) ($c['sales_status'] ?? 'active');
                   $stTag = match ($cSt) {
-                    'paused'     => ['tag-no', '⏸ فروش و تمدید متوقف'],
-                    'renew_only' => ['tag-warn', '🔄 فقط تمدید'],
-                    default      => ['tag-ok', '🟢 فعال (خرید و تمدید)'],
+                    'paused'     => ['tag-no', $panelLang === 'fa' ? '⏸ فروش و تمدید متوقف' : '⏸ Sales & Renew Paused'],
+                    'renew_only' => ['tag-warn', $panelLang === 'fa' ? '🔄 فقط تمدید' : '🔄 Renew Only'],
+                    default      => ['tag-ok', $panelLang === 'fa' ? '🟢 فعال (خرید و تمدید)' : '🟢 Active (Buy & Renew)'],
                   };
                 ?>
                 <span class="tag <?= $stTag[0] ?>"><?= $stTag[1] ?></span>
                 <?php if (!empty($c['hide_in_buy'])): ?>
-                  <span class="tag tag-plain">مخفی در خرید</span>
+                  <span class="tag tag-plain"><?= $panelLang === 'fa' ? 'مخفی در خرید' : 'Hidden in Buy' ?></span>
                 <?php endif; ?>
                 <?php if (isset($c['allow_discount']) && (int) $c['allow_discount'] === 0): ?>
-                  <span class="tag tag-plain">بدون تخفیف</span>
+                  <span class="tag tag-plain"><?= $panelLang === 'fa' ? 'بدون تخفیف' : 'No Discount' ?></span>
                 <?php endif; ?>
                 <?php if (!empty($c['max_buy_per_user'])): ?>
-                  <span class="tag tag-info">سقف: <?= (int) $c['max_buy_per_user'] ?></span>
+                  <span class="tag tag-info"><?= $panelLang === 'fa' ? 'سقف:' : 'Limit:' ?> <?= (int) $c['max_buy_per_user'] ?></span>
                 <?php endif; ?>
               </td>
               <td>
@@ -232,33 +232,33 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="remark" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['categoryNamePlaceholder']) ?>" required>
           </div>
           <div class="field full">
-            <label>دسته والد (اختیاری — برای ساخت زیردسته انتخاب کنید)</label>
+            <label><?= $panelLang === 'fa' ? 'دسته والد (اختیاری — برای ساخت زیردسته انتخاب کنید)' : 'Parent Category (optional — select to create subcategory)' ?></label>
             <select name="parent_id" class="select">
-              <option value="0">— دسته اصلی (سطح اول) —</option>
+              <option value="0"><?= $panelLang === 'fa' ? '— دسته اصلی (سطح اول) —' : '— Root Category (Top Level) —' ?></option>
               <?php foreach ($orderedCategories as $optC): ?>
                 <option value="<?= (int) $optC['id'] ?>"><?= str_repeat('↳ ', (int) $optC['_depth']) . htmlspecialchars($optC['remark'] ?? '') ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="field full">
-            <label>وضعیت فروش دسته‌بندی</label>
+            <label><?= $panelLang === 'fa' ? 'وضعیت فروش دسته‌بندی' : 'Category Sales Status' ?></label>
             <select name="sales_status" class="select">
-              <option value="active">🟢 فعال (فروش جدید + تمدید)</option>
-              <option value="renew_only">🔄 فقط تمدید (خرید جدید بسته)</option>
-              <option value="paused">⏸ متوقف کامل (فروش و تمدید بسته)</option>
+              <option value="active"><?= $panelLang === 'fa' ? '🟢 فعال (فروش جدید + تمدید)' : '🟢 Active (New Sales + Renew)' ?></option>
+              <option value="renew_only"><?= $panelLang === 'fa' ? '🔄 فقط تمدید (خرید جدید بسته)' : '🔄 Renew Only (New Sales Closed)' ?></option>
+              <option value="paused"><?= $panelLang === 'fa' ? '⏸ متوقف کامل (فروش و تمدید بسته)' : '⏸ Fully Paused (Sales & Renew Closed)' ?></option>
             </select>
           </div>
           <div class="field full">
-            <label>پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)</label>
-            <input type="text" name="pause_message" class="input" placeholder="مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است">
+            <label><?= $panelLang === 'fa' ? 'پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)' : 'Custom Message When Paused / Renew-Only (optional)' ?></label>
+            <input type="text" name="pause_message" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است' : 'e.g. Category capacity is full; renewals only' ?>">
           </div>
           <div class="field full">
-            <label>سقف خرید هر کاربر از این دسته (۰ = نامحدود)</label>
+            <label><?= $panelLang === 'fa' ? 'سقف خرید هر کاربر از این دسته (۰ = نامحدود)' : 'Max Purchases Per User (0 = unlimited)' ?></label>
             <input type="number" min="0" name="max_buy_per_user" class="input mono" dir="ltr" value="0">
           </div>
           <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
-            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" value="1"> مخفی در لیست خرید جدید</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" value="1" checked> اجازه اعمال کد تخفیف</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" value="1"> <?= $panelLang === 'fa' ? 'مخفی در لیست خرید جدید' : 'Hide in New Purchase List' ?></label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" value="1" checked> <?= $panelLang === 'fa' ? 'اجازه اعمال کد تخفیف' : 'Allow Discount Codes' ?></label>
           </div>
         </div>
       </div>
@@ -287,9 +287,9 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="remark" id="edit_remark" class="input" required>
           </div>
           <div class="field full">
-            <label>دسته والد (اختیاری)</label>
+            <label><?= $panelLang === 'fa' ? 'دسته والد (اختیاری)' : 'Parent Category (optional)' ?></label>
             <select name="parent_id" id="edit_parent_id" class="select">
-              <option value="0">— دسته اصلی (سطح اول) —</option>
+              <option value="0"><?= $panelLang === 'fa' ? '— دسته اصلی (سطح اول) —' : '— Root Category (Top Level) —' ?></option>
               <?php foreach ($orderedCategories as $optC): ?>
                 <option value="<?= (int) $optC['id'] ?>"><?= str_repeat('↳ ', (int) $optC['_depth']) . htmlspecialchars($optC['remark'] ?? '') ?></option>
               <?php endforeach; ?>
@@ -300,24 +300,24 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="number" name="position" id="edit_position" class="input" min="1" max="<?= count($categories) ?>" required>
           </div>
           <div class="field full">
-            <label>وضعیت فروش دسته‌بندی</label>
+            <label><?= $panelLang === 'fa' ? 'وضعیت فروش دسته‌بندی' : 'Category Sales Status' ?></label>
             <select name="sales_status" id="edit_sales_status" class="select">
-              <option value="active">🟢 فعال (فروش جدید + تمدید)</option>
-              <option value="renew_only">🔄 فقط تمدید (خرید جدید بسته)</option>
-              <option value="paused">⏸ متوقف کامل (فروش و تمدید بسته)</option>
+              <option value="active"><?= $panelLang === 'fa' ? '🟢 فعال (فروش جدید + تمدید)' : '🟢 Active (New Sales + Renew)' ?></option>
+              <option value="renew_only"><?= $panelLang === 'fa' ? '🔄 فقط تمدید (خرید جدید بسته)' : '🔄 Renew Only (New Sales Closed)' ?></option>
+              <option value="paused"><?= $panelLang === 'fa' ? '⏸ متوقف کامل (فروش و تمدید بسته)' : '⏸ Fully Paused (Sales & Renew Closed)' ?></option>
             </select>
           </div>
           <div class="field full">
-            <label>پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)</label>
-            <input type="text" name="pause_message" id="edit_pause_message" class="input" placeholder="مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است">
+            <label><?= $panelLang === 'fa' ? 'پیام اختصاصی هنگام توقف / فقط تمدید (اختیاری)' : 'Custom Message When Paused / Renew-Only (optional)' ?></label>
+            <input type="text" name="pause_message" id="edit_pause_message" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً: ظرفیت این دسته تکمیل شده و فقط تمدید باز است' : 'e.g. Category capacity is full; renewals only' ?>">
           </div>
           <div class="field full">
-            <label>سقف خرید هر کاربر از این دسته (۰ = نامحدود)</label>
+            <label><?= $panelLang === 'fa' ? 'سقف خرید هر کاربر از این دسته (۰ = نامحدود)' : 'Max Purchases Per User (0 = unlimited)' ?></label>
             <input type="number" min="0" name="max_buy_per_user" id="edit_max_buy_per_user" class="input mono" dir="ltr" value="0">
           </div>
           <div class="field full" style="display:flex;gap:16px;flex-wrap:wrap">
-            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" id="edit_hide_in_buy" value="1"> مخفی در لیست خرید جدید</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" id="edit_allow_discount" value="1"> اجازه اعمال کد تخفیف</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_in_buy" id="edit_hide_in_buy" value="1"> <?= $panelLang === 'fa' ? 'مخفی در لیست خرید جدید' : 'Hide in New Purchase List' ?></label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="allow_discount" id="edit_allow_discount" value="1"> <?= $panelLang === 'fa' ? 'اجازه اعمال کد تخفیف' : 'Allow Discount Codes' ?></label>
           </div>
         </div>
       </div>

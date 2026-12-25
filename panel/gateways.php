@@ -5,83 +5,83 @@ require_auth();
 
 $gatewayDefs = [
     'tetrapay' => [
-        'title' => '💳 تتراپی (TetraPay v1)',
-        'desc' => 'درگاه آنلاین + کارت‌به‌کارت هوشمند با وبهوک HMAC-SHA256 و حالت Sandbox',
+        'title' => $panelLang === 'fa' ? '💳 تتراپی (TetraPay v1)' : '💳 TetraPay v1',
+        'desc' => $panelLang === 'fa' ? 'درگاه آنلاین + کارت‌به‌کارت هوشمند با وبهوک HMAC-SHA256 و حالت Sandbox' : 'Online gateway + smart card-to-card with HMAC-SHA256 webhook & Sandbox mode',
         'status_key' => 'tetrapay_status', 'on' => 'ontetrapay', 'off' => 'offtetrapay',
         'webhook' => 'https://' . $domainhosts . '/payment/tetrapay_webhook.php',
         'fields' => [
             ['key' => 'tetrapay_api_key', 'label' => 'Bearer API Key', 'type' => 'password'],
             ['key' => 'tetrapay_webhook_secret', 'label' => 'Webhook Secret (whsec_...)', 'type' => 'password'],
-            ['key' => 'tetrapay_sandbox', 'label' => 'حالت Sandbox (1 = فعال، 0 = غیرفعال)', 'type' => 'select', 'options' => ['0' => 'Production (واقعی)', '1' => 'Sandbox (تست)']],
-            ['key' => 'chashbacktetrapay', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancetetrapay', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancetetrapay', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'tetrapay_sandbox', 'label' => $panelLang === 'fa' ? 'حالت Sandbox (1 = فعال، 0 = غیرفعال)' : 'Sandbox Mode (1 = enabled, 0 = disabled)', 'type' => 'select', 'options' => ['0' => $panelLang === 'fa' ? 'Production (واقعی)' : 'Production (Live)', '1' => $panelLang === 'fa' ? 'Sandbox (تست)' : 'Sandbox (Test)']],
+            ['key' => 'chashbacktetrapay', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancetetrapay', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancetetrapay', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'zarinpal' => [
-        'title' => '💳 زرین‌پال (ZarinPal)',
-        'desc' => 'درگاه پرداخت آنلاین ریالی زرین‌پال',
+        'title' => $panelLang === 'fa' ? '💳 زرین‌پال (ZarinPal)' : '💳 ZarinPal',
+        'desc' => $panelLang === 'fa' ? 'درگاه پرداخت آنلاین ریالی زرین‌پال' : 'ZarinPal IRR online payment gateway',
         'status_key' => 'zarinpalstatus', 'on' => 'onzarinpal', 'off' => 'offzarinpal',
         'fields' => [
             ['key' => 'merchant_zarinpal', 'label' => 'Merchant ID', 'type' => 'text'],
-            ['key' => 'chashbackzarinpal', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancezarinpal', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancezarinpal', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbackzarinpal', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancezarinpal', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancezarinpal', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'variza' => [
-        'title' => '💳 واریزا (Variza)',
-        'desc' => 'کارت‌به‌کارت خودکار با تأیید آنی وبهوک',
+        'title' => $panelLang === 'fa' ? '💳 واریزا (Variza)' : '💳 Variza',
+        'desc' => $panelLang === 'fa' ? 'کارت‌به‌کارت خودکار با تأیید آنی وبهوک' : 'Automated card-to-card with instant webhook verification',
         'status_key' => 'variza_status', 'on' => 'onvariza', 'off' => 'offvariza',
         'webhook' => 'https://' . $domainhosts . '/payment/variza_webhook.php',
         'fields' => [
             ['key' => 'variza_api_token', 'label' => 'API Token', 'type' => 'password'],
             ['key' => 'variza_webhook_secret', 'label' => 'Webhook Secret', 'type' => 'password'],
-            ['key' => 'chashbackvariza', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancevariza', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancevariza', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbackvariza', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancevariza', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancevariza', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'aqayepardakht' => [
-        'title' => '💳 آقای پرداخت (AqayePardakht)',
-        'desc' => 'درگاه پرداخت آنلاین ریالی',
+        'title' => $panelLang === 'fa' ? '💳 آقای پرداخت (AqayePardakht)' : '💳 AqayePardakht',
+        'desc' => $panelLang === 'fa' ? 'درگاه پرداخت آنلاین ریالی' : 'IRR online payment gateway',
         'status_key' => 'statusaqayepardakht', 'on' => 'onaqayepardakht', 'off' => 'offaqayepardakht',
         'fields' => [
             ['key' => 'merchant_id_aqayepardakht', 'label' => 'PIN / Merchant ID', 'type' => 'text'],
-            ['key' => 'chashbackaqayepardakht', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalanceaqayepardakht', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalanceaqayepardakht', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbackaqayepardakht', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalanceaqayepardakht', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalanceaqayepardakht', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'nowpayment' => [
-        'title' => '🪙 NOWPayments (ارز دیجیتال)',
-        'desc' => 'پرداخت خودکار با USDT، TRX، BTC و بیش از ۱۰۰ رمزارز',
+        'title' => $panelLang === 'fa' ? '🪙 NOWPayments (ارز دیجیتال)' : '🪙 NOWPayments (Crypto)',
+        'desc' => $panelLang === 'fa' ? 'پرداخت خودکار با USDT، TRX، BTC و بیش از ۱۰۰ رمزارز' : 'Automated payment via USDT, TRX, BTC & 100+ cryptocurrencies',
         'status_key' => 'statusnowpayment', 'on' => '1', 'off' => '0',
         'fields' => [
             ['key' => 'api_key_nowpayment', 'label' => 'NOWPayments API Key', 'type' => 'password'],
-            ['key' => 'chashbacknowpayment', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancenowpayment', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancenowpayment', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbacknowpayment', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancenowpayment', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancenowpayment', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'card' => [
-        'title' => '🏦 کارت‌به‌کارت دستی',
-        'desc' => 'ارسال رسید توسط کاربر و تأیید دستی توسط ادمین',
+        'title' => $panelLang === 'fa' ? '🏦 کارت‌به‌کارت دستی' : '🏦 Manual Card-to-Card',
+        'desc' => $panelLang === 'fa' ? 'ارسال رسید توسط کاربر و تأیید دستی توسط ادمین' : 'User uploads receipt and admin approves manually',
         'status_key' => 'Cartstatus', 'on' => 'oncard', 'off' => 'offcard',
         'fields' => [
-            ['key' => 'chashbackcart', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancecart', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancecart', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbackcart', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancecart', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancecart', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
     'star' => [
         'title' => '⭐ Telegram Stars',
-        'desc' => 'پرداخت مستقیم درون تلگرام با استارز',
+        'desc' => $panelLang === 'fa' ? 'پرداخت مستقیم درون تلگرام با استارز' : 'Direct in-app Telegram Stars payment',
         'status_key' => 'statusstar', 'on' => '1', 'off' => '0',
         'fields' => [
-            ['key' => 'chashbackstar', 'label' => 'کش‌بک (%)', 'type' => 'number'],
-            ['key' => 'minbalancestar', 'label' => 'حداقل مبلغ (تومان)', 'type' => 'number'],
-            ['key' => 'maxbalancestar', 'label' => 'حداکثر مبلغ (تومان)', 'type' => 'number'],
+            ['key' => 'chashbackstar', 'label' => $panelLang === 'fa' ? 'کش‌بک (%)' : 'Cashback (%)', 'type' => 'number'],
+            ['key' => 'minbalancestar', 'label' => $panelLang === 'fa' ? 'حداقل مبلغ (تومان)' : 'Min Amount (Toman)', 'type' => 'number'],
+            ['key' => 'maxbalancestar', 'label' => $panelLang === 'fa' ? 'حداکثر مبلغ (تومان)' : 'Max Amount (Toman)', 'type' => 'number'],
         ],
     ],
 ];
@@ -109,7 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     });
                 }
             }
-            flash('success', $notified > 0 ? "وضعیت درگاه تغییر کرد (اطلاع‌رسانی لیست انتظار: {$notified} کاربر)." : 'وضعیت درگاه تغییر کرد.');
+            flash('success', $panelLang === 'fa'
+                ? ($notified > 0 ? "وضعیت درگاه تغییر کرد (اطلاع‌رسانی لیست انتظار: {$notified} کاربر)." : 'وضعیت درگاه تغییر کرد.')
+                : ($notified > 0 ? "Gateway status updated (waitlist notified: {$notified} users)." : 'Gateway status updated.'));
         } elseif ($action === 'save') {
             $prev = (string) getPaySettingValue($def['status_key'], $def['off']);
             $enabled = !empty($_POST['enabled']) ? $def['on'] : $def['off'];
@@ -133,7 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 config_set('pay', $f['key'], $val);
             }
-            flash('success', 'تنظیمات درگاه ' . $def['title'] . ' ذخیره شد.');
+            flash('success', $panelLang === 'fa'
+                ? ('تنظیمات درگاه ' . $def['title'] . ' ذخیره شد.')
+                : ($def['title'] . ' gateway settings saved.'));
         }
     } elseif ($action === 'save_custom_gateway') {
         $slug = preg_replace('/[^a-z0-9_-]/', '', strtolower(trim((string) ($_POST['cg_slug'] ?? ''))));
@@ -154,15 +158,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 webhook_secret=IF(VALUES(webhook_secret)='', webhook_secret, VALUES(webhook_secret)), payload_template=VALUES(payload_template),
                 response_url_key=VALUES(response_url_key), min_amount=VALUES(min_amount), max_amount=VALUES(max_amount)
             ")->execute([$slug, $name, $apiUrl, $apiKey, $whSec, $tpl, $urlKey, $minAmt, $maxAmt]);
-            flash('success', 'قالب درگاه سفارشی ذخیره شد (غیرفعال تا زمان اتصال به checkout).');
+            flash('success', $panelLang === 'fa'
+                ? 'قالب درگاه سفارشی ذخیره شد (غیرفعال تا زمان اتصال به checkout).'
+                : 'Custom gateway template saved (disabled until wired to checkout).');
         } else {
-            flash('error', 'شناسه، نام و آدرس عمومی امن (غیرخصوصی/غیرداخلی) الزامی است.');
+            flash('error', $panelLang === 'fa'
+                ? 'شناسه، نام و آدرس عمومی امن (غیرخصوصی/غیرداخلی) الزامی است.'
+                : 'Slug, display name, and a safe public (non-private/non-internal) URL are required.');
         }
     } elseif ($action === 'delete_custom_gateway') {
         $cid = (int) ($_POST['cg_id'] ?? 0);
         if ($cid > 0) {
             $pdo->prepare("DELETE FROM custom_gateways WHERE id = ? LIMIT 1")->execute([$cid]);
-            flash('success', 'درگاه سفارشی حذف شد.');
+            flash('success', $panelLang === 'fa' ? 'درگاه سفارشی حذف شد.' : 'Custom gateway deleted.');
         }
     }
     header('Location: gateways.php');
@@ -236,7 +244,7 @@ include __DIR__ . '/inc/layout_head.php';
                                     </select>
                                 <?php elseif ($f['type'] === 'password'): ?>
                                     <input type="password" name="f_<?= $f['key'] ?>" class="input" dir="ltr"
-                                        placeholder="<?= ($curVal !== '' && $curVal !== '0') ? '•••• (تنظیم شده — برای تغییر وارد کنید)' : 'وارد کنید...' ?>"
+                                        placeholder="<?= ($curVal !== '' && $curVal !== '0') ? ($panelLang === 'fa' ? '•••• (تنظیم شده — برای تغییر وارد کنید)' : '•••• (configured — enter to change)') : ($panelLang === 'fa' ? 'وارد کنید...' : 'Enter...') ?>"
                                         autocomplete="new-password">
                                 <?php else: ?>
                                     <input type="<?= $f['type'] ?>" name="f_<?= $f['key'] ?>" class="input" dir="ltr"
@@ -268,7 +276,7 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="hidden" name="action" value="save_custom_gateway">
             <div class="bc-grid">
                 <div class="field"><label>Slug (a-z0-9_-)</label><input type="text" name="cg_slug" class="input mono" dir="ltr" required placeholder="mygateway"></div>
-                <div class="field"><label>Display Name</label><input type="text" name="cg_name" class="input" required placeholder="درگاه اختصاصی"></div>
+                <div class="field"><label>Display Name</label><input type="text" name="cg_name" class="input" required placeholder="<?= $panelLang === 'fa' ? 'درگاه اختصاصی' : 'Custom Gateway' ?>"></div>
                 <div class="field"><label>API Endpoint URL</label><input type="url" name="cg_api_url" class="input mono" dir="ltr" required placeholder="https://api.example.com/pay"></div>
                 <div class="field"><label>API Key / Bearer</label><input type="password" name="cg_api_key" class="input mono" dir="ltr"></div>
                 <div class="field"><label>Webhook Secret</label><input type="password" name="cg_webhook_secret" class="input mono" dir="ltr"></div>

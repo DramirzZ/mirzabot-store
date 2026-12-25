@@ -200,7 +200,7 @@ if ($adminrulecheck['rule'] == "administrator") {
             [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
             [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
             [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
-            [['text' => '🏪 مدیریت فروشگاه']],
+            [['text' => function_exists('bot_t') ? bot_t('admin_shop_mgr_btn', (string) ($users['lang'] ?? 'fa')) : '🏪 مدیریت فروشگاه']],
             [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
             [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
@@ -421,7 +421,7 @@ if (
     && trim((string) getPaySettingValue("tetrapay_api_key", "")) !== "0"
 ) {
     $step_payment['inline_keyboard'][] = [
-        menuInlineBtn('payment', 'tetrapay', $textbotlang['textbot']['tetrapay'] ?? '💳 درگاه تتراپی (TetraPay)', 'tetrapay', 'primary')
+        menuInlineBtn('payment', 'tetrapay', $textbotlang['textbot']['tetrapay'] ?? '💳 TetraPay', 'tetrapay', 'primary')
     ];
 }
 if ($paymentstatussnotverify == "onverifypay") {
@@ -1491,8 +1491,9 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
             $result['price_product'] = $result['price_product'] - $resultper;
         }
         $result['name_product'] = trim(strip_tags((string) $result['name_product']));
+        $perGbLbl = function_exists('bot_t') ? bot_t('per_gb_label', (string) ($users['lang'] ?? 'fa')) : 'per GB';
         $priceSuffix = !empty($result['is_custom_volume'])
-            ? (' - هر گیگ ' . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman'])
+            ? (' - ' . $perGbLbl . ' ' . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman'])
             : (" - " . number_format($result['price_product']) . $textbotlang['common']['labels']['toman']);
         $namekeyboard = $result['name_product'] . $priceSuffix;
         if ($statusshowprice == "onshowprice") {

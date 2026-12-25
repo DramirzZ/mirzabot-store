@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
   $maxVolStr = $parseDecimalVol($_POST['max_volume'] ?? '0');
   if ($isCustom) {
     if ((float) $minVolStr <= 0 || (float) $maxVolStr < (float) $minVolStr) {
-      flash('error', 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).');
+      flash('error', $panelLang === 'fa' ? 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).' : 'In custom-volume mode, enter valid min and max volumes (max >= min > 0).');
       header('Location: product.php');
       exit;
     }
@@ -103,10 +103,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
     if ($op === 'migrate_panel') {
       $srcPanel = trim((string) ($_POST['source_panel'] ?? ''));
       if ($srcPanel === '' || $valRaw === '') {
-        $fail('لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.');
+        $fail($panelLang === 'fa' ? 'لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.' : 'Please select both source and destination panels.');
       }
       if ($srcPanel === $valRaw) {
-        $fail('پنل مبدأ و پنل مقصد نمی‌توانند یکسان باشند.');
+        $fail($panelLang === 'fa' ? 'پنل مبدأ و پنل مقصد نمی‌توانند یکسان باشند.' : 'Source and destination panels cannot be identical.');
       }
       $stmt = $pdo->prepare("UPDATE product SET Location = ? WHERE Location = ?");
       $stmt->execute([$valRaw, $srcPanel]);
@@ -114,7 +114,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
       if (function_exists('clearSelectCache')) {
         clearSelectCache('product');
       }
-      flash('success', "انتقال کامل شد: {$affected} پلن از «{$srcPanel}» به «{$valRaw}» منتقل شد.");
+      flash('success', $panelLang === 'fa'
+        ? "انتقال کامل شد: {$affected} پلن از «{$srcPanel}» به «{$valRaw}» منتقل شد."
+        : "Migration complete: {$affected} plans moved from \"{$srcPanel}\" to \"{$valRaw}\".");
       header('Location: product.php');
       exit;
     }
@@ -148,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
       $pdo->commit();
     } elseif ($op === 'price_delta') {
       if (!preg_match('/^[+-]?\d+$/', $valNorm)) {
-        $fail('مبلغ تغییر قیمت نامعتبر است (مثلاً 10000 یا -5000).');
+        $fail($panelLang === 'fa' ? 'مبلغ تغییر قیمت نامعتبر است (مثلاً 10000 یا -5000).' : 'Invalid price delta amount (e.g. 10000 or -5000).');
       }
       $delta = (int) $valNorm;
       $sel = $pdo->prepare("SELECT id, price_product FROM product WHERE id IN ($in)");
@@ -162,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
       $pdo->commit();
     } elseif ($op === 'price_set') {
       if (!preg_match('/^\d+$/', $valNorm)) {
-        $fail('قیمت ثابت باید عدد صحیح غیرمنفی باشد.');
+        $fail($panelLang === 'fa' ? 'قیمت ثابت باید عدد صحیح غیرمنفی باشد.' : 'Fixed price must be a non-negative integer.');
       }
       db_query($pdo, "UPDATE product SET price_product = ? WHERE id IN ($in)", array_merge([(string) max(0, (int) $valNorm)], $ids));
     } elseif ($op === 'volume_set') {
@@ -170,12 +172,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
       db_query($pdo, "UPDATE product SET Volume_constraint = ?, is_custom_volume = 0 WHERE id IN ($in)", array_merge([$volStr], $ids));
     } elseif ($op === 'time_set') {
       if (!preg_match('/^\d+$/', $valNorm)) {
-        $fail('مدت زمان باید عدد صحیح غیرمنفی (برحسب روز) باشد.');
+        $fail($panelLang === 'fa' ? 'مدت زمان باید عدد صحیح غیرمنفی (برحسب روز) باشد.' : 'Duration must be a non-negative integer (in days).');
       }
       db_query($pdo, "UPDATE product SET Service_time = ? WHERE id IN ($in)", array_merge([(int) $valNorm], $ids));
     } elseif ($op === 'clone_to_panel') {
       if ($valRaw === '') {
-        $fail('لطفاً پنل مقصد را انتخاب کنید.');
+        $fail($panelLang === 'fa' ? 'لطفاً پنل مقصد را انتخاب کنید.' : 'Please select a destination panel.');
       }
       $suffix = trim((string) ($_POST['clone_suffix'] ?? ''));
       $sel = $pdo->prepare("SELECT * FROM product WHERE id IN ($in) ORDER BY display_order, id");
@@ -248,7 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
     $maxVolStr = $parseDecimalVol($_POST['max_volume'] ?? '0');
     if ($isCustom) {
       if ((float) $minVolStr <= 0 || (float) $maxVolStr < (float) $minVolStr) {
-        flash('error', 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).');
+        flash('error', $panelLang === 'fa' ? 'در حالت حجم دلخواه، حداقل و حداکثر حجم را به درستی وارد کنید (حداکثر >= حداقل > 0).' : 'In custom-volume mode, enter valid min and max volumes (max >= min > 0).');
         header('Location: product.php');
         exit;
       }
@@ -306,7 +308,7 @@ include __DIR__ . '/inc/layout_head.php';
   <div style="font-size:.85rem;color:var(--mute)"><?= count($products) ?> <?= $textbotlang['panel']['productsHeading'] ?></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <?php if (!empty($products)): ?>
-      <button type="button" class="btn btn-ghost" id="bulkToggleBtn"><?= icon('edit', 14) ?> ویرایش دسته‌جمعی پلن‌ها</button>
+      <button type="button" class="btn btn-ghost" id="bulkToggleBtn"><?= icon('edit', 14) ?> <?= $panelLang === 'fa' ? 'ویرایش دسته‌جمعی پلن‌ها' : 'Bulk Edit Plans' ?></button>
     <?php endif; ?>
     <button class="btn btn-primary" onclick="openModal('addModal')"><?= icon('plus', 14) ?> <?= $textbotlang['panel']['productAddProductBtn'] ?></button>
   </div>
@@ -315,31 +317,31 @@ include __DIR__ . '/inc/layout_head.php';
 <form method="POST" id="bulkForm" class="card fade-up" style="margin-bottom:14px;display:none"
   data-confirm-apply="<?= htmlspecialchars($textbotlang['panel']['bulkConfirmApply']) ?>"
   data-confirm-delete="<?= htmlspecialchars($textbotlang['panel']['bulkConfirmDelete']) ?>"
-  data-confirm-migrate="همه پلن‌های پنل مبدأ به پنل مقصد منتقل شوند؟">
+  data-confirm-migrate="<?= $panelLang === 'fa' ? 'همه پلن‌های پنل مبدأ به پنل مقصد منتقل شوند؟' : 'Migrate all plans from source panel to destination panel?' ?>">
   <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
   <input type="hidden" name="action" value="bulk">
   <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
     <div style="display:flex;align-items:center;gap:8px;align-self:center;min-width:150px">
       <b><span id="selCount">0</span> <?= $textbotlang['panel']['bulkSelectedSuffix'] ?></b>
-      <button type="button" class="btn btn-ghost btn-sm" id="bulkSelectVisible">انتخاب همه</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="bulkSelectVisible"><?= $panelLang === 'fa' ? 'انتخاب همه' : 'Select All' ?></button>
     </div>
     <div class="field" style="margin:0">
       <label><?= $textbotlang['panel']['bulkActionLabel'] ?></label>
       <select name="op" id="bulkOp" class="select" style="min-width:255px">
-        <optgroup label="💰 تغییر قیمت گروهی">
-          <option value="price_percent">افزایش / کاهش درصدی قیمت (٪)</option>
-          <option value="price_delta">افزایش / کاهش مبلغ ثابت (تومان)</option>
-          <option value="price_set">تنظیم قیمت ثابت (تومان)</option>
+        <optgroup label="<?= $panelLang === 'fa' ? '💰 تغییر قیمت گروهی' : '💰 Bulk Price Change' ?>">
+          <option value="price_percent"><?= $panelLang === 'fa' ? 'افزایش / کاهش درصدی قیمت (٪)' : 'Price % Increase / Decrease' ?></option>
+          <option value="price_delta"><?= $panelLang === 'fa' ? 'افزایش / کاهش مبلغ ثابت (تومان)' : 'Price Fixed Delta (Toman)' ?></option>
+          <option value="price_set"><?= $panelLang === 'fa' ? 'تنظیم قیمت ثابت (تومان)' : 'Set Fixed Price (Toman)' ?></option>
         </optgroup>
-        <optgroup label="🖥 انتقال و کپی پنل">
-          <option value="location">انتقال پلن‌های انتخاب‌شده به پنل جدید</option>
-          <option value="migrate_panel">انتقال همه پلن‌های یک پنل به پنل جدید</option>
-          <option value="clone_to_panel">کپی پلن‌های انتخاب‌شده به پنل جدید</option>
+        <optgroup label="<?= $panelLang === 'fa' ? '🖥 انتقال و کپی پنل' : '🖥 Panel Migration & Cloning' ?>">
+          <option value="location"><?= $panelLang === 'fa' ? 'انتقال پلن‌های انتخاب‌شده به پنل جدید' : 'Move Selected Plans to Panel' ?></option>
+          <option value="migrate_panel"><?= $panelLang === 'fa' ? 'انتقال همه پلن‌های یک پنل به پنل جدید' : 'Migrate All Plans from Panel' ?></option>
+          <option value="clone_to_panel"><?= $panelLang === 'fa' ? 'کپی پلن‌های انتخاب‌شده به پنل جدید' : 'Clone Selected Plans to Panel' ?></option>
         </optgroup>
-        <optgroup label="⚙️ سایر ویرایش‌های گروهی">
+        <optgroup label="<?= $panelLang === 'fa' ? '⚙️ سایر ویرایش‌های گروهی' : '⚙️ Other Bulk Edits' ?>">
           <option value="category"><?= $textbotlang['panel']['bulkOpCategory'] ?></option>
-          <option value="volume_set">تنظیم حجم گروهی (GB)</option>
-          <option value="time_set">تنظیم مدت زمان گروهی (روز)</option>
+          <option value="volume_set"><?= $panelLang === 'fa' ? 'تنظیم حجم گروهی (GB)' : 'Set Bulk Volume (GB)' ?></option>
+          <option value="time_set"><?= $panelLang === 'fa' ? 'تنظیم مدت زمان گروهی (روز)' : 'Set Bulk Duration (Days)' ?></option>
           <option value="agent"><?= $textbotlang['panel']['bulkOpAgent'] ?></option>
           <option value="status"><?= $textbotlang['panel']['bulkOpStatus'] ?></option>
           <option value="delete"><?= $textbotlang['panel']['bulkOpDelete'] ?></option>
@@ -348,31 +350,31 @@ include __DIR__ . '/inc/layout_head.php';
     </div>
 
     <div class="field bulk-val" data-op="price_percent" style="margin:0;display:none">
-      <label>درصد تغییر (+ افزایش / - کاهش)</label>
-      <input type="number" step="any" name="value" class="input" style="max-width:170px" placeholder="مثلاً 15 یا -10" disabled>
+      <label><?= $panelLang === 'fa' ? 'درصد تغییر (+ افزایش / - کاهش)' : 'Percent Change (+ / -)' ?></label>
+      <input type="number" step="any" name="value" class="input" style="max-width:170px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 15 یا -10' : 'e.g. 15 or -10' ?>" disabled>
     </div>
     <div class="field bulk-val" data-op="price_delta" style="margin:0;display:none">
-      <label>مبلغ تغییر (+ افزایش / - کاهش)</label>
-      <input type="number" step="1" name="value" class="input" style="max-width:190px" placeholder="مثلاً 10000 یا -5000" disabled>
+      <label><?= $panelLang === 'fa' ? 'مبلغ تغییر (+ افزایش / - کاهش)' : 'Delta Amount (+ / -)' ?></label>
+      <input type="number" step="1" name="value" class="input" style="max-width:190px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 10000 یا -5000' : 'e.g. 10000 or -5000' ?>" disabled>
     </div>
     <div class="field bulk-val" data-op="price_set" style="margin:0;display:none">
-      <label>قیمت جدید (تومان)</label>
-      <input type="number" step="1" min="0" name="value" class="input" style="max-width:180px" placeholder="مثلاً 75000" disabled>
+      <label><?= $panelLang === 'fa' ? 'قیمت جدید (تومان)' : 'New Price (Toman)' ?></label>
+      <input type="number" step="1" min="0" name="value" class="input" style="max-width:180px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 75000' : 'e.g. 75000' ?>" disabled>
     </div>
     <div class="field bulk-val bulk-round-wrap" data-op="price_percent price_delta" style="margin:0;display:none">
-      <label>گرد کردن قیمت</label>
+      <label><?= $panelLang === 'fa' ? 'گرد کردن قیمت' : 'Round Price' ?></label>
       <select name="round_step" id="bulkRound" class="select" style="min-width:140px" disabled>
-        <option value="0">بدون گرد کردن</option>
-        <option value="1000">رند ۱,۰۰۰ تومانی</option>
-        <option value="5000">رند ۵,۰۰۰ تومانی</option>
-        <option value="10000">رند ۱۰,۰۰۰ تومانی</option>
+        <option value="0"><?= $panelLang === 'fa' ? 'بدون گرد کردن' : 'No Rounding' ?></option>
+        <option value="1000"><?= $panelLang === 'fa' ? 'رند ۱,۰۰۰ تومانی' : 'Nearest 1,000 Toman' ?></option>
+        <option value="5000"><?= $panelLang === 'fa' ? 'رند ۵,۰۰۰ تومانی' : 'Nearest 5,000 Toman' ?></option>
+        <option value="10000"><?= $panelLang === 'fa' ? 'رند ۱۰,۰۰۰ تومانی' : 'Nearest 10,000 Toman' ?></option>
       </select>
     </div>
 
     <div class="field bulk-val" data-op="migrate_panel" style="margin:0;display:none">
-      <label>پنل مبدأ (فعلی)</label>
+      <label><?= $panelLang === 'fa' ? 'پنل مبدأ (فعلی)' : 'Source Panel (Current)' ?></label>
       <select name="source_panel" id="bulkSrcPanel" class="select" disabled>
-        <option value="">انتخاب پنل مبدأ...</option>
+        <option value=""><?= $panelLang === 'fa' ? 'انتخاب پنل مبدأ...' : 'Select source panel...' ?></option>
         <?php
           $panelPool = array_values(array_unique(array_filter(array_merge(
             array_map(fn($pl) => (string) ($pl['name_panel'] ?? ''), $panels),
@@ -385,7 +387,7 @@ include __DIR__ . '/inc/layout_head.php';
       </select>
     </div>
     <div class="field bulk-val" data-op="location migrate_panel clone_to_panel" style="margin:0;display:none">
-      <label>پنل مقصد (جدید)</label>
+      <label><?= $panelLang === 'fa' ? 'پنل مقصد (جدید)' : 'Destination Panel (New)' ?></label>
       <select name="value" id="bulkDstPanel" class="select" disabled>
         <option value="/all"><?= $textbotlang['panel']['bulkAllPanels'] ?></option>
         <?php foreach ($panels as $pl): ?>
@@ -394,12 +396,12 @@ include __DIR__ . '/inc/layout_head.php';
       </select>
     </div>
     <div class="field bulk-val" data-op="clone_to_panel" style="margin:0;display:none">
-      <label>پسوند نام کپی (اختیاری)</label>
-      <input type="text" name="clone_suffix" class="input" style="max-width:170px" placeholder="مثلاً VIP" disabled>
+      <label><?= $panelLang === 'fa' ? 'پسوند نام کپی (اختیاری)' : 'Clone Name Suffix (optional)' ?></label>
+      <input type="text" name="clone_suffix" class="input" style="max-width:170px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً VIP' : 'e.g. VIP' ?>" disabled>
     </div>
 
     <div class="field bulk-val" data-op="category" style="margin:0;display:none">
-      <label>دسته‌بندی جدید</label>
+      <label><?= $panelLang === 'fa' ? 'دسته‌بندی جدید' : 'New Category' ?></label>
       <select name="value" class="select" disabled>
         <option value=""><?= $textbotlang['panel']['bulkNoCategory'] ?></option>
         <?php foreach ($categories as $cat): ?>
@@ -408,15 +410,15 @@ include __DIR__ . '/inc/layout_head.php';
       </select>
     </div>
     <div class="field bulk-val" data-op="volume_set" style="margin:0;display:none">
-      <label>حجم جدید (GB — صفر = نامحدود)</label>
-      <input type="number" step="any" min="0" name="value" class="input" style="max-width:170px" placeholder="مثلاً 50 یا 0" disabled>
+      <label><?= $panelLang === 'fa' ? 'حجم جدید (GB — صفر = نامحدود)' : 'New Volume (GB — 0 = unlimited)' ?></label>
+      <input type="number" step="any" min="0" name="value" class="input" style="max-width:170px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 50 یا 0' : 'e.g. 50 or 0' ?>" disabled>
     </div>
     <div class="field bulk-val" data-op="time_set" style="margin:0;display:none">
-      <label>مدت جدید (روز)</label>
-      <input type="number" step="1" min="0" name="value" class="input" style="max-width:150px" placeholder="مثلاً 30" disabled>
+      <label><?= $panelLang === 'fa' ? 'مدت جدید (روز)' : 'New Duration (Days)' ?></label>
+      <input type="number" step="1" min="0" name="value" class="input" style="max-width:150px" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 30' : 'e.g. 30' ?>" disabled>
     </div>
     <div class="field bulk-val" data-op="agent" style="margin:0;display:none">
-      <label>نوع کاربر</label>
+      <label><?= $panelLang === 'fa' ? 'نوع کاربر' : 'User Type' ?></label>
       <select name="value" class="select" disabled>
         <option value="f"><?= $textbotlang['panel']['productColType'] ?></option>
         <option value="n"><?= $textbotlang['panel']['productColLocation'] ?></option>
@@ -424,7 +426,7 @@ include __DIR__ . '/inc/layout_head.php';
       </select>
     </div>
     <div class="field bulk-val" data-op="status" style="margin:0;display:none">
-      <label>وضعیت جدید</label>
+      <label><?= $panelLang === 'fa' ? 'وضعیت جدید' : 'New Status' ?></label>
       <select name="value" class="select" disabled>
         <option value="active"><?= $textbotlang['panel']['bulkStatusActive'] ?></option>
         <option value="disable"><?= $textbotlang['panel']['bulkStatusDisable'] ?></option>
@@ -435,14 +437,14 @@ include __DIR__ . '/inc/layout_head.php';
     <button class="btn btn-sm" type="button" id="bulkClear"><?= $textbotlang['panel']['bulkClearBtn'] ?></button>
   </div>
   <div class="card-body" id="bulkHint" style="padding-top:0;font-size:.82rem;color:var(--mute)"
-    data-price_percent="عدد مثبت برای افزایش و منفی برای کاهش وارد کنید (مثلاً 20 برای +20% یا -15 برای -15%)."
-    data-price_delta="مبلغ ثابت به تومان وارد کنید (مثلاً 10000 برای افزایش یا -5000 برای کاهش؛ قیمت زیر صفر نمی‌رود)."
-    data-price_set="قیمت همه پلن‌های انتخاب‌شده روی این مبلغ ثابت تنظیم می‌شود."
-    data-location="پنل همه پلن‌های تیک‌خورده به پنل مقصد تغییر می‌کند."
-    data-migrate_panel="بدون نیاز به تیک زدن، تمام پلن‌های پنل مبدأ به‌صورت یکجا به پنل مقصد منتقل می‌شوند."
-    data-clone_to_panel="از پلن‌های انتخاب‌شده کپی جدید با کد محصول مستقل روی پنل مقصد ساخته می‌شود."
-    data-volume_set="حجم ثابت پلن‌های انتخاب‌شده تغییر می‌کند (0 به معنی نامحدود)."
-    data-time_set="مدت زمان پلن‌های انتخاب‌شده برحسب روز تغییر می‌کند."
+    data-price_percent="<?= $panelLang === 'fa' ? 'عدد مثبت برای افزایش و منفی برای کاهش وارد کنید (مثلاً 20 برای +20% یا -15 برای -15%).' : 'Enter positive number to increase or negative to decrease (e.g. 20 for +20% or -15 for -15%).' ?>"
+    data-price_delta="<?= $panelLang === 'fa' ? 'مبلغ ثابت به تومان وارد کنید (مثلاً 10000 برای افزایش یا -5000 برای کاهش؛ قیمت زیر صفر نمی‌رود).' : 'Enter fixed amount in Toman (e.g. 10000 or -5000; price never drops below 0).' ?>"
+    data-price_set="<?= $panelLang === 'fa' ? 'قیمت همه پلن‌های انتخاب‌شده روی این مبلغ ثابت تنظیم می‌شود.' : 'All selected plans will be set to this fixed price.' ?>"
+    data-location="<?= $panelLang === 'fa' ? 'پنل همه پلن‌های تیک‌خورده به پنل مقصد تغییر می‌کند.' : 'All checked plans will be moved to the destination panel.' ?>"
+    data-migrate_panel="<?= $panelLang === 'fa' ? 'بدون نیاز به تیک زدن، تمام پلن‌های پنل مبدأ به‌صورت یکجا به پنل مقصد منتقل می‌شوند.' : 'Without checking rows, all plans from the source panel move to the destination panel.' ?>"
+    data-clone_to_panel="<?= $panelLang === 'fa' ? 'از پلن‌های انتخاب‌شده کپی جدید با کد محصول مستقل روی پنل مقصد ساخته می‌شود.' : 'Selected plans will be cloned with new product codes onto the destination panel.' ?>"
+    data-volume_set="<?= $panelLang === 'fa' ? 'حجم ثابت پلن‌های انتخاب‌شده تغییر می‌کند (0 به معنی نامحدود).' : 'Fixed volume of selected plans will change (0 = unlimited).' ?>"
+    data-time_set="<?= $panelLang === 'fa' ? 'مدت زمان پلن‌های انتخاب‌شده برحسب روز تغییر می‌کند.' : 'Service duration (days) of selected plans will change.' ?>"
     data-delete="<?= htmlspecialchars($textbotlang['panel']['bulkHintDelete']) ?>"></div>
   <div class="card-body" id="bulkPreview" style="padding-top:0;font-size:.82rem;color:var(--accent);display:none"></div>
 </form>
@@ -547,11 +549,11 @@ include __DIR__ . '/inc/layout_head.php';
                   $minV = rtrim(rtrim(number_format((float) ($p['min_volume'] ?? 0), 4, '.', ''), '0'), '.') ?: '0';
                   $maxV = rtrim(rtrim(number_format((float) ($p['max_volume'] ?? 0), 4, '.', ''), '0'), '.') ?: '0';
                 ?>
-                  <span class="tag tag-warn">دلخواه: <?= htmlspecialchars($minV) ?>–<?= htmlspecialchars($maxV) ?> GB</span>
+                  <span class="tag tag-warn"><?= $panelLang === 'fa' ? 'دلخواه:' : 'Custom:' ?> <?= htmlspecialchars($minV) ?>–<?= htmlspecialchars($maxV) ?> GB</span>
                 <?php else:
                   $vf = (float) ($p['Volume_constraint'] ?? 0);
                   if ($vf <= 0): ?>
-                    <span class="cf">نامحدود</span>
+                    <span class="cf"><?= $panelLang === 'fa' ? 'نامحدود' : 'Unlimited' ?></span>
                   <?php elseif ($vf < 1): ?>
                     <?= round($vf * 1024, 2) ?> <span class="cf">MB (<?= rtrim(rtrim(number_format($vf, 4, '.', ''), '0'), '.') ?> GB)</span>
                   <?php else: ?>
@@ -602,26 +604,26 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="name_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productNameExample']) ?>" required>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productSaveBtn'] ?> <span id="add_price_hint" class="cf" style="display:none">(به ازای هر 1 GB)</span></label>
+            <label><?= $textbotlang['panel']['productSaveBtn'] ?> <span id="add_price_hint" class="cf" style="display:none">(<?= $panelLang === 'fa' ? 'به ازای هر 1 GB' : 'per 1 GB' ?>)</span></label>
             <input type="number" name="price_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productZeroValue']) ?>" min="0">
           </div>
           <div class="field" id="add_fixed_vol_wrap">
-            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(مثلاً 0.125 = 128 MB)</span></label>
-            <input type="number" step="any" name="volume_product" id="add_volume" class="input" placeholder="مثلاً 0.125 یا 50" min="0">
+            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(<?= $panelLang === 'fa' ? 'مثلاً 0.125 = 128 MB' : 'e.g. 0.125 = 128 MB' ?>)</span></label>
+            <input type="number" step="any" name="volume_product" id="add_volume" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 0.125 یا 50' : 'e.g. 0.125 or 50' ?>" min="0">
           </div>
           <div class="field full">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
               <input type="checkbox" name="is_custom_volume" id="add_is_custom" value="1" onchange="toggleCustomVolFields('add', this.checked)">
-              <span>محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)</span>
+              <span><?= $panelLang === 'fa' ? 'محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)' : 'Custom-volume product (user chooses between min and max GB; price above is per GB)' ?></span>
             </label>
           </div>
           <div class="field" id="add_min_vol_wrap" style="display:none">
-            <label>حداقل حجم مجاز (GB)</label>
-            <input type="number" step="any" min="0.001" name="min_volume" id="add_min_volume" class="input" placeholder="مثلاً 60">
+            <label><?= $panelLang === 'fa' ? 'حداقل حجم مجاز (GB)' : 'Minimum Allowed Volume (GB)' ?></label>
+            <input type="number" step="any" min="0.001" name="min_volume" id="add_min_volume" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 60' : 'e.g. 60' ?>">
           </div>
           <div class="field" id="add_max_vol_wrap" style="display:none">
-            <label>حداکثر حجم مجاز (GB)</label>
-            <input type="number" step="any" min="0.001" name="max_volume" id="add_max_volume" class="input" placeholder="مثلاً 500">
+            <label><?= $panelLang === 'fa' ? 'حداکثر حجم مجاز (GB)' : 'Maximum Allowed Volume (GB)' ?></label>
+            <input type="number" step="any" min="0.001" name="max_volume" id="add_max_volume" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 500' : 'e.g. 500' ?>">
           </div>
           <div class="field">
             <label><?= $textbotlang['panel']['productCancelBtn'] ?></label>
@@ -691,26 +693,26 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="text" name="name_product" id="edit_name" class="input" required>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productDetailVolume'] ?> <span id="edit_price_hint" class="cf" style="display:none">(به ازای هر 1 GB)</span></label>
+            <label><?= $textbotlang['panel']['productDetailVolume'] ?> <span id="edit_price_hint" class="cf" style="display:none">(<?= $panelLang === 'fa' ? 'به ازای هر 1 GB' : 'per 1 GB' ?>)</span></label>
             <input type="number" name="price_product" id="edit_price" class="input" min="0">
           </div>
           <div class="field" id="edit_fixed_vol_wrap">
-            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(مثلاً 0.125 = 128 MB)</span></label>
+            <label><?= $textbotlang['panel']['productVolumeGbSuffix'] ?> <span class="cf">(<?= $panelLang === 'fa' ? 'مثلاً 0.125 = 128 MB' : 'e.g. 0.125 = 128 MB' ?>)</span></label>
             <input type="number" step="any" name="volume_product" id="edit_volume" class="input" min="0">
           </div>
           <div class="field full">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
               <input type="checkbox" name="is_custom_volume" id="edit_is_custom" value="1" onchange="toggleCustomVolFields('edit', this.checked)">
-              <span>محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)</span>
+              <span><?= $panelLang === 'fa' ? 'محصول حجم دلخواه (کاربر بین حداقل تا حداکثر دلخواه انتخاب می‌کند و قیمت بالا به ازای هر گیگ محاسبه می‌شود)' : 'Custom-volume product (user chooses between min and max GB; price above is per GB)' ?></span>
             </label>
           </div>
           <div class="field" id="edit_min_vol_wrap" style="display:none">
-            <label>حداقل حجم مجاز (GB)</label>
-            <input type="number" step="any" min="0.001" name="min_volume" id="edit_min_volume" class="input" placeholder="مثلاً 60">
+            <label><?= $panelLang === 'fa' ? 'حداقل حجم مجاز (GB)' : 'Minimum Allowed Volume (GB)' ?></label>
+            <input type="number" step="any" min="0.001" name="min_volume" id="edit_min_volume" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 60' : 'e.g. 60' ?>">
           </div>
           <div class="field" id="edit_max_vol_wrap" style="display:none">
-            <label>حداکثر حجم مجاز (GB)</label>
-            <input type="number" step="any" min="0.001" name="max_volume" id="edit_max_volume" class="input" placeholder="مثلاً 500">
+            <label><?= $panelLang === 'fa' ? 'حداکثر حجم مجاز (GB)' : 'Maximum Allowed Volume (GB)' ?></label>
+            <input type="number" step="any" min="0.001" name="max_volume" id="edit_max_volume" class="input" placeholder="<?= $panelLang === 'fa' ? 'مثلاً 500' : 'e.g. 500' ?>">
           </div>
           <div class="field">
             <label><?= $textbotlang['panel']['productDetailTime'] ?></label>

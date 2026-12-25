@@ -47,6 +47,7 @@ window.openEditModal = function (p) {
 };
 
 (function () {
+    var isFa = document.documentElement.lang === 'fa';
     var all = document.getElementById('selAll'), form = document.getElementById('bulkForm');
     if (!form) return;
     var manualOpen = false;
@@ -89,7 +90,9 @@ window.openEditModal = function (p) {
             [].slice.call(document.querySelectorAll('#prodTbl tbody tr')).forEach(function (tr) {
                 if (tr.getAttribute('data-loc') === sp) cnt++;
             });
-            preview.textContent = 'پیش‌نمایش انتقال: ' + cnt + ' پلن از «' + sp + '» به «' + (dp || '—') + '» منتقل خواهد شد.';
+            preview.textContent = isFa
+                ? ('پیش‌نمایش انتقال: ' + cnt + ' پلن از «' + sp + '» به «' + (dp || '—') + '» منتقل خواهد شد.')
+                : ('Migration preview: ' + cnt + ' plans will move from "' + sp + '" to "' + (dp || '—') + '".');
             preview.style.display = '';
             return;
         }
@@ -110,9 +113,9 @@ window.openEditModal = function (p) {
                 if (op === 'price_percent') newP = applyRound(oldP * (1 + raw / 100), step);
                 else if (op === 'price_delta') newP = applyRound(oldP + raw, step);
                 else if (op === 'price_set') newP = Math.max(0, Math.round(raw));
-                return nm + ': ' + fmtNum(oldP) + ' ← ' + fmtNum(newP) + ' تومان';
+                return nm + ': ' + fmtNum(oldP) + ' ' + (isFa ? '←' : '→') + ' ' + fmtNum(newP) + ' ' + (isFa ? 'تومان' : 'Toman');
             });
-            preview.textContent = 'پیش‌نمایش قیمت (' + ch.length + ' پلن): ' + samples.join('  |  ');
+            preview.textContent = (isFa ? 'پیش‌نمایش قیمت (' + ch.length + ' پلن): ' : 'Price preview (' + ch.length + ' plans): ') + samples.join('  |  ');
             preview.style.display = '';
             return;
         }
@@ -187,13 +190,13 @@ window.openEditModal = function (p) {
         if (op === 'migrate_panel') {
             var sp = srcPanelSel ? srcPanelSel.value : '';
             var dp = dstPanelSel ? dstPanelSel.value : '';
-            if (!sp || !dp) { alert('لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.'); e.preventDefault(); return; }
-            if (sp === dp) { alert('پنل مبدأ و پنل مقصد یکسان هستند.'); e.preventDefault(); return; }
-            if (!confirm('تمام پلن‌های پنل «' + sp + '» به پنل «' + dp + '» منتقل شوند؟')) e.preventDefault();
+            if (!sp || !dp) { alert(isFa ? 'لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.' : 'Please select both source and destination panels.'); e.preventDefault(); return; }
+            if (sp === dp) { alert(isFa ? 'پنل مبدأ و پنل مقصد یکسان هستند.' : 'Source and destination panels are identical.'); e.preventDefault(); return; }
+            if (!confirm(isFa ? ('تمام پلن‌های پنل «' + sp + '» به پنل «' + dp + '» منتقل شوند؟') : ('Move all plans from "' + sp + '" to "' + dp + '"?'))) e.preventDefault();
             return;
         }
         if (!form.querySelector('input[name="ids[]"]')) {
-            alert('ابتدا حداقل یک پلن را انتخاب کنید (یا دکمه «انتخاب همه» را بزنید).');
+            alert(isFa ? 'ابتدا حداقل یک پلن را انتخاب کنید (یا دکمه «انتخاب همه» را بزنید).' : 'Select at least one plan first (or click "Select All").');
             e.preventDefault();
             return;
         }

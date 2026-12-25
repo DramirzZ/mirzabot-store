@@ -541,7 +541,14 @@ function mini_categories(array $data, string $method): void
             ));
             return;
         }
+        $isAdmMini = rowExists('admin', 'id_admin', $user_info['id']);
         while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            if (!$isAdmMini) {
+                $cStatus = (string) ($result['sales_status'] ?? 'active');
+                if ($cStatus === 'paused' || $cStatus === 'renew_only' || !empty($result['hide_in_buy'])) {
+                    continue;
+                }
+            }
             $stmts = $pdo->prepare("SELECT * FROM product WHERE (Location = :location OR Location = '/all') AND category = :category AND agent = :agent AND status_product != 'disable'");
             $stmts->bindParam(':location', $panel['name_panel'], PDO::PARAM_STR);
             $stmts->bindParam(':category', $result['remark'], PDO::PARAM_STR);
@@ -876,16 +883,17 @@ function mini_purchase(array $data, string $method): void
         ]);
         return;
     }
+    $uLangMini = (string) ($usercheck['lang'] ?? 'fa');
     if (function_exists('bot_sales_enabled') && !rowExists('admin', 'id_admin', $usercheck['id'])) {
         if (!bot_sales_enabled($setting)) {
             http_response_code(503);
-            echo json_encode(['status' => false, 'msg' => 'فروش اشتراک جدید موقتاً متوقف شده است.'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['status' => false, 'msg' => strip_tags(bot_t('sales_paused', $uLangMini))], JSON_UNESCAPED_UNICODE);
             return;
         }
         $buyLim = bot_check_daily_buy_limit($pdo, (string) $usercheck['id'], $setting);
         if (!$buyLim['allowed']) {
             http_response_code(429);
-            echo json_encode(['status' => false, 'msg' => "سقف خرید روزانه ({$buyLim['used']}/{$buyLim['limit']}) تکمیل شده است."], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['status' => false, 'msg' => strip_tags(bot_t('daily_buy_limit', $uLangMini, ['used' => $buyLim['used'], 'limit' => $buyLim['limit']]))], JSON_UNESCAPED_UNICODE);
             return;
         }
     }
@@ -956,6 +964,38 @@ function mini_purchase(array $data, string $method): void
                 ));
                 return;
             }
+            $catAllowsDiscount = true;
+            if (!empty($product['category'])) {
+                $catCtrl = select("category", "*", "remark", $product['category'], "select");
+                if (is_array($catCtrl)) {
+                    if (isset($catCtrl['allow_discount']) && (int) $catCtrl['allow_discount'] === 0) {
+                        $catAllowsDiscount = false;
+                    }
+                    if (!rowExists('admin', 'id_admin', $user_info['id'])) {
+                        $cSt = (string) ($catCtrl['sales_status'] ?? 'active');
+                        if ($cSt === 'paused') {
+                            http_response_code(403);
+                            echo json_encode(['status' => false, 'msg' => strip_tags(trim((string) ($catCtrl['pause_message'] ?? '')) ?: bot_t('cat_paused', $uLangMini))], JSON_UNESCAPED_UNICODE);
+                            return;
+                        }
+                        if ($cSt === 'renew_only' || !empty($catCtrl['hide_in_buy'])) {
+                            http_response_code(403);
+                            echo json_encode(['status' => false, 'msg' => strip_tags(trim((string) ($catCtrl['pause_message'] ?? '')) ?: bot_t('cat_renew_only', $uLangMini))], JSON_UNESCAPED_UNICODE);
+                            return;
+                        }
+                        $catMaxBuy = (int) ($catCtrl['max_buy_per_user'] ?? 0);
+                        if ($catMaxBuy > 0) {
+                            $cCnt = $pdo->prepare("SELECT COUNT(*) FROM invoice i INNER JOIN product p ON p.name_product = i.name_product AND (p.Location = i.Service_location OR p.Location = '/all') WHERE i.id_user = ? AND i.Status IN ('active','end_of_time','end_of_volume') AND p.category = ?");
+                            $cCnt->execute([$user_info['id'], $product['category']]);
+                            if ((int) $cCnt->fetchColumn() >= $catMaxBuy) {
+                                http_response_code(403);
+                                echo json_encode(['status' => false, 'msg' => strip_tags(bot_t('cat_max_buy', $uLangMini, ['cat' => $product['category'], 'limit' => $catMaxBuy]))], JSON_UNESCAPED_UNICODE);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
         }
     } else {
         $agentKey = $user_info['agent'];
@@ -1025,7 +1065,7 @@ function mini_purchase(array $data, string $method): void
         ));
         return;
     }
-    if (intval($user_info['pricediscount']) != 0) {
+    if (($catAllowsDiscount ?? true) && intval($user_info['pricediscount']) != 0) {
         $result = ($product['price_product'] * $user_info['pricediscount']) / 100;
         $product['price_product'] = $product['price_product'] - $result;
         sendmessage($user_info['id'], sprintf($textbotlang['users']['Discount']['discountapplied'], $user_info['pricediscount']), null, 'HTML');
@@ -1082,8 +1122,8 @@ function mini_purchase(array $data, string $method): void
         $date = time();
         $custom_note = isset($data['custom_note']) && strlen(strval($data['custom_note'])) > 1 ? $data['custom_note'] : null;
 
-        // Apply first-purchase discount if no manual discount was applied
-        if (empty($data['discount_code']) && function_exists('bot_first_purchase_discount') && $price_product > 0) {
+        // Apply first-purchase discount if no manual discount was applied and category allows discounts
+        if (($catAllowsDiscount ?? true) && empty($data['discount_code']) && function_exists('bot_first_purchase_discount') && $price_product > 0) {
             $fpDisc = bot_first_purchase_discount($pdo, (string) $user_info['id'], (int) $price_product, $setting);
             if ($fpDisc['applied']) {
                 $price_product = $fpDisc['final_price'];

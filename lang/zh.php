@@ -218,7 +218,7 @@ return [
 ⚠️ 用户名不得包含多余字符，如 @、空格或连字符。
 ⚠️ 用户名必须为英文。
 ✅ 正确的用户名：ali12 | mahdi | ws1_ksdf
-❌ 错误的用户名：ali_ | tele@ | _mahdi | محسن',
+❌ 错误的用户名：ali_ | tele@ | _mahdi | bad@name',
                 'text_start' => '你好，欢迎',
                 'Balance' => [
                         'addBalanceUser' => '⭕️ 手动增加余额',

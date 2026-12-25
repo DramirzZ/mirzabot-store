@@ -184,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $maint = bot_maintenance_notice($curSet);
             $customText = trim((string) ($_POST['broadcast_preview_text'] ?? '')) ?: $maint['text'];
             $actor = (string) ($_SESSION['admin_user'] ?? 'admin');
-            $jobRes = bcast_create_job($pdo, 'اعلان وضعیت ربات', $customText, ['has_active_sub' => true], 0, $actor);
+            $jobRes = bcast_create_job($pdo, $panelLang === 'fa' ? 'اعلان وضعیت ربات' : 'Bot Status Notice', $customText, ['has_active_sub' => true], 0, $actor);
             if (!empty($jobRes['ok'])) {
                 $safeAudit('notify_maintenance_users', 'broadcast_jobs', (string) ($jobRes['job_id'] ?? ''), ['targets' => (int) ($jobRes['total_targets'] ?? 0)]);
                 flash('success', $panelLang === 'fa'
@@ -605,7 +605,7 @@ include __DIR__ . '/inc/layout_head.php';
                     </div>
                     <div class="field">
                         <label><?= $panelLang === 'fa' ? 'زمان تقریبی بازگشت ({eta})' : 'ETA ({eta} placeholder)' ?></label>
-                        <input type="text" name="maintenance_eta" id="mEtaInp" class="input" value="<?= htmlspecialchars($mEta, ENT_QUOTES, 'UTF-8') ?>" placeholder="مثلاً ۳۰ دقیقه دیگر">
+                        <input type="text" name="maintenance_eta" id="mEtaInp" class="input" value="<?= htmlspecialchars($mEta, ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= $panelLang === 'fa' ? 'مثلاً ۳۰ دقیقه دیگر' : 'e.g. 30 minutes' ?>">
                     </div>
                     <div class="field">
                         <label><?= $panelLang === 'fa' ? 'زمان بازگشایی خودکار (کرون)' : 'Auto-Reopen Time' ?></label>
@@ -627,7 +627,7 @@ include __DIR__ . '/inc/layout_head.php';
                 <div class="bc-grid" style="margin-top:12px">
                     <div class="field">
                         <label><?= $panelLang === 'fa' ? 'پیام حالت تعمیرات (HTML با پشتیبانی {eta})' : 'Maintenance Message (HTML, supports {eta})' ?></label>
-                        <textarea name="maintenance_message" id="mMsgInp" rows="3" class="input" placeholder="🛠 ربات در حال بروزرسانی است. بازگشت: {eta}"><?= htmlspecialchars($mMsg, ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <textarea name="maintenance_message" id="mMsgInp" rows="3" class="input" placeholder="<?= $panelLang === 'fa' ? '🛠 ربات در حال بروزرسانی است. بازگشت: {eta}' : '🛠 Bot is under maintenance. Back in: {eta}' ?>"><?= htmlspecialchars($mMsg, ENT_QUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="field">
                         <label><?= $panelLang === 'fa' ? 'پیش‌نمایش زنده پیام' : 'Live Preview' ?></label>
@@ -636,7 +636,7 @@ include __DIR__ . '/inc/layout_head.php';
                 </div>
                 <div class="field" style="margin-top:10px">
                     <label><?= $panelLang === 'fa' ? 'پیام بسته‌بودن عضویت کاربران جدید (وقتی statusnewuser فعال است)' : 'New-User Closed Message (when statusnewuser is on)' ?></label>
-                    <input type="text" name="newuser_closed_msg" class="input" value="<?= htmlspecialchars($mNewClosed, ENT_QUOTES, 'UTF-8') ?>" placeholder="خالی = عضویت باز">
+                    <input type="text" name="newuser_closed_msg" class="input" value="<?= htmlspecialchars($mNewClosed, ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= $panelLang === 'fa' ? 'خالی = عضویت باز' : 'Empty = registration open' ?>">
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px">
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="sales_enabled" value="1" <?= $mSalesOn ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'فروش اشتراک جدید فعال' : 'Sales enabled' ?></label>
@@ -668,7 +668,9 @@ include __DIR__ . '/inc/layout_head.php';
       var mInp = document.getElementById('mMsgInp'), eInp = document.getElementById('mEtaInp'), pv = document.getElementById('mLivePreview');
       if (!mInp || !pv) return;
       function upd(){
-        var txt = (mInp.value || '🛠 ربات موقتاً در حال بروزرسانی است. بازگشت: {eta}').replaceAll('{eta}', (eInp && eInp.value) ? eInp.value : 'به‌زودی');
+        var defTpl = <?= json_encode($panelLang === 'fa' ? '🛠 ربات موقتاً در حال بروزرسانی است. بازگشت: {eta}' : '🛠 Bot is temporarily under maintenance. Back in: {eta}', JSON_UNESCAPED_UNICODE) ?>;
+        var defEta = <?= json_encode($panelLang === 'fa' ? 'به‌زودی' : 'soon', JSON_UNESCAPED_UNICODE) ?>;
+        var txt = (mInp.value || defTpl).replaceAll('{eta}', (eInp && eInp.value) ? eInp.value : defEta);
         pv.textContent = txt;
       }
       mInp.addEventListener('input', upd);
