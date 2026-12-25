@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
   csrf_check_post();
   $remark = trim($_POST['remark'] ?? '');
   $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
-  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
+  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'new_users_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
   $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
   $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
   $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
   $cid = (int) ($_POST['edit_id'] ?? 0);
   $remark = trim($_POST['remark'] ?? '');
   $parentId = max(0, (int) ($_POST['parent_id'] ?? 0));
-  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
+  $salesStatus = in_array((string) ($_POST['sales_status'] ?? 'active'), ['active', 'renew_only', 'new_users_only', 'paused'], true) ? (string) $_POST['sales_status'] : 'active';
   $pauseMsg = trim((string) ($_POST['pause_message'] ?? ''));
   $hideInBuy = !empty($_POST['hide_in_buy']) ? 1 : 0;
   $allowDiscount = !empty($_POST['allow_discount']) ? 1 : 0;
@@ -179,9 +179,10 @@ include __DIR__ . '/inc/layout_head.php';
                 <?php
                   $cSt = (string) ($c['sales_status'] ?? 'active');
                   $stTag = match ($cSt) {
-                    'paused'     => ['tag-no', $panelLang === 'fa' ? '⏸ فروش و تمدید متوقف' : '⏸ Sales & Renew Paused'],
-                    'renew_only' => ['tag-warn', $panelLang === 'fa' ? '🔄 فقط تمدید' : '🔄 Renew Only'],
-                    default      => ['tag-ok', $panelLang === 'fa' ? '🟢 فعال (خرید و تمدید)' : '🟢 Active (Buy & Renew)'],
+                    'paused'         => ['tag-no', $panelLang === 'fa' ? '⏸ فروش و تمدید متوقف' : '⏸ Sales & Renew Paused'],
+                    'renew_only'     => ['tag-warn', $panelLang === 'fa' ? '🔄 فقط تمدید' : '🔄 Renew Only'],
+                    'new_users_only' => ['tag-info', $panelLang === 'fa' ? '🆕 فقط کاربران جدید' : '🆕 New Users Only'],
+                    default          => ['tag-ok', $panelLang === 'fa' ? '🟢 فعال (خرید و تمدید)' : '🟢 Active (Buy & Renew)'],
                   };
                 ?>
                 <span class="tag <?= $stTag[0] ?>"><?= $stTag[1] ?></span>
@@ -245,6 +246,7 @@ include __DIR__ . '/inc/layout_head.php';
             <select name="sales_status" class="select">
               <option value="active"><?= $panelLang === 'fa' ? '🟢 فعال (فروش جدید + تمدید)' : '🟢 Active (New Sales + Renew)' ?></option>
               <option value="renew_only"><?= $panelLang === 'fa' ? '🔄 فقط تمدید (خرید جدید بسته)' : '🔄 Renew Only (New Sales Closed)' ?></option>
+              <option value="new_users_only"><?= $panelLang === 'fa' ? '🆕 فقط کاربران جدید (خرید اول)' : '🆕 New Users Only (First Purchase)' ?></option>
               <option value="paused"><?= $panelLang === 'fa' ? '⏸ متوقف کامل (فروش و تمدید بسته)' : '⏸ Fully Paused (Sales & Renew Closed)' ?></option>
             </select>
           </div>
@@ -304,6 +306,7 @@ include __DIR__ . '/inc/layout_head.php';
             <select name="sales_status" id="edit_sales_status" class="select">
               <option value="active"><?= $panelLang === 'fa' ? '🟢 فعال (فروش جدید + تمدید)' : '🟢 Active (New Sales + Renew)' ?></option>
               <option value="renew_only"><?= $panelLang === 'fa' ? '🔄 فقط تمدید (خرید جدید بسته)' : '🔄 Renew Only (New Sales Closed)' ?></option>
+              <option value="new_users_only"><?= $panelLang === 'fa' ? '🆕 فقط کاربران جدید (خرید اول)' : '🆕 New Users Only (First Purchase)' ?></option>
               <option value="paused"><?= $panelLang === 'fa' ? '⏸ متوقف کامل (فروش و تمدید بسته)' : '⏸ Fully Paused (Sales & Renew Closed)' ?></option>
             </select>
           </div>

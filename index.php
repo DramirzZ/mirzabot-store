@@ -4410,8 +4410,9 @@ if ($datain == "start" || $text == "start") {
         sendmessage($from_id, $textbotlang['users']['extend']['error'], null, 'HTML');
         return;
     }
-    if (($extCatRow['sales_status'] ?? 'active') === 'paused' && !in_array($from_id, $admin_ids)) {
-        $pMsg = trim((string) ($extCatRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
+    $extCatEff = bot_effective_category_rule($pdo, is_array($extCatRow) ? $extCatRow : null);
+    if ($extCatEff['sales_status'] === 'paused' && !in_array($from_id, $admin_ids)) {
+        $pMsg = $extCatEff['pause_message'] !== '' ? $extCatEff['pause_message'] : bot_t('cat_paused', $user['lang'] ?? 'fa');
         $catBackKb = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'extendcatback', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
         sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
         return;
@@ -4423,19 +4424,25 @@ if ($datain == "start" || $text == "start") {
     $categorynames = $catRow['remark'] ?? '';
     $parentCatId = (int) ($catRow['parent_id'] ?? 0);
     if (is_array($catRow) && !in_array($from_id, $admin_ids)) {
-        $cSt = (string) ($catRow['sales_status'] ?? 'active');
+        $catEff = bot_effective_category_rule($pdo, $catRow);
+        $cSt = $catEff['sales_status'];
         $catBackKb = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'buy', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
         if ($cSt === 'paused') {
-            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_paused', $user['lang'] ?? 'fa');
+            $pMsg = $catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_paused', $user['lang'] ?? 'fa');
             sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
             return;
         }
         if ($cSt === 'renew_only') {
-            $pMsg = trim((string) ($catRow['pause_message'] ?? '')) ?: bot_t('cat_renew_only', $user['lang'] ?? 'fa');
+            $pMsg = $catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_renew_only', $user['lang'] ?? 'fa');
             sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
             return;
         }
-        $catMaxBuy = (int) ($catRow['max_buy_per_user'] ?? 0);
+        if ($cSt === 'new_users_only' && !bot_user_is_new_buyer($pdo, (string) $from_id)) {
+            $pMsg = $catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_new_users_only', $user['lang'] ?? 'fa');
+            sendmessage($from_id, $pMsg, $catBackKb, 'HTML');
+            return;
+        }
+        $catMaxBuy = (int) $catEff['max_buy_per_user'];
         if ($catMaxBuy > 0 && $categorynames !== '') {
             $cCntStmt = $pdo->prepare("
                 SELECT COUNT(*) FROM invoice i

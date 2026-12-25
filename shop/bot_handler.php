@@ -389,6 +389,9 @@ function shopAdminMenuKeyboard(): string
             [
                 ['text' => '📥 ایمپورت هر نوع بکاپ (.sql/.zip/.json/.csv)', 'callback_data' => 'shopadm_import_backup'],
             ],
+            [
+                ['text' => '🔙 بازگشت به منوی ادمین', 'callback_data' => 'admin', 'style' => 'danger'],
+            ],
         ],
     ]);
 }
@@ -397,6 +400,11 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
 {
     shopEnsureSchema($pdo);
     $step = (string) ($user['step'] ?? 'home');
+    $shopBackKb = json_encode([
+        'inline_keyboard' => [
+            [['text' => '🔙 بازگشت به منوی فروشگاه', 'callback_data' => 'shopadm_home', 'style' => 'danger']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
 
     if ($text === '🏪 مدیریت فروشگاه' || $datain === 'shopadm_home') {
         step('home', $from_id);
@@ -406,7 +414,7 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
 
     if ($datain === 'shopadm_add_cat') {
         step('shopadm_step_add_cat', $from_id);
-        sendmessage($from_id, "📁 نام دسته‌بندی جدید را ارسال کنید:", $backadmin, 'HTML');
+        sendmessage($from_id, "📁 نام دسته‌بندی جدید را ارسال کنید:", $shopBackKb, 'HTML');
         return true;
     }
     if ($step === 'shopadm_step_add_cat' && $text !== '') {
@@ -607,11 +615,16 @@ function shopHandleAdminUpdate(PDO $pdo, array $user, string $from_id, string $t
         }
         foreach ($orders as $o) {
             $kb = json_encode([
-                'inline_keyboard' => [[
-                    ['text' => '✅ تحویل و تکمیل', 'callback_data' => 'shopadm_fulfill_' . $o['order_code']],
-                    ['text' => '❌ لغو و استرداد', 'callback_data' => 'shopadm_refund_' . $o['order_code']],
-                ]],
-            ]);
+                'inline_keyboard' => [
+                    [
+                        ['text' => '✅ تحویل و تکمیل', 'callback_data' => 'shopadm_fulfill_' . $o['order_code'], 'style' => 'success'],
+                        ['text' => '❌ لغو و استرداد', 'callback_data' => 'shopadm_refund_' . $o['order_code'], 'style' => 'danger'],
+                    ],
+                    [
+                        ['text' => '🔙 بازگشت به منوی فروشگاه', 'callback_data' => 'shopadm_home', 'style' => 'primary'],
+                    ],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
             sendmessage(
                 $from_id,
                 "⏳ <code>{$o['order_code']}</code> | <b>" . htmlspecialchars($o['product_name'], ENT_QUOTES, 'UTF-8') . "</b>\n"

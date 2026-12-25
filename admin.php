@@ -8924,6 +8924,71 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     }
 } elseif ($text == $textbotlang['keyboard']['manageCategory']) {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard_Category_manage, 'HTML');
+} elseif (($text === '🎛 وضعیت فروش دسته‌بندی‌ها' || $datain === 'catctrl_list') && $adminrulecheck['rule'] == 'administrator') {
+    $catList = $pdo->query("SELECT id, remark, parent_id, sales_status, hide_in_buy, allow_discount FROM category ORDER BY display_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = [];
+    foreach ($catList as $c) {
+        $st = (string) ($c['sales_status'] ?? 'active');
+        $ic = match ($st) { 'paused' => '⏸', 'renew_only' => '🔄', 'new_users_only' => '🆕', default => '🟢' };
+        $style = match ($st) { 'paused' => 'danger', 'renew_only' => 'primary', 'new_users_only' => 'primary', default => 'success' };
+        $prefix = ((int) ($c['parent_id'] ?? 0) > 0) ? '↳ ' : '';
+        $rows[] = [['text' => $ic . ' ' . $prefix . (string) $c['remark'], 'callback_data' => 'catctrl_view_' . (int) $c['id'], 'style' => $style]];
+    }
+    $rows[] = [['text' => '🔙 بازگشت به منوی قبل', 'callback_data' => 'catctrl_back', 'style' => 'danger']];
+    $kb = json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
+    $msg = "🎛 <b>کنترل حالت فروش دسته‌بندی‌ها</b>\n\nروی هر دسته‌بندی کلیک کنید تا حالت فروش آن را تغییر دهید:\n🟢 فعال | 🔄 فقط تمدید | 🆕 فقط کاربران جدید | ⏸ متوقف";
+    if ($datain === 'catctrl_list') {
+        Editmessagetext($from_id, $message_id, $msg, $kb);
+    } else {
+        sendmessage($from_id, $msg, $kb, 'HTML');
+    }
+} elseif ($datain === 'catctrl_back' && $adminrulecheck['rule'] == 'administrator') {
+    deletemessage($from_id, $message_id);
+    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard_Category_manage, 'HTML');
+} elseif (preg_match('/^catctrl_(view|set|hide|disc)_(\d+)(?:_(active|renew_only|new_users_only|paused))?$/', $datain, $cm) && $adminrulecheck['rule'] == 'administrator') {
+    $cAct = $cm[1];
+    $cid = (int) $cm[2];
+    if ($cAct === 'set' && !empty($cm[3])) {
+        $pdo->prepare("UPDATE category SET sales_status = ? WHERE id = ?")->execute([$cm[3], $cid]);
+    } elseif ($cAct === 'hide') {
+        $pdo->prepare("UPDATE category SET hide_in_buy = IF(COALESCE(hide_in_buy,0)=1, 0, 1) WHERE id = ?")->execute([$cid]);
+    } elseif ($cAct === 'disc') {
+        $pdo->prepare("UPDATE category SET allow_discount = IF(COALESCE(allow_discount,1)=1, 0, 1) WHERE id = ?")->execute([$cid]);
+    }
+    $cRow = select("category", "*", "id", $cid, "select");
+    if (is_array($cRow)) {
+        $st = (string) ($cRow['sales_status'] ?? 'active');
+        $stLbl = match ($st) {
+            'paused' => '⏸ متوقف کامل (فروش و تمدید بسته)',
+            'renew_only' => '🔄 فقط تمدید (خرید جدید بسته)',
+            'new_users_only' => '🆕 فقط کاربران جدید (خرید اول)',
+            default => '🟢 فعال (خرید جدید + تمدید)',
+        };
+        $isHidden = !empty($cRow['hide_in_buy']);
+        $allowDisc = !isset($cRow['allow_discount']) || (int) $cRow['allow_discount'] !== 0;
+        $txt = "📁 <b>دسته‌بندی: " . htmlspecialchars((string) $cRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
+            . "📊 حالت فعلی: <b>{$stLbl}</b>\n"
+            . "👁 نمایش در لیست خرید: <b>" . ($isHidden ? 'مخفی ❌' : 'نمایش ✅') . "</b>\n"
+            . "🏷 کد تخفیف: <b>" . ($allowDisc ? 'مجاز ✅' : 'غیرمجاز ❌') . "</b>";
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => ($st === 'active' ? '✅ ' : '') . '🟢 فعال', 'callback_data' => "catctrl_set_{$cid}_active", 'style' => 'success'],
+                    ['text' => ($st === 'renew_only' ? '✅ ' : '') . '🔄 فقط تمدید', 'callback_data' => "catctrl_set_{$cid}_renew_only", 'style' => 'primary'],
+                ],
+                [
+                    ['text' => ($st === 'new_users_only' ? '✅ ' : '') . '🆕 فقط کاربران جدید', 'callback_data' => "catctrl_set_{$cid}_new_users_only", 'style' => 'primary'],
+                    ['text' => ($st === 'paused' ? '✅ ' : '') . '⏸ متوقف کامل', 'callback_data' => "catctrl_set_{$cid}_paused", 'style' => 'danger'],
+                ],
+                [
+                    ['text' => $isHidden ? '👁 نمایش در خرید' : '🙈 مخفی در خرید', 'callback_data' => "catctrl_hide_{$cid}", 'style' => $isHidden ? 'danger' : 'success'],
+                    ['text' => $allowDisc ? '🏷 تخفیف: مجاز' : '🏷 تخفیف: بسته', 'callback_data' => "catctrl_disc_{$cid}", 'style' => $allowDisc ? 'success' : 'danger'],
+                ],
+                [['text' => '🔙 بازگشت به لیست دسته‌ها', 'callback_data' => 'catctrl_list', 'style' => 'danger']],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        Editmessagetext($from_id, $message_id, $txt, $kb);
+    }
 } elseif ($text == $textbotlang['keyboard']['backToShopMenu']) {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $shopkeyboard, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['manageProducts'] || $datain == "backproductadmin") {

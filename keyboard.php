@@ -837,7 +837,7 @@ function discountCodesMenu()
 $keyboard_Category_manage = json_encode([
     'keyboard' => [
         [['text' => $textbotlang['keyboard']['addCategory']], ['text' => $textbotlang['keyboard']['deleteCategory']]],
-        [['text' => $textbotlang['keyboard']['editCategoryMenu']]],
+        [['text' => $textbotlang['keyboard']['editCategoryMenu']], ['text' => '🎛 وضعیت فروش دسته‌بندی‌ها']],
         [['text' => $textbotlang['keyboard']['backToShopMenu']]]
     ],
     'resize_keyboard' => true
@@ -1644,12 +1644,21 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
     $list_category = ['inline_keyboard' => []];
     $catStyles = menuStylesLoad()['vpn_cat'] ?? [];
     $isExtendFlow = ($callbackPrefix === 'extcategorynames_');
+    $catIsAdmin = isset($admin_ids) && is_array($admin_ids) && in_array($user['id'] ?? 0, $admin_ids);
+    $catIsNewBuyer = $catIsAdmin ? true : (function_exists('bot_user_is_new_buyer') ? bot_user_is_new_buyer($pdo, (string) ($user['id'] ?? '')) : true);
     foreach ($childrenMap[$parentId] ?? [] as $row) {
-        $catSalesStatus = (string) ($row['sales_status'] ?? 'active');
-        if ($catSalesStatus === 'paused') {
+        $catEff = function_exists('bot_effective_category_rule') ? bot_effective_category_rule($pdo, $row) : [
+            'sales_status' => (string) ($row['sales_status'] ?? 'active'),
+            'hide_in_buy'  => !empty($row['hide_in_buy']) ? 1 : 0,
+        ];
+        $catSalesStatus = $catEff['sales_status'];
+        if (!$catIsAdmin && $catSalesStatus === 'paused') {
             continue;
         }
-        if (!$isExtendFlow && ($catSalesStatus === 'renew_only' || !empty($row['hide_in_buy']))) {
+        if (!$catIsAdmin && !$isExtendFlow && ($catSalesStatus === 'renew_only' || !empty($catEff['hide_in_buy']))) {
+            continue;
+        }
+        if (!$catIsAdmin && !$isExtendFlow && $catSalesStatus === 'new_users_only' && !$catIsNewBuyer) {
             continue;
         }
         if (!empty($catStyles[(string) $row['id']]['hidden']) || !$hasProductsTree($row)) {

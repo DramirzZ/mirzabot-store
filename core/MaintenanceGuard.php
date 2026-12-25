@@ -235,6 +235,68 @@ function bot_gateway_allowed_for_user(array $user, string $gwKey, int $amount = 
 }
 
 /**
+ * True if the user has never completed a paid purchase (eligible for new_users_only categories).
+ */
+function bot_user_is_new_buyer(PDO $pdo, string $userId): bool
+{
+    try {
+        $st = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE id_user = ? AND payment_Status = 'paid'");
+        $st->execute([$userId]);
+        if ((int) $st->fetchColumn() > 0) {
+            return false;
+        }
+        $st2 = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND Status IN ('active','end_of_time','end_of_volume') AND CAST(price_product AS UNSIGNED) > 0");
+        $st2->execute([$userId]);
+        return (int) $st2->fetchColumn() === 0;
+    } catch (Throwable $e) {
+        return true;
+    }
+}
+
+/**
+ * Resolve effective category sales rule including parent category inheritance.
+ */
+function bot_effective_category_rule(PDO $pdo, ?array $catRow): array
+{
+    if (!is_array($catRow)) {
+        return ['sales_status' => 'active', 'pause_message' => '', 'hide_in_buy' => 0, 'allow_discount' => 1, 'max_buy_per_user' => 0];
+    }
+    $eff = [
+        'sales_status'     => (string) ($catRow['sales_status'] ?? 'active'),
+        'pause_message'    => trim((string) ($catRow['pause_message'] ?? '')),
+        'hide_in_buy'      => !empty($catRow['hide_in_buy']) ? 1 : 0,
+        'allow_discount'   => isset($catRow['allow_discount']) ? (int) $catRow['allow_discount'] : 1,
+        'max_buy_per_user' => (int) ($catRow['max_buy_per_user'] ?? 0),
+    ];
+    $parentId = (int) ($catRow['parent_id'] ?? 0);
+    if ($parentId > 0) {
+        try {
+            $pStmt = $pdo->prepare("SELECT * FROM category WHERE id = ? LIMIT 1");
+            $pStmt->execute([$parentId]);
+            $pRow = $pStmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($pRow)) {
+                $pSt = (string) ($pRow['sales_status'] ?? 'active');
+                $priority = ['paused' => 3, 'renew_only' => 2, 'new_users_only' => 1, 'active' => 0];
+                if (($priority[$pSt] ?? 0) > ($priority[$eff['sales_status']] ?? 0)) {
+                    $eff['sales_status'] = $pSt;
+                    if ($eff['pause_message'] === '' && !empty($pRow['pause_message'])) {
+                        $eff['pause_message'] = trim((string) $pRow['pause_message']);
+                    }
+                }
+                if (!empty($pRow['hide_in_buy'])) {
+                    $eff['hide_in_buy'] = 1;
+                }
+                if (isset($pRow['allow_discount']) && (int) $pRow['allow_discount'] === 0) {
+                    $eff['allow_discount'] = 0;
+                }
+            }
+        } catch (Throwable $e) {
+        }
+    }
+    return $eff;
+}
+
+/**
  * P1.5: First-purchase automatic discount calculation.
  */
 function bot_first_purchase_discount(PDO $pdo, string $userId, int $priceToman, array $setting): array
@@ -363,6 +425,13 @@ function bot_t(string $key, ?string $lang = null, array $vars = []): string
             'ar' => '🔄 الشراء الجديد مغلق لهذه الفئة، والتجديد متاح فقط للخدمات الحالية.',
             'ru' => '🔄 Новые покупки в этой категории закрыты; доступно только продление текущих сервисов.',
             'zh' => '🔄 该分类暂停新购，仅支持现有服务续费。',
+        ],
+        'cat_new_users_only' => [
+            'fa' => '🆕 خرید از این دسته‌بندی فقط مخصوص کاربران جدید (خرید اول) است.',
+            'en' => '🆕 This category is exclusively available for new users (first-time purchase).',
+            'ar' => '🆕 الشراء من هذه الفئة متاح فقط للمستخدمين الجدد (أول عملية شراء).',
+            'ru' => '🆕 Покупка в этой категории доступна только новым пользователям (первая покупка).',
+            'zh' => '🆕 该分类仅限新用户（首次购买）选购。',
         ],
         'cat_max_buy' => [
             'fa' => '⚠️ سقف خرید مجاز از دسته‌بندی <b>{cat}</b> ({limit} عدد) برای شما تکمیل شده است.',

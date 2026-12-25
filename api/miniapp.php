@@ -542,10 +542,15 @@ function mini_categories(array $data, string $method): void
             return;
         }
         $isAdmMini = rowExists('admin', 'id_admin', $user_info['id']);
+        $isNewBuyerMini = $isAdmMini ? true : bot_user_is_new_buyer($pdo, (string) $user_info['id']);
         while ($result = $stmt->fetch(PDO::FETCH_ASSOC)) {
             if (!$isAdmMini) {
-                $cStatus = (string) ($result['sales_status'] ?? 'active');
-                if ($cStatus === 'paused' || $cStatus === 'renew_only' || !empty($result['hide_in_buy'])) {
+                $cEff = bot_effective_category_rule($pdo, $result);
+                $cStatus = $cEff['sales_status'];
+                if ($cStatus === 'paused' || $cStatus === 'renew_only' || !empty($cEff['hide_in_buy'])) {
+                    continue;
+                }
+                if ($cStatus === 'new_users_only' && !$isNewBuyerMini) {
                     continue;
                 }
             }
@@ -968,22 +973,28 @@ function mini_purchase(array $data, string $method): void
             if (!empty($product['category'])) {
                 $catCtrl = select("category", "*", "remark", $product['category'], "select");
                 if (is_array($catCtrl)) {
-                    if (isset($catCtrl['allow_discount']) && (int) $catCtrl['allow_discount'] === 0) {
+                    $catEff = bot_effective_category_rule($pdo, $catCtrl);
+                    if ((int) $catEff['allow_discount'] === 0) {
                         $catAllowsDiscount = false;
                     }
                     if (!rowExists('admin', 'id_admin', $user_info['id'])) {
-                        $cSt = (string) ($catCtrl['sales_status'] ?? 'active');
+                        $cSt = $catEff['sales_status'];
                         if ($cSt === 'paused') {
                             http_response_code(403);
-                            echo json_encode(['status' => false, 'msg' => strip_tags(trim((string) ($catCtrl['pause_message'] ?? '')) ?: bot_t('cat_paused', $uLangMini))], JSON_UNESCAPED_UNICODE);
+                            echo json_encode(['status' => false, 'msg' => strip_tags($catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_paused', $uLangMini))], JSON_UNESCAPED_UNICODE);
                             return;
                         }
-                        if ($cSt === 'renew_only' || !empty($catCtrl['hide_in_buy'])) {
+                        if ($cSt === 'renew_only' || !empty($catEff['hide_in_buy'])) {
                             http_response_code(403);
-                            echo json_encode(['status' => false, 'msg' => strip_tags(trim((string) ($catCtrl['pause_message'] ?? '')) ?: bot_t('cat_renew_only', $uLangMini))], JSON_UNESCAPED_UNICODE);
+                            echo json_encode(['status' => false, 'msg' => strip_tags($catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_renew_only', $uLangMini))], JSON_UNESCAPED_UNICODE);
                             return;
                         }
-                        $catMaxBuy = (int) ($catCtrl['max_buy_per_user'] ?? 0);
+                        if ($cSt === 'new_users_only' && !bot_user_is_new_buyer($pdo, (string) $user_info['id'])) {
+                            http_response_code(403);
+                            echo json_encode(['status' => false, 'msg' => strip_tags($catEff['pause_message'] !== '' ? $catEff['pause_message'] : bot_t('cat_new_users_only', $uLangMini))], JSON_UNESCAPED_UNICODE);
+                            return;
+                        }
+                        $catMaxBuy = (int) $catEff['max_buy_per_user'];
                         if ($catMaxBuy > 0) {
                             $cCnt = $pdo->prepare("SELECT COUNT(*) FROM invoice i INNER JOIN product p ON p.name_product = i.name_product AND (p.Location = i.Service_location OR p.Location = '/all') WHERE i.id_user = ? AND i.Status IN ('active','end_of_time','end_of_volume') AND p.category = ?");
                             $cCnt->execute([$user_info['id'], $product['category']]);
