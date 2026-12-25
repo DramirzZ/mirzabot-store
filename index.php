@@ -6631,6 +6631,51 @@ if ($datain == "start" || $text == "start") {
         return;
     }
     deletemessage($from_id, $message_id);
+    $hasAutoSms = trim((string) config_get('setting', 'sms_webhook_secret', '')) !== '';
+    if ($hasAutoSms) {
+        $uLangPay = (string) ($user['lang'] ?? 'fa');
+        $ordSafe = htmlspecialchars((string) $dataget[1], ENT_QUOTES, 'UTF-8');
+        $amtFmt = number_format((int) ($payemntcheck['price'] ?? 0));
+        $waitMsg = match ($uLangPay) {
+            'en' => "⏳ <b>Auto-verifying your payment...</b>\n\n🧾 Order: <code>#{$ordSafe}</code>\n💰 Exact Invoice Amount: <b>{$amtFmt} Toman</b>\n\n✅ If you transferred the exact amount above, please wait a few seconds — your service will activate <b>automatically</b>.\n⚠️ If you transferred a different amount or it isn't confirmed within 1 minute, tap the button below to upload your receipt.",
+            'ar' => "⏳ <b>جاري التحقق التلقائي من دفعتك...</b>\n\n🧾 الطلب: <code>#{$ordSafe}</code>\n💰 المبلغ الدقيق: <b>{$amtFmt} تومان</b>\n\n✅ إذا حوّلت المبلغ الدقيق أعلاه، انتظر بضع ثوانٍ ليتم تفعيل خدمتك <b>تلقائياً</b>.\n⚠️ إذا حوّلت مبلغاً مختلفاً أو لم يتم التأكيد خلال دقيقة، اضغط الزر أدناه لإرسال الإيصال.",
+            'ru' => "⏳ <b>Автоматическая проверка оплаты...</b>\n\n🧾 Заказ: <code>#{$ordSafe}</code>\n💰 Точная сумма: <b>{$amtFmt} Toman</b>\n\n✅ Если вы перевели точную сумму, подождите несколько секунд — сервис активируется <b>автоматически</b>.\n⚠️ Если сумма отличается или подтверждение не пришло за 1 минуту, нажмите кнопку ниже для отправки чека.",
+            'zh' => "⏳ <b>正在自动核验您的付款...</b>\n\n🧾 订单号：<code>#{$ordSafe}</code>\n💰 应付金额：<b>{$amtFmt} Toman</b>\n\n✅ 若您已按精确金额转账，请稍候几秒，系统将<b>自动激活</b>服务。\n⚠️ 若转账金额不同或超过1分钟未确认，请点击下方按钮上传回执。",
+            default => "⏳ <b>در حال تایید خودکار پرداخت شما هستیم...</b>\n\n🧾 کد سفارش: <code>#{$ordSafe}</code>\n💰 مبلغ دقیق فاکتور: <b>{$amtFmt} تومان</b>\n\n✅ اگر دقیقاً همین مبلغ را واریز کرده‌اید، چند ثانیه صبر کنید؛ سرویس شما <b>به‌صورت خودکار</b> پس از دریافت پیامک بانکی فعال می‌شود.\n⚠️ اگر مبلغ دقیق فاکتور را واریز نکرده‌اید یا پس از ۱ دقیقه تایید نشد، دکمه زیر را برای ارسال تصویر رسید بزنید:",
+        };
+        $manualBtnLabel = match ($uLangPay) {
+            'en' => '📤 Upload Receipt (Manual Verify)',
+            'ar' => '📤 إرسال صورة الإيصال (تحقق يدوي)',
+            'ru' => '📤 Отправить чек (ручная проверка)',
+            'zh' => '📤 上传付款回执（人工审核）',
+            default => '📤 ارسال تصویر رسید (تایید دستی)',
+        };
+        $waitKb = json_encode([
+            'inline_keyboard' => [
+                [['text' => $manualBtnLabel, 'callback_data' => 'manualresidcart-' . $dataget[1], 'style' => 'primary']],
+                [['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'backuser', 'style' => 'danger']],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        sendmessage($from_id, $waitMsg, $waitKb, 'HTML');
+    } else {
+        sendmessage($from_id, $textbotlang['users']['Balance']['askReceiptImage'], $backuser, 'HTML');
+        step('cart_to_cart_user', $from_id);
+        update("user", "Processing_value", $dataget[1], "id", $from_id);
+    }
+} elseif (preg_match('/^manualresidcart-(.*)/', $datain, $dataget)) {
+    $payemntcheck = select("payment_report", "*", "id_order", $dataget[1], "select");
+    if (!is_array($payemntcheck) || (string) $payemntcheck['id_user'] !== (string) $from_id) {
+        return;
+    }
+    if ($payemntcheck['payment_Status'] == "paid") {
+        sendmessage($from_id, $textbotlang['users']['Balance']['alreadyConfirmed'], null, 'HTML');
+        return;
+    }
+    if ($payemntcheck['payment_Status'] == "expire") {
+        sendmessage($from_id, $textbotlang['users']['Balance']['transactionExpired'], null, 'HTML');
+        return;
+    }
+    deletemessage($from_id, $message_id);
     sendmessage($from_id, $textbotlang['users']['Balance']['askReceiptImage'], $backuser, 'HTML');
     step('cart_to_cart_user', $from_id);
     update("user", "Processing_value", $dataget[1], "id", $from_id);

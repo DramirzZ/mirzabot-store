@@ -81,9 +81,14 @@ function receipt_build_sms_relay_config(?string $domainHost = null): array
 function receipt_parse_sms(string $rawText): array
 {
     $norm = receipt_normalize_digits(trim($rawText));
-    $isRial = (bool) preg_match('/(ریال|ريال|\bIRR\b|\bRIAL\b)/iu', $norm);
-    $isCredit = (bool) preg_match('/(واریز|واريز|انتقال به|بستانکار|\+|دریافت|مبلغ)/iu', $norm);
-    $isDebit = (bool) preg_match('/(برداشت|بدهکار|خرید از پایانه)/iu', $norm) && !$isCredit;
+    // Iranian bank SMS is always in Rials unless "تومان/تومن" is explicitly mentioned
+    $isToman = (bool) preg_match('/(تومان|تومن)/iu', $norm);
+    $isRial = !$isToman;
+
+    // Explicit outgoing/debit phrases (including BluBank "از حساب شما پرید")
+    $hasDebitWord = (bool) preg_match('/(از حساب شما پرید|کم شد|کسر از|انتقال از|برداشت|بدهکار|خرید از پایانه|خروج وجه)/iu', $norm);
+    $hasCreditWord = (bool) preg_match('/(واریز|واريز|انتقال به|بستانکار|دریافت|به حساب شما نشست|واریزی|\+)/iu', $norm);
+    $isDebit = $hasDebitWord || !$hasCreditWord;
 
     $amountRaw = 0;
     if (preg_match('/(?:مبلغ|واریز|واريز|\+|amount)[:\s]*([0-9][0-9,٬\s]{3,16})/iu', $norm, $m)) {
