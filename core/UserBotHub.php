@@ -230,7 +230,178 @@ function user_hub_menu_payload(string $lang = 'fa'): array
     ];
 }
 
-function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBaseUrl = ''): array
+/**
+ * Live Iranian ISP (ASN) & Province outage telemetry via IODA v2 API (5-min cached, curl_multi).
+ * Never exposes internal panel names, raw online user counts, or percentages.
+ */
+function user_hub_live_ir_telemetry(bool $forceRefresh = false): array
+{
+    $cacheFile = sys_get_temp_dir() . '/mirza_ir_radar_live_v1.json';
+    if (!$forceRefresh && is_file($cacheFile)) {
+        $cached = json_decode((string) @file_get_contents($cacheFile), true);
+        if (is_array($cached) && (time() - (int) ($cached['ts'] ?? 0)) < 300) {
+            return $cached;
+        }
+    }
+
+    $now = time();
+    $from3h = $now - 10800;
+    $from6h = $now - 21600;
+    $base = 'https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts';
+    $urls = [
+        'regions'  => "{$base}?entityType=region&relatedTo=country/IR&from={$from6h}&until={$now}&limit=40",
+        'mci'      => "{$base}?entityType=asn&entityCode=197207&from={$from3h}&until={$now}&limit=5",
+        'irancell' => "{$base}?entityType=asn&entityCode=44244&from={$from3h}&until={$now}&limit=5",
+        'rightel'  => "{$base}?entityType=asn&entityCode=57218&from={$from3h}&until={$now}&limit=5",
+        'tci'      => "{$base}?entityType=asn&entityCode=58224&from={$from3h}&until={$now}&limit=5",
+    ];
+
+    $mh = curl_multi_init();
+    $handles = [];
+    foreach ($urls as $k => $u) {
+        $ch = curl_init($u);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 4,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_HTTPHEADER     => ['Accept: application/json', 'User-Agent: MirzaBotRadar/1.0'],
+        ]);
+        curl_multi_add_handle($mh, $ch);
+        $handles[$k] = $ch;
+    }
+    $running = null;
+    do {
+        $mrc = curl_multi_exec($mh, $running);
+        if ($running) {
+            curl_multi_select($mh, 0.25);
+        }
+    } while ($running > 0 && $mrc === CURLM_OK);
+
+    $raw = [];
+    foreach ($handles as $k => $ch) {
+        $body = curl_multi_getcontent($ch);
+        $raw[$k] = is_string($body) ? json_decode($body, true) : null;
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+    }
+    curl_multi_close($mh);
+
+    $classifyAlerts = static function ($resp): string {
+        $items = is_array($resp['data'] ?? null) ? $resp['data'] : [];
+        if (empty($items)) {
+            return 'good';
+        }
+        $crit = 0;
+        foreach ($items as $it) {
+            $lvl = strtolower((string) ($it['level'] ?? ''));
+            if ($lvl === 'critical') {
+                $crit++;
+            }
+        }
+        return $crit > 0 ? 'down' : 'fluct';
+    };
+
+    $operators = [
+        'mci'      => $classifyAlerts($raw['mci'] ?? null),
+        'irancell' => $classifyAlerts($raw['irancell'] ?? null),
+        'rightel'  => $classifyAlerts($raw['rightel'] ?? null),
+        'tci'      => $classifyAlerts($raw['tci'] ?? null),
+    ];
+
+    $provFaMap = [
+        'tehran' => 'تهران', 'isfahan' => 'اصفهان', 'esfahan' => 'اصفهان', 'khuzestan' => 'خوزستان',
+        'fars' => 'فارس', 'razavi khorasan' => 'خراسان رضوی', 'khorasan-e razavi' => 'خراسان رضوی',
+        'north khorasan' => 'خراسان شمالی', 'south khorasan' => 'خراسان جنوبی',
+        'east azerbaijan' => 'آذربایجان شرقی', 'west azerbaijan' => 'آذربایجان غربی',
+        'mazandaran' => 'مازندران', 'gilan' => 'گیلان', 'alborz' => 'البرز', 'kerman' => 'کرمان',
+        'sistan and baluchestan' => 'سیستان و بلوچستان', 'kurdistan' => 'کردستان',
+        'kermanshah' => 'کرمانشاه', 'hormozgan' => 'هرمزگان', 'yazd' => 'یزد', 'qom' => 'قم',
+        'hamedan' => 'همدان', 'hamadan' => 'همدان', 'lorestan' => 'لرستان', 'markazi' => 'مرکزی',
+        'qazvin' => 'قزوین', 'golestan' => 'گلستان', 'ardabil' => 'اردبیل', 'bushehr' => 'بوشهر',
+        'zanjan' => 'زنجان', 'semnan' => 'سمنان', 'ilam' => 'ایلام', 'chaharmahal' => 'چهارمحال و بختیاری',
+        'kohgiluyeh' => 'کهگیلویه و بویراحمد',
+    ];
+
+    $provincesEn = [];
+    $provincesFa = [];
+    $signalTypes = [];
+    $regItems = is_array($raw['regions']['data'] ?? null) ? $raw['regions']['data'] : [];
+    foreach ($regItems as $it) {
+        $ds = strtolower((string) ($it['datasource'] ?? ''));
+        if ($ds !== '') {
+            $signalTypes[$ds] = true;
+        }
+        $eName = trim((string) ($it['entity']['name'] ?? ''));
+        if ($eName === '' || stripos($eName, 'invalid region') !== false) {
+            continue;
+        }
+        $low = strtolower($eName);
+        $faName = $eName;
+        foreach ($provFaMap as $enKey => $faVal) {
+            if (str_contains($low, $enKey)) {
+                $faName = $faVal;
+                break;
+            }
+        }
+        $provincesEn[$eName] = true;
+        $provincesFa[$faName] = true;
+    }
+
+    $result = [
+        'ts'           => $now,
+        'operators'    => $operators,
+        'provinces_fa' => array_slice(array_keys($provincesFa), 0, 6),
+        'provinces_en' => array_slice(array_keys($provincesEn), 0, 6),
+        'signals'      => array_keys($signalTypes),
+    ];
+    @file_put_contents($cacheFile, json_encode($result, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    return $result;
+}
+
+/**
+ * Quick 3-step troubleshooting guide shown from Radar's "Quick Fix" button.
+ */
+function user_hub_radar_fix_payload(string $lang = 'fa'): array
+{
+    $l = user_hub_lang($lang);
+    $tx = user_hub_texts($l);
+    $guides = [
+        'fa' => "🛠 <b>راهکار سریع رفع قطعی و کندی اتصال</b>\n\n"
+            . "1️⃣ <b>بروزرسانی لینک اشتراک:</b> در اپلیکیشن خود (V2rayNG / Hiddify / Streisand / Happ) دکمه <b>Update Subscription</b> را بزنید تا کانفیگ‌های تازه دریافت شوند.\n\n"
+            . "2️⃣ <b>تغییر IP اپراتور:</b> حالت پرواز (Airplane Mode) گوشی را ۱۰ ثانیه روشن و سپس خاموش کنید تا IP جدید از اپراتور بگیرید.\n\n"
+            . "3️⃣ <b>تست شبکه جایگزین / DNS:</b> در صورت اختلال موقت روی اینترنت موبایل، روی Wi-Fi تست کنید یا در تنظیمات اپ، DNS را روی <code>1.1.1.1</code> قرار دهید.\n\n"
+            . "💬 اگر بعد از این ۳ مرحله هنوز متصل نشدید، از منوی «پشتیبانی» به ما پیام دهید.",
+        'en' => "🛠 <b>Quick 3-Step Connection Fix</b>\n\n"
+            . "1️⃣ <b>Update Subscription:</b> Tap <b>Update Subscription</b> in your VPN app to fetch fresh configs.\n\n"
+            . "2️⃣ <b>Refresh ISP IP:</b> Toggle Airplane Mode ON for 10 seconds, then OFF.\n\n"
+            . "3️⃣ <b>Switch Network / DNS:</b> Try Wi-Fi vs mobile data or set DNS to <code>1.1.1.1</code>.\n\n"
+            . "💬 Still having trouble? Reach out via Support.",
+        'ar' => "🛠 <b>دليل سريع لإصلاح الاتصال (3 خطوات)</b>\n\n"
+            . "1️⃣ <b>تحديث الاشتراك:</b> اضغط على تحديث الاشتراك في التطبيق لجلب أحدث الإعدادات.\n\n"
+            . "2️⃣ <b>تغيير IP:</b> فعّل وضع الطيران 10 ثوانٍ ثم أوقفه.\n\n"
+            . "3️⃣ <b>تغيير الشبكة/DNS:</b> جرّب Wi-Fi أو اضبط DNS على <code>1.1.1.1</code>.",
+        'ru' => "🛠 <b>Быстрое решение проблем с подключением</b>\n\n"
+            . "1️⃣ <b>Обновите подписку</b> в приложении VPN.\n"
+            . "2️⃣ <b>Включите авиарежим</b> на 10 секунд и выключите.\n"
+            . "3️⃣ <b>Попробуйте Wi-Fi</b> или DNS <code>1.1.1.1</code>.",
+        'zh' => "🛠 <b>快速连接排障（3步）</b>\n\n"
+            . "1️⃣ 在客户端点击<b>更新订阅</b>获取最新节点。\n"
+            . "2️⃣ 开启<b>飞行模式</b> 10 秒后关闭以刷新运营商 IP。\n"
+            . "3️⃣ 切换 Wi-Fi / 流量或将 DNS 设为 <code>1.1.1.1</code>。",
+    ];
+    $kb = [
+        [['text' => $tx['btn_back'], 'callback_data' => 'user_radar_status', 'style' => 'primary']],
+    ];
+    return [
+        'text'     => $guides[$l] ?? $guides['fa'],
+        'keyboard' => json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE),
+    ];
+}
+
+/**
+ * Country Outage Radar + Live Operator & Province Status (strictly privacy-safe).
+ */
+function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBaseUrl = '', bool $forceRefresh = false): array
 {
     $l = user_hub_lang($lang);
     $tx = user_hub_texts($l);
@@ -245,7 +416,6 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
         }
     }
 
-    // Aggregate panel health internally — NEVER expose panel names, counts, percentages, or latency
     $upCnt = 0;
     $degCnt = 0;
     $downCnt = 0;
@@ -274,56 +444,109 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
         $svcBand = 'good';
     }
 
+    $liveIr = user_hub_live_ir_telemetry($forceRefresh);
+    $ops = $liveIr['operators'] ?? [];
+    $opHasDown = in_array('down', $ops, true);
+    $opHasFluct = in_array('fluct', $ops, true);
+    if ($radarStatus === 'unknown') {
+        $radarStatus = $opHasDown ? 'major_outage' : ($opHasFluct ? 'degraded' : 'normal');
+    }
+
     $bandText = [
         'fa' => [
-            'svc_good'    => '🟢 وضعیت اتصال اشتراک مناسب و پایدار است.',
-            'svc_fluct'   => '🟡 اتصال در برخی اپراتورها با نوسان همراه است.',
-            'svc_down'    => '🔴 اختلال شدید — اتصال موقتاً قطع یا ناپایدار است.',
-            'svc_unknown' => '⚪ در حال بررسی وضعیت اتصال.',
-            'net_good'    => '🟢 وضعیت اینترنت کشور عادی و پایدار است.',
-            'net_fluct'   => '🟡 افت کیفیت و نوسان در اینترنت کشور مشاهده می‌شود.',
-            'net_down'    => '🔴 اختلال گسترده در اینترنت کشور گزارش شده است.',
-            'net_unknown' => '⚪ در حال بررسی وضعیت اینترنت کشور.',
+            'svc_good'    => '🟢 وضعیت اتصال اشتراک: <b>مناسب و پایدار</b>',
+            'svc_fluct'   => '🟡 وضعیت اتصال اشتراک: <b>نوسان خفیف در برخی اپراتورها</b>',
+            'svc_down'    => '🔴 وضعیت اتصال اشتراک: <b>اختلال موقت — در حال بررسی</b>',
+            'svc_unknown' => '⚪ وضعیت اتصال اشتراک: <b>در حال سنجش</b>',
+            'net_good'    => '🟢 اینترنت کشور (ایران): <b>عادی و پایدار</b>',
+            'net_fluct'   => '🟡 اینترنت کشور (ایران): <b>نوسان و افت کیفیت</b>',
+            'net_down'    => '🔴 اینترنت کشور (ایران): <b>اختلال گسترده</b>',
+            'net_unknown' => '⚪ اینترنت کشور (ایران): <b>در حال سنجش</b>',
+            'isp_head'    => "\n📶 <b>وضعیت زنده اپراتورها:</b>\n",
+            'isp_names'   => ['mci' => 'همراه اول', 'irancell' => 'ایرانسل', 'rightel' => 'رایتل', 'tci' => 'مخابرات (ثابت)'],
+            'isp_st'      => ['good' => '🟢 پایدار', 'fluct' => '🟡 نوسان', 'down' => '🔴 اختلال'],
+            'prov_head'   => "\n🗺 <b>استان‌های با اختلال ثبت‌شده (۶ ساعت اخیر):</b>\n",
+            'prov_none'   => '✅ در حال حاضر اختلال متمرکز استانی ثبت نشده است.',
+            'tip_good'    => "\n💡 <b>پیشنهاد اتصال:</b> وضعیت شبکه عادی است؛ در صورت کندی لینک اشتراک را یک‌بار آپدیت کنید.",
+            'tip_warn'    => "\n💡 <b>پیشنهاد اتصال:</b> نوسان اینترنت محلی مشاهده می‌شود؛ حالت پرواز را ۱۰ ثانیه روشن/خاموش کرده و لینک اشتراک را بروزرسانی کنید.",
+            'updated'     => "\n🕒 آخرین سنجش زنده: ",
+            'btn_fix'     => '🛠 راهکار سریع رفع قطعی',
         ],
         'en' => [
-            'svc_good'    => '🟢 Subscription connection is healthy and stable.',
-            'svc_fluct'   => '🟡 Minor connection fluctuations on some ISPs.',
-            'svc_down'    => '🔴 Severe disruption — connection is temporarily down.',
-            'svc_unknown' => '⚪ Checking connection status.',
-            'net_good'    => '🟢 National internet conditions are normal.',
-            'net_fluct'   => '🟡 Partial internet degradation detected.',
-            'net_down'    => '🔴 Widespread internet disruption detected.',
-            'net_unknown' => '⚪ Checking internet status.',
+            'svc_good'    => '🟢 Service Connection: <b>Healthy & Stable</b>',
+            'svc_fluct'   => '🟡 Service Connection: <b>Minor ISP Fluctuations</b>',
+            'svc_down'    => '🔴 Service Connection: <b>Temporary Disruption</b>',
+            'svc_unknown' => '⚪ Service Connection: <b>Checking</b>',
+            'net_good'    => '🟢 National Internet (IR): <b>Normal</b>',
+            'net_fluct'   => '🟡 National Internet (IR): <b>Partial Degradation</b>',
+            'net_down'    => '🔴 National Internet (IR): <b>Widespread Disruption</b>',
+            'net_unknown' => '⚪ National Internet (IR): <b>Checking</b>',
+            'isp_head'    => "\n📶 <b>Live Major Operators:</b>\n",
+            'isp_names'   => ['mci' => 'MCI (Hamrah Aval)', 'irancell' => 'MTN Irancell', 'rightel' => 'Rightel', 'tci' => 'TCI (Fixed/ADSL)'],
+            'isp_st'      => ['good' => '🟢 Stable', 'fluct' => '🟡 Fluctuating', 'down' => '🔴 Disrupted'],
+            'prov_head'   => "\n🗺 <b>Provinces with Detected Disruption (6h):</b>\n",
+            'prov_none'   => '✅ No concentrated provincial outages detected right now.',
+            'tip_good'    => "\n💡 <b>Tip:</b> Conditions look normal. Update your subscription link if speeds feel slow.",
+            'tip_warn'    => "\n💡 <b>Tip:</b> Local ISP instability detected. Toggle Airplane Mode for 10s and refresh your subscription.",
+            'updated'     => "\n🕒 Last live check: ",
+            'btn_fix'     => '🛠 Quick Connection Fix',
         ],
         'ar' => [
-            'svc_good'    => '🟢 حالة اتصال الاشتراك مستقرة ومناسبة.',
-            'svc_fluct'   => '🟡 تذبذب بسيط في الاتصال لدى بعض المزودين.',
-            'svc_down'    => '🔴 انقطاع أو اضطراب مؤقت في الاتصال.',
-            'svc_unknown' => '⚪ جارٍ فحص حالة الاتصال.',
-            'net_good'    => '🟢 حالة الإنترنت طبيعية ومستقرة.',
-            'net_fluct'   => '🟡 تراجع جزئي في جودة الإنترنت.',
-            'net_down'    => '🔴 انقطاع واسع في الإنترنت.',
-            'net_unknown' => '⚪ جارٍ فحص حالة الإنترنت.',
+            'svc_good'    => '🟢 حالة الاشتراك: <b>مستقرة ومناسبة</b>',
+            'svc_fluct'   => '🟡 حالة الاشتراك: <b>تذبذب بسيط لدى بعض المزودين</b>',
+            'svc_down'    => '🔴 حالة الاشتراك: <b>اضطراب مؤقت</b>',
+            'svc_unknown' => '⚪ حالة الاشتراك: <b>جارٍ الفحص</b>',
+            'net_good'    => '🟢 الإنترنت العام (IR): <b>طبيعي ومستقر</b>',
+            'net_fluct'   => '🟡 الإنترنت العام (IR): <b>تراجع جزئي</b>',
+            'net_down'    => '🔴 الإنترنت العام (IR): <b>انقطاع واسع</b>',
+            'net_unknown' => '⚪ الإنترنت العام (IR): <b>جارٍ الفحص</b>',
+            'isp_head'    => "\n📶 <b>حالة المشغلين الرئيسيين:</b>\n",
+            'isp_names'   => ['mci' => 'MCI', 'irancell' => 'Irancell', 'rightel' => 'Rightel', 'tci' => 'TCI'],
+            'isp_st'      => ['good' => '🟢 مستقر', 'fluct' => '🟡 متذبذب', 'down' => '🔴 اضطراب'],
+            'prov_head'   => "\n🗺 <b>المحافظات المتأثرة (آخر 6 ساعات):</b>\n",
+            'prov_none'   => '✅ لا توجد انقطاعات إقليمية مسجلة حالياً.',
+            'tip_good'    => "\n💡 <b>نصيحة:</b> الشبكة مستقرة، قم بتحديث رابط الاشتراك عند الحاجة.",
+            'tip_warn'    => "\n💡 <b>نصيحة:</b> فعّل وضع الطيران 10 ثوانٍ ثم حدّث رابط الاشتراك.",
+            'updated'     => "\n🕒 آخر فحص مباشر: ",
+            'btn_fix'     => '🛠 حل سريع للاتصال',
         ],
         'ru' => [
-            'svc_good'    => '🟢 Подключение стабильно и работает штатно.',
-            'svc_fluct'   => '🟡 Небольшие колебания у отдельных провайдеров.',
-            'svc_down'    => '🔴 Сбой — соединение временно недоступно.',
-            'svc_unknown' => '⚪ Проверка статуса соединения.',
-            'net_good'    => '🟢 Сеть работает в обычном режиме.',
-            'net_fluct'   => '🟡 Зафиксировано снижение качества сети.',
-            'net_down'    => '🔴 Зафиксирован масштабный сбой интернета.',
-            'net_unknown' => '⚪ Проверка состояния сети.',
+            'svc_good'    => '🟢 Подключение: <b>Стабильно</b>',
+            'svc_fluct'   => '🟡 Подключение: <b>Небольшие колебания</b>',
+            'svc_down'    => '🔴 Подключение: <b>Временный сбой</b>',
+            'svc_unknown' => '⚪ Подключение: <b>Проверка</b>',
+            'net_good'    => '🟢 Сеть (IR): <b>Нормально</b>',
+            'net_fluct'   => '🟡 Сеть (IR): <b>Снижение качества</b>',
+            'net_down'    => '🔴 Сеть (IR): <b>Масштабный сбой</b>',
+            'net_unknown' => '⚪ Сеть (IR): <b>Проверка</b>',
+            'isp_head'    => "\n📶 <b>Статус операторов:</b>\n",
+            'isp_names'   => ['mci' => 'MCI', 'irancell' => 'Irancell', 'rightel' => 'Rightel', 'tci' => 'TCI'],
+            'isp_st'      => ['good' => '🟢 Стабильно', 'fluct' => '🟡 Колебания', 'down' => '🔴 Сбой'],
+            'prov_head'   => "\n🗺 <b>Регионы со сбоями (6 ч):</b>\n",
+            'prov_none'   => '✅ Локальных региональных сбоев не зафиксировано.',
+            'tip_good'    => "\n💡 <b>Совет:</b> Сеть работает штатно. При замедлении обновите подписку.",
+            'tip_warn'    => "\n💡 <b>Совет:</b> Включите авиарежим на 10 сек. и обновите ссылку подписки.",
+            'updated'     => "\n🕒 Последняя проверка: ",
+            'btn_fix'     => '🛠 Быстрое решение',
         ],
         'zh' => [
-            'svc_good'    => '🟢 订阅连接状态良好且稳定。',
-            'svc_fluct'   => '🟡 部分运营商线路存在轻微波动。',
-            'svc_down'    => '🔴 严重中断 — 连接暂时不可用。',
-            'svc_unknown' => '⚪ 正在检测连接状态。',
-            'net_good'    => '🟢 本地网络整体正常。',
-            'net_fluct'   => '🟡 检测到局部网络波动。',
-            'net_down'    => '🔴 检测到大规模网络中断。',
-            'net_unknown' => '⚪ 正在检测网络状态。',
+            'svc_good'    => '🟢 订阅连接：<b>稳定良好</b>',
+            'svc_fluct'   => '🟡 订阅连接：<b>部分运营商轻微波动</b>',
+            'svc_down'    => '🔴 订阅连接：<b>暂时中断</b>',
+            'svc_unknown' => '⚪ 订阅连接：<b>检测中</b>',
+            'net_good'    => '🟢 国家网络 (IR)：<b>正常</b>',
+            'net_fluct'   => '🟡 国家网络 (IR)：<b>局部波动</b>',
+            'net_down'    => '🔴 国家网络 (IR)：<b>大范围中断</b>',
+            'net_unknown' => '⚪ 国家网络 (IR)：<b>检测中</b>',
+            'isp_head'    => "\n📶 <b>主要运营商实时状态：</b>\n",
+            'isp_names'   => ['mci' => 'MCI', 'irancell' => 'Irancell', 'rightel' => 'Rightel', 'tci' => 'TCI'],
+            'isp_st'      => ['good' => '🟢 稳定', 'fluct' => '🟡 波动', 'down' => '🔴 中断'],
+            'prov_head'   => "\n🗺 <b>近6小时异常省份：</b>\n",
+            'prov_none'   => '✅ 当前未检测到集中性省级中断。',
+            'tip_good'    => "\n💡 <b>建议：</b>网络正常，如速度变慢请更新订阅链接。",
+            'tip_warn'    => "\n💡 <b>建议：</b>检测到本地运营商波动，请开关飞行模式10秒并刷新订阅。",
+            'updated'     => "\n🕒 最近检测：",
+            'btn_fix'     => '🛠 快速排障指南',
         ],
     ][$l];
 
@@ -338,6 +561,24 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
     $msg .= $bandText['svc_' . $svcBand] . "\n";
     $msg .= $bandText[$netKey] . "\n";
 
+    $msg .= $bandText['isp_head'];
+    foreach (['mci', 'irancell', 'rightel', 'tci'] as $opKey) {
+        $stCode = $ops[$opKey] ?? 'good';
+        $msg .= "• {$bandText['isp_names'][$opKey]}: <b>{$bandText['isp_st'][$stCode]}</b>\n";
+    }
+
+    $provs = ($l === 'fa') ? ($liveIr['provinces_fa'] ?? []) : ($liveIr['provinces_en'] ?? []);
+    $msg .= $bandText['prov_head'];
+    if (!empty($provs)) {
+        $msg .= '⚠️ ' . htmlspecialchars(implode('، ', $provs), ENT_QUOTES, 'UTF-8') . "\n";
+    } else {
+        $msg .= $bandText['prov_none'] . "\n";
+    }
+
+    $msg .= ($opHasDown || $opHasFluct || $radarStatus !== 'normal') ? $bandText['tip_warn'] : $bandText['tip_good'];
+    $tehranTime = (new DateTimeImmutable('@' . (int) ($liveIr['ts'] ?? time())))->setTimezone(new DateTimeZone('Asia/Tehran'))->format('H:i');
+    $msg .= $bandText['updated'] . "<code>{$tehranTime}</code>";
+
     $kb = [];
     $publicUrl = trim($statusBaseUrl);
     if ($publicUrl === '' && function_exists('config_get')) {
@@ -347,9 +588,10 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
         $sep = str_contains($publicUrl, '?') ? '&' : '?';
         $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l, 'style' => 'success']];
     }
+    $kb[] = [['text' => $bandText['btn_fix'], 'callback_data' => 'user_radar_fix', 'style' => 'primary']];
     $kb[] = [
-        ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_status', 'style' => 'primary'],
-        ['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub', 'style' => 'primary'],
+        ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_refresh', 'style' => 'primary'],
+        ['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub', 'style' => 'danger'],
     ];
 
     return [

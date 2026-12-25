@@ -704,15 +704,20 @@ if ($datain == "start" || $text == "start") {
         sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
     }
     return;
-} elseif (($text === '/radar' || $datain === 'user_radar_status') && bot_feature_enabled('feature_outage_radar', true)) {
+} elseif (($text === '/radar' || $datain === 'user_radar_status' || $datain === 'user_radar_refresh') && bot_feature_enabled('feature_outage_radar', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
     $statusUrl = (string) config_get('setting', 'public_status_url', '');
-    $pl = user_hub_radar_payload($pdo, (string) ($user['lang'] ?? 'fa'), $statusUrl);
-    if ($datain === 'user_radar_status') {
+    $pl = user_hub_radar_payload($pdo, (string) ($user['lang'] ?? 'fa'), $statusUrl, $datain === 'user_radar_refresh');
+    if ($datain === 'user_radar_status' || $datain === 'user_radar_refresh') {
         Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     } else {
         sendmessage($from_id, $pl['text'], $pl['keyboard'], 'HTML');
     }
+    return;
+} elseif ($datain === 'user_radar_fix' && bot_feature_enabled('feature_outage_radar', true)) {
+    require_once __DIR__ . '/core/UserBotHub.php';
+    $pl = user_hub_radar_fix_payload((string) ($user['lang'] ?? 'fa'));
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     return;
 } elseif ($datain === 'user_merge_otp' && bot_feature_enabled('feature_account_merge', true)) {
     require_once __DIR__ . '/core/UserBotHub.php';
