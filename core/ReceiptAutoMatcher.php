@@ -60,11 +60,11 @@ function receipt_parse_sms(string $rawText): array
 }
 
 /**
- * Match a parsed receipt against waiting card-to-card invoices atomically.
+ * Match a parsed receipt against waiting/unpaid card-to-card invoices atomically.
  *
  * @param callable(array $paymentRow): void $onApproved
  */
-function receipt_match_waiting_order(PDO $pdo, array $parsed, string $source, ?callable $onApproved = null, int $windowMinutes = 45): array
+function receipt_match_waiting_order(PDO $pdo, array $parsed, string $source, ?callable $onApproved = null, int $windowMinutes = 45, bool $skipDirectBalanceCredit = false): array
 {
     $amount = (int) ($parsed['amount_toman'] ?? 0);
     $hash = (string) ($parsed['receipt_hash'] ?? '');
@@ -86,7 +86,8 @@ function receipt_match_waiting_order(PDO $pdo, array $parsed, string $source, ?c
         $stmt = $pdo->prepare("
             SELECT id, id_user, id_order, price, Payment_Method
             FROM payment_report
-            WHERE payment_Status = 'waiting'
+            WHERE payment_Status IN ('waiting', 'Unpaid')
+              AND Payment_Method = 'cart to cart'
               AND CAST(price AS UNSIGNED) = ?
               AND time >= ?
             ORDER BY id DESC
@@ -113,10 +114,16 @@ function receipt_match_waiting_order(PDO $pdo, array $parsed, string $source, ?c
         }
 
         $pay = $candidates[0];
-        $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid' WHERE id = ? AND payment_Status = 'waiting'")
-            ->execute([(int) $pay['id']]);
-        $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")
-            ->execute([$amount, (string) $pay['id_user']]);
+        $updPay = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid' WHERE id = ? AND payment_Status IN ('waiting', 'Unpaid')");
+        $updPay->execute([(int) $pay['id']]);
+        if ($updPay->rowCount() === 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'status' => 'already_paid'];
+        }
+        if (!$skipDirectBalanceCredit) {
+            $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")
+                ->execute([$amount, (string) $pay['id_user']]);
+        }
         $pdo->prepare("
             INSERT INTO receipt_matches (receipt_hash, source, amount_toman, tracking_code, card_last4, matched_order_id, matched_user_id, status, raw_excerpt)
             VALUES (?, ?, ?, ?, ?, ?, ?, 'matched', ?)
