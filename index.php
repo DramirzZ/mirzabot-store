@@ -5859,7 +5859,17 @@ if ($datain == "start" || $text == "start") {
             '{name_card}' => $PaySettingname,
         ];
         $price_copy = intval(round(floatval($cardPrice) * 10));
-        $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
+        $price_toman_str = (string) intval($cardPrice);
+        $price_rial_fmt = number_format($price_copy);
+        $uLangCard = (string) ($user['lang'] ?? 'fa');
+        $exactWarn = match ($uLangCard) {
+            'en' => "\n\n⚠️ <b>IMPORTANT:</b> Transfer the <b>EXACT amount</b> (<code>{$valueprice} Toman</code> = <code>{$price_rial_fmt} Rial</code>) with no difference so your payment is <b>auto-approved instantly</b>.",
+            'ar' => "\n\n⚠️ <b>تنبيه مهم:</b> يرجى تحويل <b>المبلغ الدقيق</b> (<code>{$valueprice} تومان</code> = <code>{$price_rial_fmt} ريال</code>) دون زيادة أو نقصان ليتم التأكيد <b>تلقائياً وفوراً</b>.",
+            'ru' => "\n\n⚠️ <b>ВАЖНО:</b> Переведите <b>ТОЧНУЮ сумму</b> (<code>{$valueprice} Toman</code> = <code>{$price_rial_fmt} Rial</code>) без отклонений для <b>мгновенного автоподтверждения</b>.",
+            'zh' => "\n\n⚠️ <b>重要提示：</b>请严格按<b>精确金额</b>（<code>{$valueprice} Toman</code> = <code>{$price_rial_fmt} Rial</code>）转账，以便系统<b>自动秒级确认</b>。",
+            default => "\n\n⚠️ <b>تاکید مهم:</b> لطفاً <b>دقیقاً مبلغ فاکتور</b> (<code>{$valueprice} تومان</code> معادل <code>{$price_rial_fmt} ریال</code>) را بدون کم و زیاد واریز کنید تا پرداخت شما <b>به‌صورت خودکار و آنی</b> تایید شود.",
+        };
+        $textcart = strtr($textbotlang['textbot']['cart'], $replacements) . $exactWarn;
         $dateacc = date('Y/m/d H:i:s');
         $randomString = bin2hex(random_bytes(5));
         $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
@@ -5868,26 +5878,54 @@ if ($datain == "start" || $text == "start") {
         $stmt->execute([$from_id, $randomString, $dateacc, $cardPrice, $payment_Status, $Payment_Method]);
         linkPaymentToOrder($randomString, $user);
         deletemessage($from_id, $message_id);
+        $paidBtnLbl = match ($uLangCard) {
+            'en' => '✅ I Paid',
+            'ar' => '✅ لقد دفعت',
+            'ru' => '✅ Я оплатил',
+            'zh' => '✅ 我已付款',
+            default => '✅ پرداخت کردم',
+        };
+        $copyTomanLbl = match ($uLangCard) {
+            'en' => '💰 Copy Amount (Toman)',
+            'ar' => '💰 نسخ المبلغ (تومان)',
+            'ru' => '💰 Сумма (Томан)',
+            'zh' => '💰 复制金额(Toman)',
+            default => '💰 کپی مبلغ (تومان)',
+        };
+        $copyRialLbl = match ($uLangCard) {
+            'en' => '💵 Copy Amount (Rial)',
+            'ar' => '💵 نسخ المبلغ (ريال)',
+            'ru' => '💵 Сумма (Риал)',
+            'zh' => '💵 复制金额(Rial)',
+            default => '💵 کپی مبلغ (ریال)',
+        };
         if ($setting['statuscopycart'] == "1") {
             $sendresidcart = json_encode([
                 'inline_keyboard' => [
                     [
-                        ['text' => $textbotlang['keyboard']['copyCardNumber'], 'copy_text' => ["text" => $card_number]],
-                        ['text' => $textbotlang['keyboard']['copyAmount'], 'copy_text' => ["text" => $price_copy]]
+                        ['text' => $textbotlang['keyboard']['copyCardNumber'], 'copy_text' => ["text" => $card_number], 'style' => 'primary'],
                     ],
                     [
-                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString]
-                    ]
-                ]
-            ]);
+                        ['text' => $copyTomanLbl, 'copy_text' => ["text" => $price_toman_str], 'style' => 'primary'],
+                        ['text' => $copyRialLbl, 'copy_text' => ["text" => (string) $price_copy], 'style' => 'primary'],
+                    ],
+                    [
+                        ['text' => $paidBtnLbl, 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'success'],
+                    ],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
         } else {
             $sendresidcart = json_encode([
                 'inline_keyboard' => [
                     [
-                        ['text' => $textbotlang['keyboard']['paidSendReceipt'], 'callback_data' => "sendresidcart-" . $randomString]
-                    ]
-                ]
-            ]);
+                        ['text' => $copyTomanLbl, 'copy_text' => ["text" => $price_toman_str], 'style' => 'primary'],
+                        ['text' => $copyRialLbl, 'copy_text' => ["text" => (string) $price_copy], 'style' => 'primary'],
+                    ],
+                    [
+                        ['text' => $paidBtnLbl, 'callback_data' => "sendresidcart-" . $randomString, 'style' => 'success'],
+                    ],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
         }
         $gethelp = config_get('pay', "helpcart");
         if ($gethelp != 2) {
