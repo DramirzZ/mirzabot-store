@@ -198,13 +198,17 @@ function bot_apply_card_micro_offset(int $priceToman, array $setting, ?PDO $pdo 
     shuffle($hundreds);
     foreach ($hundreds as $step) {
         $cand = $priceToman + $step;
+        $rem = $cand % 1000;
+        if ($rem === 0 || $rem === 900) {
+            continue;
+        }
         if (!isset($taken[$cand])) {
             return $cand;
         }
     }
     for ($i = 0; $i < 20; $i++) {
         $cand = $priceToman + random_int(11, 989);
-        if (!isset($taken[$cand])) {
+        if (($cand % 1000) !== 0 && !isset($taken[$cand])) {
             return $cand;
         }
     }
