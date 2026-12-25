@@ -26,9 +26,12 @@ return static function (PDO $pdo, $schema = null): void {
         'auto_pause_fail_threshold' => '3',
     ];
     try {
-        $ins = $pdo->prepare("INSERT IGNORE INTO setting (name, value) VALUES (?, ?)");
-        foreach ($seed as $k => $v) {
-            $ins->execute([$k, $v]);
+        if (function_exists('config_get') && function_exists('config_set')) {
+            foreach ($seed as $k => $v) {
+                if (config_get('setting', $k, null) === null) {
+                    config_set('setting', $k, $v);
+                }
+            }
         }
     } catch (Throwable $e) {
         error_log("Migration 034 seed setting: " . $e->getMessage());
