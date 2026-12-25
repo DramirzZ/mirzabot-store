@@ -393,14 +393,23 @@ function sendvideo($chat_id,$videoid,$caption){
     ]);
 }
 function Editmessagetext($chat_id, $message_id, $text, $keyboard,$parse_mode = 'HTML'){
-    return telegram('editmessagetext', [
+    $res = telegram('editmessagetext', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
         'text' => $text,
         'reply_markup' => $keyboard,
         'parse_mode' => $parse_mode,
-
     ]);
+    if (is_array($res) && empty($res['ok']) && stripos((string) ($res['description'] ?? ''), 'no text in the message') !== false) {
+        return telegram('editmessagecaption', [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'caption' => mb_substr((string) $text, 0, 1020),
+            'reply_markup' => $keyboard,
+            'parse_mode' => $parse_mode,
+        ]);
+    }
+    return $res;
 }
  function deletemessage($chat_id, $message_id){
   telegram('deletemessage', [

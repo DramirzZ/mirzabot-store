@@ -6452,38 +6452,47 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $Paymentusercount, $format_price_cart, $caption, $text);
     }
+    $sentToGroup = false;
+    $receiptCaption = mb_substr($textsendrasid . (trim((string) $caption) !== '' ? ("\n📝 توضیح کاربر: " . htmlspecialchars((string) $caption, ENT_QUOTES, 'UTF-8')) : ''), 0, 1020);
     if (!empty($setting['Channel_Report'])) {
-        $paymentTopic = config_get('topic', 'paymentreport');
+        $verifyTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');
         if ($photo) {
-            telegram('sendphoto', [
+            $gRes = telegram('sendphoto', [
                 'chat_id' => $setting['Channel_Report'],
-                'message_thread_id' => $paymentTopic,
+                'message_thread_id' => $verifyTopic,
                 'photo' => $photoid,
-                'caption' => $textbotlang['users']['Balance']['receiptimage'],
+                'caption' => $receiptCaption,
+                'reply_markup' => $Confirm_pay,
+                'parse_mode' => "HTML",
+            ]);
+        } else {
+            $gRes = telegram('sendmessage', [
+                'chat_id' => $setting['Channel_Report'],
+                'message_thread_id' => $verifyTopic,
+                'text' => $textsendrasid,
+                'reply_markup' => $Confirm_pay,
                 'parse_mode' => "HTML",
             ]);
         }
-        telegram('sendmessage', [
-            'chat_id' => $setting['Channel_Report'],
-            'message_thread_id' => $paymentTopic,
-            'text' => $textsendrasid,
-            'reply_markup' => $Confirm_pay,
-            'parse_mode' => "HTML",
-        ]);
+        $sentToGroup = is_array($gRes) && !empty($gRes['ok']);
     }
-    foreach ($admin_ids as $id_admin) {
-        $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
-        if ($adminrulecheck['rule'] == "support")
-            continue;
-        if ($photo) {
-            telegram('sendphoto', [
-                'chat_id' => $id_admin,
-                'photo' => $photoid,
-                'caption' => $textbotlang['users']['Balance']['receiptimage'],
-                'parse_mode' => "HTML",
-            ]);
+    if (!$sentToGroup) {
+        foreach ($admin_ids as $id_admin) {
+            $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
+            if ($adminrulecheck['rule'] == "support")
+                continue;
+            if ($photo) {
+                telegram('sendphoto', [
+                    'chat_id' => $id_admin,
+                    'photo' => $photoid,
+                    'caption' => $receiptCaption,
+                    'reply_markup' => $Confirm_pay,
+                    'parse_mode' => "HTML",
+                ]);
+            } else {
+                sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
+            }
         }
-        sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
     }
     if ($get_invoice) {
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceiptAndConfig'], $keyboard, 'HTML');
@@ -6584,36 +6593,33 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance2'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $format_price_cart);
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
     }
+    $sentToGroup = false;
+    $receiptCaption = mb_substr($textsendrasid . (trim((string) $caption) !== '' ? ("\n📝 توضیح کاربر: " . htmlspecialchars((string) $caption, ENT_QUOTES, 'UTF-8')) : ''), 0, 1020);
     if (!empty($setting['Channel_Report'])) {
-        $paymentTopic = config_get('topic', 'paymentreport');
+        $verifyTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');
         $gPhoto = telegram('sendphoto', [
             'chat_id' => $setting['Channel_Report'],
-            'message_thread_id' => $paymentTopic,
+            'message_thread_id' => $verifyTopic,
             'photo' => $photoid,
-            'caption' => $caption,
+            'caption' => $receiptCaption,
+            'reply_markup' => $Confirm_pay,
             'parse_mode' => "HTML",
         ]);
-        if (is_array($gPhoto) && !empty($gPhoto['ok'])) {
-            telegram('sendmessage', [
-                'chat_id' => $setting['Channel_Report'],
-                'message_thread_id' => $paymentTopic,
-                'text' => $textsendrasid,
+        $sentToGroup = is_array($gPhoto) && !empty($gPhoto['ok']);
+    }
+    if (!$sentToGroup) {
+        foreach ($admin_ids as $id_admin) {
+            $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
+            if ($adminrulecheck['rule'] == "support")
+                continue;
+            telegram('sendphoto', [
+                'chat_id' => $id_admin,
+                'photo' => $photoid,
+                'caption' => $receiptCaption,
                 'reply_markup' => $Confirm_pay,
                 'parse_mode' => "HTML",
             ]);
         }
-    }
-    foreach ($admin_ids as $id_admin) {
-        $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
-        if ($adminrulecheck['rule'] == "support")
-            continue;
-        telegram('sendphoto', [
-            'chat_id' => $id_admin,
-            'photo' => $photoid,
-            'caption' => $caption,
-            'parse_mode' => "HTML",
-        ]);
-        sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
     }
     update("payment_report", "payment_Status", "waiting", "id_order", $PaymentReport['id_order']);
     $dateacc = date('Y/m/d H:i:s');

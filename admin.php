@@ -1303,7 +1303,7 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $setting_panel, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['supportSection'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $supportcenter, 'HTML');
-} elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget) && ($adminrulecheck['rule'] == "administrator" || $adminrulecheck['rule'] == "Seller")) {
+} elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget) && in_array($adminrulecheck['rule'], ["administrator", "Seller", "receipt_approver"], true)) {
     $order_id = $dataget[1];
     $Payment_report = select("payment_report", "*", "id_order", $order_id, "select");
     $Confirm_pay = json_encode([
@@ -1344,7 +1344,7 @@ elseif ($datain == "systemsms") {
             'cache_time' => 5,
         ));
         $textconfrom = sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
-        Editmessagetext($from_id, $message_id, $textconfrom, $Confirm_pay);
+        Editmessagetext($chat_id ?: $from_id, $message_id, $textconfrom, $Confirm_pay);
         return;
     }
     $claim = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid' WHERE id_order = ? AND payment_Status NOT IN ('paid', 'reject')");
@@ -1358,10 +1358,12 @@ elseif ($datain == "systemsms") {
             'cache_time' => 5,
         ));
         $textconfrom = sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
-        Editmessagetext($from_id, $message_id, $textconfrom, $Confirm_pay);
+        Editmessagetext($chat_id ?: $from_id, $message_id, $textconfrom, $Confirm_pay);
         return;
     }
     DirectPayment($order_id);
+    $approvedReceiptTxt = sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
+    Editmessagetext($chat_id ?: $from_id, $message_id, $approvedReceiptTxt, $Confirm_pay);
     $pricecashback = config_get('pay', "chashbackcart");
     $Balance_id = select("user", "*", "id", $Payment_report['id_user'], "select");
     if ($pricecashback != "0") {
@@ -1385,7 +1387,7 @@ elseif ($datain == "systemsms") {
     update("user", "Processing_value_one", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_tow", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_four", "none", "id", $Balance_id['id']);
-} elseif (preg_match('/reject_pay_(\w+)/', $datain, $datagetr) && ($adminrulecheck['rule'] == "administrator" || $adminrulecheck['rule'] == "Seller")) {
+} elseif (preg_match('/reject_pay_(\w+)/', $datain, $datagetr) && in_array($adminrulecheck['rule'], ["administrator", "Seller", "receipt_approver"], true)) {
     $id_order = $datagetr[1];
     $Payment_report = select("payment_report", "*", "id_order", $id_order, "select");
     if ($Payment_report == false) {
