@@ -585,6 +585,20 @@ function bot_t(string $key, ?string $lang = null, array $vars = []): string
             'ru' => '🤖 Оплатить в боте TetraPay',
             'zh' => '🤖 通过 TetraPay 机器人支付',
         ],
+        'onboard_nudge_msg' => [
+            'fa' => "👋 سلام! متوجه شدیم بیش از ۲ ساعت از خرید سرویس <code>{user}</code> گذشته اما هنوز به آن متصل نشده‌اید.\n\nاگر در وارد کردن لینک اشتراک یا انتخاب اپلیکیشن نیاز به راهنمایی دارید، از منوی «آموزش اتصال» استفاده کنید یا به پشتیبانی پیام دهید.",
+            'en' => "👋 Hi! We noticed it has been over 2 hours since you purchased service <code>{user}</code> and you haven't connected yet.\n\nIf you need help importing your subscription link or choosing an app, check the Setup Guide or message support.",
+            'ar' => "👋 مرحباً! لاحظنا مرور أكثر من ساعتين على شراء الخدمة <code>{user}</code> ولم تتصل بها بعد.\n\nإذا كنت بحاجة لمساعدة في إضافة رابط الاشتراك أو اختيار التطبيق، استخدم قسم الشروحات أو تواصل مع الدعم.",
+            'ru' => "👋 Привет! Прошло более 2 часов с покупки сервиса <code>{user}</code>, но вы ещё не подключились.\n\nЕсли нужна помощь с добавлением ссылки или выбором приложения — откройте «Обучение» или напишите в поддержку.",
+            'zh' => "👋 您好！您购买服务 <code>{user}</code> 已超过 2 小时但尚未连接。\n\n如需导入订阅链接或选择客户端帮助，请查看「使用教程」或联系客服。",
+        ],
+        'onboard_nudge_btn' => [
+            'fa' => '⚙️ مشاهده تنظیمات و لینک سرویس',
+            'en' => '⚙️ Open Service Settings & Link',
+            'ar' => '⚙️ فتح إعدادات ورابط الخدمة',
+            'ru' => '⚙️ Открыть настройки сервиса',
+            'zh' => '⚙️ 查看服务设置与订阅链接',
+        ],
     ];
     $txt = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;
     foreach ($vars as $vk => $vv) {

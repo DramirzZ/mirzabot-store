@@ -8,6 +8,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../panels.php';
+require_once __DIR__ . '/../core/MaintenanceGuard.php';
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     return;
@@ -41,10 +42,18 @@ try {
         $pdo->prepare("UPDATE invoice SET onboard_nudged_at = ? WHERE id_invoice = ?")
             ->execute([$now, (string) $inv['id_invoice']]);
         if ($used === 0) {
-            $msg = "👋 سلام! متوجه شدیم بیش از ۲ ساعت از خرید سرویس <code>{$inv['username']}</code> گذشته اما هنوز به آن متصل نشده‌اید.\n\n"
-                 . "اگر در وارد کردن لینک اشتراک یا انتخاب اپلیکیشن نیاز به راهنمایی دارید، از منوی «آموزش اتصال» استفاده کنید یا به پشتیبانی پیام دهید.";
+            $uRow = select('user', 'lang', 'id', (string) $inv['id_user'], 'select');
+            $uLang = (string) ($uRow['lang'] ?? 'fa');
+            $msg = bot_t('onboard_nudge_msg', $uLang, [
+                'user' => htmlspecialchars((string) $inv['username'], ENT_QUOTES, 'UTF-8'),
+            ]);
+            $kb = json_encode([
+                'inline_keyboard' => [
+                    [['text' => bot_t('onboard_nudge_btn', $uLang), 'callback_data' => 'product_' . (string) $inv['id_invoice'], 'style' => 'danger']],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
             if (function_exists('sendmessage')) {
-                sendmessage((string) $inv['id_user'], $msg, null, 'HTML');
+                sendmessage((string) $inv['id_user'], $msg, $kb, 'HTML');
             }
             $stats['nudged']++;
         } else {
