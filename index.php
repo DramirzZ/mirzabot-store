@@ -383,6 +383,11 @@ if (intval($user['verify']) == 0 && !in_array($from_id, $admin_ids) && $setting[
 }
 ;
 
+if (in_array($from_id, $admin_ids) && preg_match('/^auto_(info|close|sms|svc|usr|pay)_/', (string) $datain)) {
+    require_once 'admin.php';
+    return;
+}
+
 if (is_file(__DIR__ . '/core/ServiceConverter.php') && (str_starts_with((string) $datain, 'conv_') || ($user['step'] ?? '') === 'conv_custom_days')) {
     require_once __DIR__ . '/core/ServiceConverter.php';
     if (service_converter_handle($pdo, $ManagePanel, $user, $setting, (string) $from_id, (string) $text, (string) $datain, (int) $message_id)) {
@@ -3222,10 +3227,11 @@ if ($datain == "start" || $text == "start") {
     $Response = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Response_' . $from_id],
+                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Response_' . $from_id, 'style' => 'success'],
+                ['text' => '👤 اطلاعات کاربر', 'callback_data' => 'manageuser_' . $from_id, 'style' => 'primary'],
             ],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     $textdisorder = sprintf($textbotlang['Admin']['reportgroup']['disruption'], $username, $from_id, $nameloc['username'], $nameloc['name_product'], $nameloc['Service_location'], $user['Processing_value']);
     $DataUserOut = $ManagePanel->DataUser($nameloc['Service_location'], $nameloc['username']);
     if ($DataUserOut['online_at'] == "online") {
@@ -7490,10 +7496,11 @@ if ($datain == "start" || $text == "start") {
     $Response = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Response_' . $from_id],
+                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Response_' . $from_id, 'style' => 'success'],
+                ['text' => '👤 اطلاعات کاربر', 'callback_data' => 'manageuser_' . $from_id, 'style' => 'primary'],
             ],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     foreach ($admin_ids as $id_admin) {
         $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
         if ($adminrulecheck['rule'] == "Seller")
@@ -7628,12 +7635,13 @@ if ($datain == "start" || $text == "start") {
     $textrequestagent = sprintf($textbotlang['users']['agent']['agentRequest'], $from_id, $username, $first_name, $text);
     $keyboardmanage = json_encode([
         'inline_keyboard' => [
-            [['text' => $textbotlang['users']['agent']['acceptrequest'], 'callback_data' => "addagentrequest_" . $from_id], ['text' => $textbotlang['users']['agent']['rejectrequest'], 'callback_data' => "rejectrequesta_" . $from_id]],
+            [['text' => $textbotlang['users']['agent']['acceptrequest'], 'callback_data' => "addagentrequest_" . $from_id, 'style' => 'success'], ['text' => $textbotlang['users']['agent']['rejectrequest'], 'callback_data' => "rejectrequesta_" . $from_id, 'style' => 'danger']],
             [
-                ['text' => $textbotlang['users']['SendMessage'], 'callback_data' => 'Response_' . $from_id],
+                ['text' => $textbotlang['users']['SendMessage'], 'callback_data' => 'Response_' . $from_id, 'style' => 'success'],
+                ['text' => '👤 اطلاعات کاربر', 'callback_data' => 'manageuser_' . $from_id, 'style' => 'primary'],
             ],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     foreach ($admin_ids as $admin) {
         sendmessage($admin, $textrequestagent, $keyboardmanage, 'HTML');
     }

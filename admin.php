@@ -112,8 +112,8 @@ if (is_file(__DIR__ . '/core/ChannelPostBuilder.php')) {
     }
 }
 
-// Expandable "ℹ️ اطلاعات بیشتر" detail menu under approved receipts in group / PV
-if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (string) $datain, $am) && in_array($adminrulecheck['rule'] ?? '', ['administrator', 'receipt_approver'], true)) {
+// Expandable "ℹ️ اطلاعات بیشتر" detail menu under approved/rejected receipts in group / PV
+if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (string) $datain, $am)) {
     $aMode = $am[1];
     $aOrderId = $am[2];
     $targetChat = $chat_id ?: $from_id;
@@ -140,12 +140,16 @@ if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (strin
                 $row3,
             ],
         ], JSON_UNESCAPED_UNICODE);
-        telegram('editmessagereplymarkup', [
+        $editRes = telegram('editMessageReplyMarkup', [
             'chat_id' => $targetChat,
             'message_id' => $message_id,
             'reply_markup' => $expKb,
         ]);
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'جزئیات باز شد']);
+        telegram('answerCallbackQuery', [
+            'callback_query_id' => $callback_query_id,
+            'text' => !empty($editRes['ok']) ? 'جزئیات باز شد' : ('خطا: ' . (string) ($editRes['description'] ?? 'edit failed')),
+            'show_alert' => empty($editRes['ok']),
+        ]);
         return;
     }
 
@@ -153,7 +157,7 @@ if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (strin
         $minKb = json_encode([
             'inline_keyboard' => [[['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $aOrderId, 'style' => 'primary']]],
         ], JSON_UNESCAPED_UNICODE);
-        telegram('editmessagereplymarkup', [
+        telegram('editMessageReplyMarkup', [
             'chat_id' => $targetChat,
             'message_id' => $message_id,
             'reply_markup' => $minKb,
@@ -223,11 +227,13 @@ if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (strin
     } elseif ($aMode === 'pay') {
         if (is_array($payRow)) {
             $pTom = (int) ($payRow['price'] ?? 0);
+            $rejNote = trim((string) ($payRow['dec_not_confirmed'] ?? ''));
+            $rejLine = $rejNote !== '' ? ("\n📝 توضیحات / دلیل رد: <b>" . htmlspecialchars($rejNote, ENT_QUOTES, 'UTF-8') . "</b>") : '';
             $detailText = "💰 <b>جزئیات مالی سفارش</b> <code>#{$aOrderId}</code>\n\n"
                 . "💵 مبلغ: <b>" . number_format($pTom) . " تومان</b> (" . number_format($pTom * 10) . " ریال)\n"
                 . "🏦 روش پرداخت: <code>" . htmlspecialchars((string) ($payRow['Payment_Method'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
                 . "📌 وضعیت: <code>" . htmlspecialchars((string) ($payRow['payment_Status'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>\n"
-                . "🕒 زمان ثبت: <code>" . htmlspecialchars((string) ($payRow['time'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>";
+                . "🕒 زمان ثبت: <code>" . htmlspecialchars((string) ($payRow['time'] ?? '-'), ENT_QUOTES, 'UTF-8') . "</code>{$rejLine}";
         } else {
             $detailText = "⚠️ رکورد مالی برای <code>#{$aOrderId}</code> یافت نشد.";
         }
@@ -1504,13 +1510,9 @@ elseif ($datain == "systemsms") {
 } elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget) && in_array($adminrulecheck['rule'], ["administrator", "Seller", "receipt_approver"], true)) {
     $order_id = $dataget[1];
     $Payment_report = select("payment_report", "*", "id_order", $order_id, "select");
-    $botHandleAdm = ltrim(trim((string) ($usernamebot ?? '')), '@');
-    $moreInfoBtn = $botHandleAdm !== ''
-        ? ['text' => 'ℹ️ اطلاعات بیشتر', 'url' => "https://t.me/{$botHandleAdm}?start=admuser_" . $Payment_report['id_user'], 'style' => 'primary']
-        : ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => "manageuser_" . $Payment_report['id_user'], 'style' => 'primary'];
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
-            [$moreInfoBtn],
+            [['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $order_id, 'style' => 'primary']],
         ]
     ], JSON_UNESCAPED_UNICODE);
     if ($Payment_report == false) {
@@ -1644,16 +1646,83 @@ elseif ($datain == "systemsms") {
         return;
     }
 
+    // Save receipt message context so reject-dec edits the exact group photo caption & buttons
+    $rejCtxPath = rtrim(sys_get_temp_dir(), '/\\') . '/mirza_rej_' . preg_replace('/\D/', '', (string) $from_id) . '.json';
+    $cbMsg = $update['callback_query']['message'] ?? [];
+    $isPhotoReceipt = !empty($cbMsg['photo']);
+    $origCaption = (string) ($cbMsg['caption'] ?? ($cbMsg['text'] ?? ''));
+    @file_put_contents($rejCtxPath, json_encode([
+        'chat_id' => $chat_id ?: $from_id,
+        'message_id' => (int) $message_id,
+        'thread_id' => $message_thread_id,
+        'is_photo' => $isPhotoReceipt,
+        'orig_caption' => $origCaption,
+        'order_id' => $id_order,
+    ], JSON_UNESCAPED_UNICODE), LOCK_EX);
+
+    // Temporarily swap buttons to pending state so no other admin clicks simultaneously
+    telegram('editMessageReplyMarkup', [
+        'chat_id' => $chat_id ?: $from_id,
+        'message_id' => $message_id,
+        'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '⏳ در انتظار ثبت دلیل رد...', 'callback_data' => 'auto_info_' . $id_order, 'style' => 'danger']]]], JSON_UNESCAPED_UNICODE),
+    ]);
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'لطفاً دلیل رد را در پیوی ربات ارسال کنید.']);
     sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $backadmin, 'HTML');
     step('reject-dec', $from_id);
-    Editmessagetext($from_id, $message_id, $text_inline, null);
 } elseif ($user['step'] == "reject-dec") {
-    $Payment_report = select("payment_report", "*", "id_order", $user['Processing_value_one'], "select");
-    update("payment_report", "dec_not_confirmed", $text, "id_order", $user['Processing_value_one']);
-    $text_reject = sprintf($textbotlang['users']['Balance']['rejectedNotice'], $text, $user['Processing_value_one']);
+    $rejOrderId = (string) ($user['Processing_value_one'] ?? '');
+    $Payment_report = select("payment_report", "*", "id_order", $rejOrderId, "select");
+    update("payment_report", "dec_not_confirmed", $text, "id_order", $rejOrderId);
+    $text_reject = sprintf($textbotlang['users']['Balance']['rejectedNotice'], $text, $rejOrderId);
     sendmessage($from_id, $textbotlang['Admin']['Payment']['rejected'], $keyboardadmin, 'HTML');
     sendmessage($user['Processing_value'], $text_reject, null, 'HTML');
     step('home', $from_id);
+
+    // Update the original receipt card in the group: keep all original info + rejection reason + single "ℹ️ اطلاعات بیشتر" button
+    $rejCtxPath = rtrim(sys_get_temp_dir(), '/\\') . '/mirza_rej_' . preg_replace('/\D/', '', (string) $from_id) . '.json';
+    $rejCtx = is_file($rejCtxPath) ? json_decode((string) @file_get_contents($rejCtxPath), true) : null;
+    if (is_file($rejCtxPath)) {
+        @unlink($rejCtxPath);
+    }
+    if (is_array($rejCtx) && !empty($rejCtx['chat_id']) && !empty($rejCtx['message_id'])) {
+        $rejChat = $rejCtx['chat_id'];
+        $rejMsgId = (int) $rejCtx['message_id'];
+        $rejInfoKb = json_encode([
+            'inline_keyboard' => [[['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $rejOrderId, 'style' => 'primary']]],
+        ], JSON_UNESCAPED_UNICODE);
+        $baseCap = trim((string) ($rejCtx['orig_caption'] ?? ''));
+        if ($baseCap === '' && is_array($Payment_report)) {
+            $uRej = select('user', '*', 'id', $Payment_report['id_user'], 'select');
+            $baseCap = formatAdminReceiptCard($Payment_report, is_array($uRej) ? $uRej : null, paymentOrder($rejOrderId));
+        } else {
+            $baseCap = htmlspecialchars($baseCap, ENT_QUOTES, 'UTF-8');
+        }
+        $safeReason = htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+        $updatedCap = $baseCap . "\n\n❌ <b>وضعیت: رد شده</b>\n📝 <b>دلیل رد:</b> {$safeReason}";
+        if (!empty($rejCtx['is_photo'])) {
+            telegram('editMessageCaption', [
+                'chat_id' => $rejChat,
+                'message_id' => $rejMsgId,
+                'caption' => mb_substr($updatedCap, 0, 1020),
+                'parse_mode' => 'HTML',
+                'reply_markup' => $rejInfoKb,
+            ]);
+        } else {
+            telegram('editMessageText', [
+                'chat_id' => $rejChat,
+                'message_id' => $rejMsgId,
+                'text' => $updatedCap,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $rejInfoKb,
+            ]);
+        }
+        telegram('setMessageReaction', [
+            'chat_id' => $rejChat,
+            'message_id' => $rejMsgId,
+            'reaction' => json_encode([['type' => 'emoji', 'emoji' => '👎']]),
+        ]);
+    }
+
     $text_report = sprintf($textbotlang['Admin']['reportgroup']['paymentRejected'], $Payment_report['Payment_Method'], $from_id, $username, $Payment_report['price'], $text, $Payment_report['id_user']);
     if (strlen($setting['Channel_Report']) > 0) {
         telegram('sendmessage', [
