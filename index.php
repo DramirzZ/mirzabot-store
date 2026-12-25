@@ -4498,8 +4498,91 @@ if ($datain == "start" || $text == "start") {
         ];
         Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectCategory'], json_encode($mergedKb));
     } else {
-        Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['serviceSelectFirst'], KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $backcat, null, "customsellvolume", $queryParams));
+        // If leaf category has 2+ distinct paid durations (e.g. single-location 30/60/90/180 days), let user pick duration first
+        $durRows = [];
+        if (!isset($userdate['monthproduct'])) {
+            $durStmt = $pdo->prepare("
+                SELECT DISTINCT CAST(Service_time AS UNSIGNED) AS st
+                FROM product
+                WHERE (Location = :loc OR Location = '/all')
+                  AND agent = :agent
+                  AND category = :category
+                  AND status_product != 'disable'
+                  AND CAST(Service_time AS UNSIGNED) > 0
+                  AND CAST(price_product AS UNSIGNED) > 0
+                ORDER BY st ASC
+            ");
+            $durStmt->execute([':loc' => $userdate['name_panel'], ':agent' => $user['agent'], ':category' => $categorynames]);
+            $durRows = $durStmt->fetchAll(PDO::FETCH_COLUMN);
+        }
+        if (count($durRows) >= 2) {
+            $uLangDur = (string) ($user['lang'] ?? 'fa');
+            $durBtns = [];
+            $curRow = [];
+            foreach ($durRows as $dDays) {
+                $dDays = (int) $dDays;
+                $mNum = ($dDays % 30 === 0) ? (int) ($dDays / 30) : 0;
+                if ($mNum > 0) {
+                    $lbl = match ($uLangDur) {
+                        'en' => "📅 {$mNum} Month" . ($mNum > 1 ? 's' : '') . " ({$dDays}d)",
+                        'ar' => "📅 {$mNum} شهر ({$dDays} يوم)",
+                        'ru' => "📅 {$mNum} мес. ({$dDays} дн.)",
+                        'zh' => "📅 {$mNum} 个月 ({$dDays}天)",
+                        default => "📅 {$mNum} ماهه ({$dDays} روزه)",
+                    };
+                } else {
+                    $lbl = "📅 {$dDays} " . ($textbotlang['common']['units']['dayShort'] ?? 'روز');
+                }
+                $curRow[] = ['text' => $lbl, 'callback_data' => "catmonth_{$catId}_{$dDays}", 'style' => 'primary'];
+                if (count($curRow) === 2) {
+                    $durBtns[] = $curRow;
+                    $curRow = [];
+                }
+            }
+            if (!empty($curRow)) {
+                $durBtns[] = $curRow;
+            }
+            $durBtns[] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => $backcat, 'style' => 'danger']];
+            $durTitle = match ($uLangDur) {
+                'en' => "⏳ <b>Select duration for " . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . ":</b>",
+                'ar' => "⏳ <b>اختر المدة لـ " . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . ":</b>",
+                'ru' => "⏳ <b>Выберите срок для " . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . ":</b>",
+                'zh' => "⏳ <b>请选择 " . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . " 的时长：</b>",
+                default => "⏳ <b>مدت زمان سرویس " . htmlspecialchars($categorynames, ENT_QUOTES, 'UTF-8') . " را انتخاب کنید:</b>",
+            };
+            Editmessagetext($from_id, $message_id, $durTitle, json_encode(['inline_keyboard' => $durBtns], JSON_UNESCAPED_UNICODE));
+        } else {
+            Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['serviceSelectFirst'], KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $backcat, null, "customsellvolume", $queryParams));
+        }
     }
+} elseif (preg_match('/^catmonth_(\d+)_(\d+)$/', $datain, $dataget)) {
+    $catId = (int) $dataget[1];
+    $selDays = (int) $dataget[2];
+    $catRow = select("category", "*", "id", $catId, "select");
+    $categorynames = $catRow['remark'] ?? '';
+    $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    if (!is_array($userdate) || empty($userdate['name_panel']) || $categorynames === '') {
+        Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_panel_user);
+        return;
+    }
+    $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+    if (empty($marzban_list_get)) {
+        Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_panel_user);
+        return;
+    }
+    $statuscustomvolume = json_decode((string) ($marzban_list_get['customvolume'] ?? '[]'), true)[$user['agent']] ?? null;
+    $datakeyboard = in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)
+        ? "prodcutservices_"
+        : "prodcutservice_";
+    $statuscustom = ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale");
+    $query = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND category = :category AND CAST(Service_time AS UNSIGNED) = :stime ORDER BY display_order, id";
+    $queryParams = [':loc' => $userdate['name_panel'], ':agent' => $user['agent'], ':category' => $categorynames, ':stime' => $selDays];
+    Editmessagetext(
+        $from_id,
+        $message_id,
+        $textbotlang['users']['sell']['serviceSelectFirst'],
+        KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "categorynames_" . $catId, null, "customsellvolume", $queryParams)
+    );
 } elseif (preg_match('/^productmonth_(\w+)/', $datain, $dataget)) {
     $monthenumber = $dataget[1];
     $userdate = json_decode($user['Processing_value'], true);
