@@ -24,116 +24,118 @@ if ($users == false) {
         'cardpayment' => ""
     );
 }
-$replacements = [
-    'text_shop' => menuBtnConfig('main', 'text_shop', shopT('btn_shop', $users))['text'],
-    'text_shop_orders' => menuBtnConfig('main', 'text_shop_orders', shopT('btn_orders', $users))['text'],
-    'text_usertest' => menuBtnConfig('main', 'text_usertest', $textbotlang['textbot']['userTest'])['text'],
-    'text_Purchased_services' => menuBtnConfig('main', 'text_Purchased_services', $textbotlang['textbot']['purchasedServices'])['text'],
-    'text_support' => menuBtnConfig('main', 'text_support', $textbotlang['textbot']['support'])['text'],
-    'text_help' => menuBtnConfig('main', 'text_help', $textbotlang['textbot']['help'])['text'],
-    'accountwallet' => menuBtnConfig('main', 'accountwallet', $textbotlang['textbot']['accountWallet'])['text'],
-    'text_sell' => menuBtnConfig('main', 'text_sell', $textbotlang['textbot']['sell'])['text'],
-    'text_Tariff_list' => menuBtnConfig('main', 'text_Tariff_list', $textbotlang['textbot']['tariffList'])['text'],
-    'text_affiliates' => menuBtnConfig('main', 'text_affiliates', $textbotlang['textbot']['affiliates'])['text'],
-    'text_wheel_luck' => menuBtnConfig('main', 'text_wheel_luck', $textbotlang['textbot']['wheelLuck'])['text'],
-    'text_extend' => menuBtnConfig('main', 'text_extend', $textbotlang['textbot']['extend'])['text'],
-    'text_agentpanel' => menuBtnConfig('main', 'text_agentpanel', $textbotlang['textbot']['agentPanel'])['text'],
-    'text_requestagent' => menuBtnConfig('main', 'text_requestagent', $textbotlang['textbot']['requestAgent'])['text'],
-];
-$temp_addtional_key = [];
-$keyboardLayout = json_decode((string) ($setting['keyboardmain'] ?? ''), true);
-$keyboardRows = [];
-if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard']) && !empty($keyboardLayout['keyboard'])) {
-    $keyboardRows = $keyboardLayout['keyboard'];
-} else {
-    $keyboardRows = menuDefaultMainKeyboard();
-}
+if (!function_exists('buildMainMenuKeyboard')) {
+function buildMainMenuKeyboard(array $setting, array $textbotlang, array $users, int $admin_idss): string
+{
+    $replacements = [
+        'text_shop' => menuBtnConfig('main', 'text_shop', shopT('btn_shop', $users))['text'],
+        'text_shop_orders' => menuBtnConfig('main', 'text_shop_orders', shopT('btn_orders', $users))['text'],
+        'text_usertest' => menuBtnConfig('main', 'text_usertest', $textbotlang['textbot']['userTest'])['text'],
+        'text_Purchased_services' => menuBtnConfig('main', 'text_Purchased_services', $textbotlang['textbot']['purchasedServices'])['text'],
+        'text_support' => menuBtnConfig('main', 'text_support', $textbotlang['textbot']['support'])['text'],
+        'text_help' => menuBtnConfig('main', 'text_help', $textbotlang['textbot']['help'])['text'],
+        'accountwallet' => menuBtnConfig('main', 'accountwallet', $textbotlang['textbot']['accountWallet'])['text'],
+        'text_sell' => menuBtnConfig('main', 'text_sell', $textbotlang['textbot']['sell'])['text'],
+        'text_Tariff_list' => menuBtnConfig('main', 'text_Tariff_list', $textbotlang['textbot']['tariffList'])['text'],
+        'text_affiliates' => menuBtnConfig('main', 'text_affiliates', $textbotlang['textbot']['affiliates'])['text'],
+        'text_wheel_luck' => menuBtnConfig('main', 'text_wheel_luck', $textbotlang['textbot']['wheelLuck'])['text'],
+        'text_extend' => menuBtnConfig('main', 'text_extend', $textbotlang['textbot']['extend'])['text'],
+        'text_agentpanel' => menuBtnConfig('main', 'text_agentpanel', $textbotlang['textbot']['agentPanel'])['text'],
+        'text_requestagent' => menuBtnConfig('main', 'text_requestagent', $textbotlang['textbot']['requestAgent'])['text'],
+    ];
+    $temp_addtional_key = [];
+    $keyboardLayout = json_decode((string) ($setting['keyboardmain'] ?? ''), true);
+    $keyboardRows = [];
+    if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard']) && !empty($keyboardLayout['keyboard'])) {
+        $keyboardRows = $keyboardLayout['keyboard'];
+    } else {
+        $keyboardRows = menuDefaultMainKeyboard();
+    }
 
-$agentPanelAllowed = $users['agent'] != "f";
-$agentRequestAllowed = $users['agent'] == "f";
-if (!empty($keyboardRows)) {
-    $allowed_btn_styles = ['primary', 'success', 'danger'];
-    foreach ($keyboardRows as $kb_r => $kb_row) {
-        if (!is_array($kb_row)) {
-            continue;
-        }
-        foreach ($kb_row as $kb_c => $kb_btn) {
-            if (!is_array($kb_btn)) {
+    $agentPanelAllowed = ($users['agent'] ?? 'f') != "f";
+    $agentRequestAllowed = ($users['agent'] ?? 'f') == "f";
+    if (!empty($keyboardRows)) {
+        $allowed_btn_styles = ['primary', 'success', 'danger'];
+        foreach ($keyboardRows as $kb_r => $kb_row) {
+            if (!is_array($kb_row)) {
                 continue;
             }
-            if (isset($kb_btn['style']) && !in_array($kb_btn['style'], $allowed_btn_styles, true)) {
-                unset($keyboardRows[$kb_r][$kb_c]['style']);
+            foreach ($kb_row as $kb_c => $kb_btn) {
+                if (!is_array($kb_btn)) {
+                    continue;
+                }
+                if (isset($kb_btn['style']) && !in_array($kb_btn['style'], $allowed_btn_styles, true)) {
+                    unset($keyboardRows[$kb_r][$kb_c]['style']);
+                }
+                $kb_text = isset($kb_btn['text']) ? $kb_btn['text'] : '';
+                if (
+                    ($kb_text === "text_agentpanel" && !$agentPanelAllowed)
+                    || ($kb_text === "text_requestagent" && !$agentRequestAllowed)
+                    || (($kb_text === "text_shop" || $kb_text === "text_shop_orders") && !bot_feature_enabled('feature_digital_store', true))
+                    || ($kb_text !== '' && menuBtnIsHidden('main', $kb_text))
+                ) {
+                    unset($keyboardRows[$kb_r][$kb_c]);
+                }
             }
-            $kb_text = isset($kb_btn['text']) ? $kb_btn['text'] : '';
-            if (
-                ($kb_text === "text_agentpanel" && !$agentPanelAllowed)
-                || ($kb_text === "text_requestagent" && !$agentRequestAllowed)
-                || (($kb_text === "text_shop" || $kb_text === "text_shop_orders") && !bot_feature_enabled('feature_digital_store', true))
-                || ($kb_text !== '' && menuBtnIsHidden('main', $kb_text))
-            ) {
-                unset($keyboardRows[$kb_r][$kb_c]);
+            $keyboardRows[$kb_r] = array_values($keyboardRows[$kb_r]);
+            if (empty($keyboardRows[$kb_r])) {
+                unset($keyboardRows[$kb_r]);
             }
         }
-        $keyboardRows[$kb_r] = array_values($keyboardRows[$kb_r]);
-        if (empty($keyboardRows[$kb_r])) {
-            unset($keyboardRows[$kb_r]);
-        }
+        $keyboardRows = array_values($keyboardRows);
     }
-    $keyboardRows = array_values($keyboardRows);
-}
 
-$mainCbMap = [
-    'text_shop'               => 'shop_home',
-    'text_shop_orders'        => 'shop_orders',
-    'text_sell'               => 'buy',
-    'accountwallet'           => 'account',
-    'text_Tariff_list'        => 'Tariff_list',
-    'text_wheel_luck'         => 'wheel_luck',
-    'text_affiliates'         => 'affiliatesbtn',
-    'text_extend'             => 'extendbtn',
-    'text_support'            => 'supportbtns',
-    'text_Purchased_services' => 'backorder',
-    'text_help'               => 'helpbtns',
-    'text_usertest'           => 'usertestbtn',
-    'text_agentpanel'         => 'agentpanel',
-    'text_requestagent'       => 'requestagent',
-];
+    $mainCbMap = [
+        'text_shop'               => 'shop_home',
+        'text_shop_orders'        => 'shop_orders',
+        'text_sell'               => 'buy',
+        'accountwallet'           => 'account',
+        'text_Tariff_list'        => 'Tariff_list',
+        'text_wheel_luck'         => 'wheel_luck',
+        'text_affiliates'         => 'affiliatesbtn',
+        'text_extend'             => 'extendbtn',
+        'text_support'            => 'supportbtns',
+        'text_Purchased_services' => 'backorder',
+        'text_help'               => 'helpbtns',
+        'text_usertest'           => 'usertestbtn',
+        'text_agentpanel'         => 'agentpanel',
+        'text_requestagent'       => 'requestagent',
+    ];
 
-if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
-    $trace_keyboard = $keyboardRows;
-    foreach ($trace_keyboard as $key => $callback_set) {
-        foreach ($callback_set as $keyboard_key => $keyboard) {
-            $kName = (string) ($keyboard['text'] ?? '');
-            if (isset($mainCbMap[$kName])) {
-                $trace_keyboard[$key][$keyboard_key]['callback_data'] = $mainCbMap[$kName];
+    if (($setting['inlinebtnmain'] ?? '') == "oninline" && !empty($keyboardRows)) {
+        $trace_keyboard = $keyboardRows;
+        foreach ($trace_keyboard as $key => $callback_set) {
+            foreach ($callback_set as $keyboard_key => $kbItem) {
+                $kName = (string) ($kbItem['text'] ?? '');
+                if (isset($mainCbMap[$kName])) {
+                    $trace_keyboard[$key][$keyboard_key]['callback_data'] = $mainCbMap[$kName];
+                }
             }
         }
-    }
-    if ($admin_idss != 0) {
-        $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin", 'style' => 'primary'];
-    }
-    $keyboard = ['inline_keyboard' => []];
-    $keyboardcustom = $trace_keyboard;
-    $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
-    if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
-        require_once __DIR__ . '/core/UserBotHub.php';
-        $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
-        $hubCfg = menuBtnConfig('main', 'user_smart_hub', $hubBtnText, 'primary');
-        $hubBtn = ['text' => $hubCfg['text'], 'callback_data' => 'user_smart_hub'];
-        if ($hubCfg['style'] !== '') {
-            $hubBtn['style'] = $hubCfg['style'];
+        if ($admin_idss != 0) {
+            $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin", 'style' => 'primary'];
         }
-        $keyboardcustom[] = [$hubBtn];
+        $kbOut = ['inline_keyboard' => []];
+        $keyboardcustom = applyKeyboardLabels($trace_keyboard, $replacements);
+        if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
+            require_once __DIR__ . '/core/UserBotHub.php';
+            $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
+            $hubCfg = menuBtnConfig('main', 'user_smart_hub', $hubBtnText, 'primary');
+            $hubBtn = ['text' => $hubCfg['text'], 'callback_data' => 'user_smart_hub'];
+            if ($hubCfg['style'] !== '') {
+                $hubBtn['style'] = $hubCfg['style'];
+            }
+            $keyboardcustom[] = [$hubBtn];
+        }
+        if (!empty($temp_addtional_key)) {
+            $keyboardcustom[] = $temp_addtional_key;
+        }
+        $kbOut['inline_keyboard'] = $keyboardcustom;
+        return json_encode($kbOut);
     }
-    if (!empty($temp_addtional_key)) {
-        $keyboardcustom[] = $temp_addtional_key;
-    }
-    $keyboard['inline_keyboard'] = $keyboardcustom;
-    $keyboard = json_encode($keyboard);
-} else {
-    $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
-    $keyboardcustom = $keyboardRows;
-    $keyboardcustom = applyKeyboardLabels($keyboardcustom, $replacements);
+
+    $kbOut = ['keyboard' => [], 'resize_keyboard' => true];
+    $keyboardcustom = applyKeyboardLabels($keyboardRows, $replacements);
     if (bot_feature_enabled('feature_user_hub', true) && is_file(__DIR__ . '/core/UserBotHub.php') && !menuBtnIsHidden('main', 'user_smart_hub')) {
         require_once __DIR__ . '/core/UserBotHub.php';
         $hubBtnText = user_hub_texts((string) ($users['lang'] ?? 'fa'))['main_btn'];
@@ -142,9 +144,14 @@ if ($setting['inlinebtnmain'] == "oninline" && !empty($keyboardRows)) {
     if ($admin_idss != 0) {
         array_unshift($keyboardcustom, [['text' => $textbotlang['Admin']['panelAdmin']]]);
     }
-    $keyboard['keyboard'] = $keyboardcustom;
-    $keyboard = json_encode($keyboard);
+    $kbOut['keyboard'] = $keyboardcustom;
+    return json_encode($kbOut);
 }
+}
+
+$agentPanelAllowed = $users['agent'] != "f";
+$agentRequestAllowed = $users['agent'] == "f";
+$keyboard = buildMainMenuKeyboard($setting, $textbotlang, $users, (int) $admin_idss);
 
 $walletCbMap = [
     'discount'          => ['cb' => 'Discount',        'def' => $textbotlang['textbot']['discount'],       'st' => ''],

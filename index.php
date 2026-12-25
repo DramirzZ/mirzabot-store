@@ -7733,8 +7733,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     clearSelectCache('user');
     $user['lang'] = $lang;
     $users['lang'] = $lang;
+    $GLOBALS['user']['lang'] = $lang;
+    $GLOBALS['users']['lang'] = $lang;
     $textbotlang = languagechange(null, $lang);
-    require __DIR__ . '/keyboard.php';
+    $keyboard = buildMainMenuKeyboard($setting, $textbotlang, $user, (int) ($admin_idss ?? 0));
     if (!empty($callback_query_id)) {
         telegram('answerCallbackQuery', [
             'callback_query_id' => $callback_query_id,
