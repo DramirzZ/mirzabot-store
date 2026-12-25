@@ -245,23 +245,62 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
         'resize_keyboard' => true
     ]);
 }
+$cmPay = function_exists('config_all') ? config_all('pay') : [];
+$cmHasCard = trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '' && trim((string) ($cmPay['Carttocart_info'] ?? '')) !== '0';
+$cmHasSup = trim((string) ($cmPay['CartDirect'] ?? '')) !== '' && trim((string) ($cmPay['CartDirect'] ?? '')) !== '0';
+$cmOfflinePv = (string) ($cmPay['statuscartdirect'] ?? '') === 'on';
+$cmCashback = (float) ($cmPay['chashbackcart'] ?? 0) > 0;
+$cmAfterFirst = (string) ($cmPay['showcartfirstpay'] ?? '') === 'on';
+$cmMinSet = (int) ($cmPay['minbalancecart'] ?? 0) > 0;
+$cmMaxSet = (int) ($cmPay['maxbalancecart'] ?? 0) > 0;
+$cmHasHelp = trim((string) ($cmPay['helpcart'] ?? '2')) !== '' && trim((string) ($cmPay['helpcart'] ?? '2')) !== '2';
+$cmAutoNoChk = (string) ($cmPay['statusautoconfirm'] ?? '') === 'on';
+$cmAutoTime = (int) ($cmPay['timeautoconfirm'] ?? 0) > 0;
+$cmMicroOn = (string) ($setting['card_micro_offset'] ?? '0') === '1';
+$cmSmsReady = trim((string) ($setting['sms_webhook_secret'] ?? '')) !== '';
 $CartManage = json_encode([
     'inline_keyboard' => [
-        [['text' => $textbotlang['keyboard']['setCardNumber'], 'callback_data' => "paygwopt-setCardNumber"], ['text' => $textbotlang['keyboard']['deleteCardNumber'], 'callback_data' => "paygwopt-deleteCardNumber"]],
-        [['text' => $textbotlang['keyboard']['supportId'], 'callback_data' => "paygwopt-supportId"], ['text' => $textbotlang['keyboard']['offlineGatewayPv'], 'callback_data' => "paygwopt-offlineGatewayPv"]],
-        [['text' => $textbotlang['keyboard']['disableShowCard'], 'callback_data' => "paygwopt-disableShowCard"], ['text' => $textbotlang['keyboard']['enableShowCard'], 'callback_data' => "paygwopt-enableShowCard"]],
-        [['text' => $textbotlang['keyboard']['groupShowCard'], 'callback_data' => "paygwopt-groupShowCard"]],
-        [['text' => $textbotlang['keyboard']['exportActiveCardUsers'], 'callback_data' => "paygwopt-exportActiveCardUsers"]],
-        [['text' => $textbotlang['keyboard']['cashbackCartToCart'], 'callback_data' => "paygwopt-cashbackCartToCart"]],
-        [['text' => $textbotlang['keyboard']['showCartAfterFirstPay'], 'callback_data' => "paygwopt-showCartAfterFirstPay"]],
-        [['text' => $textbotlang['keyboard']['minAmountCartToCart'], 'callback_data' => "paygwopt-minAmountCartToCart"], ['text' => $textbotlang['keyboard']['maxAmountCartToCart'], 'callback_data' => "paygwopt-maxAmountCartToCart"]],
-        [['text' => $textbotlang['keyboard']['setEducationCartToCart'], 'callback_data' => "paygwopt-setEducationCartToCart"]],
-        [['text' => $textbotlang['keyboard']['autoConfirmNoCheck'], 'callback_data' => "paygwopt-autoConfirmNoCheck"]],
-        [['text' => $textbotlang['keyboard']['excludeUserAutoConfirm'], 'callback_data' => "paygwopt-excludeUserAutoConfirm"]],
-        [['text' => $textbotlang['keyboard']['autoConfirmNoCheckTime'], 'callback_data' => "paygwopt-autoConfirmNoCheckTime"]],
-        [['text' => '🔢 مبلغ رندوم فاکتور (تایید خودکار)', 'callback_data' => "paygwopt-toggleMicroOffset"]],
-        [['text' => '📱 کد آماده اتصال SMS Relay', 'callback_data' => "paygwopt-smsRelayCode"]],
-        [['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist"]],
+        [
+            ['text' => $textbotlang['keyboard']['setCardNumber'], 'callback_data' => "paygwopt-setCardNumber", 'style' => $cmHasCard ? 'success' : 'danger'],
+            ['text' => $textbotlang['keyboard']['deleteCardNumber'], 'callback_data' => "paygwopt-deleteCardNumber", 'style' => 'danger'],
+        ],
+        [
+            ['text' => '📱 کد آماده اتصال SMS Relay', 'callback_data' => "paygwopt-smsRelayCode", 'style' => $cmSmsReady ? 'success' : 'danger'],
+            ['text' => ($cmMicroOn ? '✅' : '❌') . ' مبلغ رندوم فاکتور', 'callback_data' => "paygwopt-toggleMicroOffset", 'style' => $cmMicroOn ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['supportId'], 'callback_data' => "paygwopt-supportId", 'style' => $cmHasSup ? 'success' : 'danger'],
+            ['text' => $textbotlang['keyboard']['offlineGatewayPv'], 'callback_data' => "paygwopt-offlineGatewayPv", 'style' => $cmOfflinePv ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['disableShowCard'], 'callback_data' => "paygwopt-disableShowCard", 'style' => 'danger'],
+            ['text' => $textbotlang['keyboard']['enableShowCard'], 'callback_data' => "paygwopt-enableShowCard", 'style' => 'success'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['groupShowCard'], 'callback_data' => "paygwopt-groupShowCard", 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['exportActiveCardUsers'], 'callback_data' => "paygwopt-exportActiveCardUsers", 'style' => 'primary'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['cashbackCartToCart'], 'callback_data' => "paygwopt-cashbackCartToCart", 'style' => $cmCashback ? 'success' : 'danger'],
+            ['text' => $textbotlang['keyboard']['showCartAfterFirstPay'], 'callback_data' => "paygwopt-showCartAfterFirstPay", 'style' => $cmAfterFirst ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['minAmountCartToCart'], 'callback_data' => "paygwopt-minAmountCartToCart", 'style' => $cmMinSet ? 'success' : 'danger'],
+            ['text' => $textbotlang['keyboard']['maxAmountCartToCart'], 'callback_data' => "paygwopt-maxAmountCartToCart", 'style' => $cmMaxSet ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['setEducationCartToCart'], 'callback_data' => "paygwopt-setEducationCartToCart", 'style' => $cmHasHelp ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['autoConfirmNoCheck'], 'callback_data' => "paygwopt-autoConfirmNoCheck", 'style' => $cmAutoNoChk ? 'success' : 'danger'],
+            ['text' => $textbotlang['keyboard']['autoConfirmNoCheckTime'], 'callback_data' => "paygwopt-autoConfirmNoCheckTime", 'style' => $cmAutoTime ? 'success' : 'danger'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['excludeUserAutoConfirm'], 'callback_data' => "paygwopt-excludeUserAutoConfirm", 'style' => 'primary'],
+        ],
+        [
+            ['text' => $textbotlang['keyboard']['backToGateways'], 'callback_data' => "paygwlist", 'style' => 'danger'],
+        ],
     ]
 ]);
 $trnado = json_encode([
