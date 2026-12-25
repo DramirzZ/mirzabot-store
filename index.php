@@ -383,6 +383,80 @@ if (bot_is_maintenance_blocked($setting, in_array($from_id, $admin_ids))) {
     return;
 }
 
+#-----------Language selection BEFORE roll_Status & joinchannel------------#
+if ($text == "/start") {
+    update("user", "Processing_value", "0", "id", $from_id);
+    update("user", "Processing_value_one", "0", "id", $from_id);
+    update("user", "Processing_value_tow", "0", "id", $from_id);
+    update("user", "Processing_value_four", "0", "id", $from_id);
+    step('home', $from_id);
+    $startLangKb = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '🇮🇷 فارسی', 'callback_data' => 'setlang:fa', 'style' => 'success'],
+                ['text' => '🇬🇧 English', 'callback_data' => 'setlang:en', 'style' => 'success'],
+            ],
+            [
+                ['text' => '🇸🇦 العربية', 'callback_data' => 'setlang:ar', 'style' => 'primary'],
+                ['text' => '🇷🇺 Русский', 'callback_data' => 'setlang:ru', 'style' => 'primary'],
+            ],
+            [
+                ['text' => '🇨🇳 中文', 'callback_data' => 'setlang:zh', 'style' => 'primary'],
+            ],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    sendmessage($from_id, bot_t('lang_pick_welcome', (string) ($user['lang'] ?? 'fa')), $startLangKb, 'HTML');
+    return;
+}
+if (preg_match('/^setlang:([a-z]{2})$/', (string) $datain, $dataget)) {
+    $lang = $dataget[1];
+    if (!in_array($lang, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
+        $lang = 'fa';
+    }
+    update("user", "lang", $lang, "id", $from_id);
+    clearSelectCache('user');
+    $user['lang'] = $lang;
+    $users['lang'] = $lang;
+    $GLOBALS['user']['lang'] = $lang;
+    $GLOBALS['users']['lang'] = $lang;
+    $textbotlang = languagechange(null, $lang);
+    $keyboard = buildMainMenuKeyboard($setting, $textbotlang, $user, (int) ($admin_idss ?? 0));
+    if (!empty($callback_query_id)) {
+        telegram('answerCallbackQuery', [
+            'callback_query_id' => $callback_query_id,
+            'text' => strip_tags((string) ($textbotlang['language']['setSuccess'] ?? '✅ Language updated')),
+            'show_alert' => false,
+        ]);
+    }
+    step('home', $from_id);
+    if (($setting['roll_Status'] ?? '') == "rolleon" && intval($user['roll_Status'] ?? 0) == 0 && !in_array($from_id, $admin_ids)) {
+        $acceptLabel = $textbotlang['keyboard']['acceptRules'] ?? '✅ Accept Rules';
+        if (($setting['inlinebtnmain'] ?? '') == "oninline") {
+            $rulesKb = json_encode([
+                'inline_keyboard' => [
+                    [['text' => $acceptLabel, 'callback_data' => 'acceptrule', 'style' => 'success']],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['textbot']['rules'], $rulesKb);
+        } else {
+            deletemessage($from_id, $message_id);
+            $rulesKb = json_encode([
+                'keyboard' => [[['text' => $acceptLabel]]],
+                'resize_keyboard' => true,
+            ], JSON_UNESCAPED_UNICODE);
+            sendmessage($from_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['textbot']['rules'], $rulesKb, 'HTML');
+        }
+        return;
+    }
+    if (($setting['inlinebtnmain'] ?? '') == "oninline") {
+        Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard);
+    } else {
+        deletemessage($from_id, $message_id);
+        sendmessage($from_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard, 'HTML');
+    }
+    return;
+}
+
 #-----------roll------------#
 if ($setting['roll_Status'] == "rolleon" && $user['roll_Status'] == 0 && ($text != $textbotlang['keyboard']['acceptRulesButton'] and $datain != "acceptrule") && !in_array($from_id, $admin_ids)) {
     sendmessage($from_id, $textbotlang['textbot']['rules'], $confrimrolls, 'html');
@@ -520,31 +594,12 @@ if ($conciergeProdRow) {
     $user['step'] = 'home';
     $datain = $cPrefix . (string) $conciergeProdRow['code_product'];
 }
-if ($text == "/start" || $datain == "start" || $text == "start") {
+if ($datain == "start" || $text == "start") {
     update("user", "Processing_value", "0", "id", $from_id);
     update("user", "Processing_value_one", "0", "id", $from_id);
     update("user", "Processing_value_tow", "0", "id", $from_id);
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
-    if ($text == "/start") {
-        $startLangKb = json_encode([
-            'inline_keyboard' => [
-                [
-                    ['text' => '🇮🇷 فارسی', 'callback_data' => 'setlang:fa', 'style' => 'success'],
-                    ['text' => '🇬🇧 English', 'callback_data' => 'setlang:en', 'style' => 'success'],
-                ],
-                [
-                    ['text' => '🇸🇦 العربية', 'callback_data' => 'setlang:ar', 'style' => 'primary'],
-                    ['text' => '🇷🇺 Русский', 'callback_data' => 'setlang:ru', 'style' => 'primary'],
-                ],
-                [
-                    ['text' => '🇨🇳 中文', 'callback_data' => 'setlang:zh', 'style' => 'primary'],
-                ],
-            ],
-        ], JSON_UNESCAPED_UNICODE);
-        sendmessage($from_id, bot_t('lang_pick_welcome', (string) ($user['lang'] ?? 'fa')), $startLangKb, 'HTML');
-        return;
-    }
     sendmessage($from_id, $textbotlang['users']['text_start'], $keyboard, "html");
     return;
 } elseif ($text == "/paysupport") {
@@ -7727,34 +7782,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     } else {
         sendmessage($from_id, $text_change_lang, $keyboard_language, 'HTML');
     }
-
-} elseif (preg_match('/^setlang:([a-z]{2})$/', (string) $datain, $dataget)) {
-    $lang = $dataget[1];
-    if (!in_array($lang, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
-        $lang = 'fa';
-    }
-    update("user", "lang", $lang, "id", $from_id);
-    clearSelectCache('user');
-    $user['lang'] = $lang;
-    $users['lang'] = $lang;
-    $GLOBALS['user']['lang'] = $lang;
-    $GLOBALS['users']['lang'] = $lang;
-    $textbotlang = languagechange(null, $lang);
-    $keyboard = buildMainMenuKeyboard($setting, $textbotlang, $user, (int) ($admin_idss ?? 0));
-    if (!empty($callback_query_id)) {
-        telegram('answerCallbackQuery', [
-            'callback_query_id' => $callback_query_id,
-            'text' => strip_tags((string) ($textbotlang['language']['setSuccess'] ?? '✅ Language updated')),
-            'show_alert' => false,
-        ]);
-    }
-    if ($setting['inlinebtnmain'] == "oninline") {
-        Editmessagetext($from_id, $message_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard);
-    } else {
-        deletemessage($from_id, $message_id);
-        sendmessage($from_id, $textbotlang['language']['setSuccess'] . "\n\n" . $textbotlang['users']['text_start'], $keyboard, 'HTML');
-    }
-    step('home', $from_id);
 } elseif ($text != "" && $Chat_type == "private" && !in_array($from_id, $admin_ids)) {
     sendmessage($from_id, $textbotlang['users']['invalidCommand'], $keyboard, 'HTML');
 }
