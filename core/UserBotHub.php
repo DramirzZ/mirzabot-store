@@ -579,6 +579,22 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
     $tehranTime = (new DateTimeImmutable('@' . (int) ($liveIr['ts'] ?? time())))->setTimezone(new DateTimeZone('Asia/Tehran'))->format('H:i');
     $msg .= $bandText['updated'] . "<code>{$tehranTime}</code>";
 
+    $supHintMap = [
+        'fa' => "\n\n💬 اگر قطعی یا مشکل اتصال دارید، از طریق دکمه زیر به پشتیبانی پیام دهید.",
+        'en' => "\n\n💬 Experiencing an outage or connection issue? Message support using the button below.",
+        'ar' => "\n\n💬 إذا كنت تواجه انقطاعاً أو مشكلة في الاتصال، راسل الدعم عبر الزر أدناه.",
+        'ru' => "\n\n💬 Есть перебои или проблемы с подключением? Напишите в поддержку по кнопке ниже.",
+        'zh' => "\n\n💬 如遇断线或连接问题，请点击下方按钮联系客服。",
+    ];
+    $supBtnMap = [
+        'fa' => '💬 پیام به پشتیبانی',
+        'en' => '💬 Contact Support',
+        'ar' => '💬 تواصل مع الدعم',
+        'ru' => '💬 Написать в поддержку',
+        'zh' => '💬 联系客服',
+    ];
+    $msg .= $supHintMap[$l] ?? $supHintMap['fa'];
+
     $kb = [];
     $publicUrl = trim($statusBaseUrl);
     if ($publicUrl === '' && function_exists('config_get')) {
@@ -589,6 +605,12 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
         $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l, 'style' => 'success']];
     }
     $kb[] = [['text' => $bandText['btn_fix'], 'callback_data' => 'user_radar_fix', 'style' => 'primary']];
+    $supId = function_exists('config_get') ? ltrim(trim((string) config_get('setting', 'id_support', '')), '@') : '';
+    if ($supId !== '') {
+        $kb[] = [['text' => $supBtnMap[$l] ?? $supBtnMap['fa'], 'url' => 'https://t.me/' . $supId, 'style' => 'success']];
+    } else {
+        $kb[] = [['text' => $supBtnMap[$l] ?? $supBtnMap['fa'], 'callback_data' => 'support', 'style' => 'success']];
+    }
     $kb[] = [
         ['text' => $tx['btn_refresh'], 'callback_data' => 'user_radar_refresh', 'style' => 'primary'],
         ['text' => $tx['btn_back'], 'callback_data' => 'user_smart_hub', 'style' => 'danger'],
