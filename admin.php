@@ -98,7 +98,27 @@ if ($adminrulecheck['rule'] == "administrator" && shopHandleAdminUpdate($pdo, $u
     return;
 }
 
-if ($adminrulecheck['rule'] != "administrator") {
+if (is_file(__DIR__ . '/core/QuickAccountHandler.php')) {
+    require_once __DIR__ . '/core/QuickAccountHandler.php';
+    if (quick_account_handle($pdo, $adminrulecheck, $user, (string) $from_id, (string) $text, (string) $datain, $message_id, $keyboardadmin, $backadmin)) {
+        return;
+    }
+}
+
+if ($adminrulecheck['rule'] == "receipt_approver") {
+    $raAllowedTexts = array_merge($textadmin, [
+        $textbotlang['Admin']['backAdminBtn'],
+        $textbotlang['Admin']['backMenuBtn'],
+        $textbotlang['keyboard']['pendingReceipts'],
+    ]);
+    $raOk = in_array($text, $raAllowedTexts, true)
+        || $datain === 'admin'
+        || ($datain !== '' && function_exists('admin_role_allows_action') && admin_role_allows_action('receipt_approver', (string) $datain))
+        || ($datain === '' && $user['step'] === 'reject-dec');
+    if (!$raOk) {
+        return;
+    }
+} elseif ($adminrulecheck['rule'] != "administrator") {
     $limitedRoleTexts = array_merge($textadmin, [
         $textbotlang['Admin']['Status']['btn'],
         $textbotlang['Admin']['backAdminBtn'],
@@ -107,16 +127,17 @@ if ($adminrulecheck['rule'] != "administrator") {
     ]);
     $limitedRoleCallbacks = ["admin", "agentlistusers", "alllistusers", "backlistuser", "balanceuserlist", "cartuserlist", "listrefral", "searchorder", "searchuser", "stat_all_bot", "zerobalance"];
     $limitedRoleCallbackPrefixes = [
-        "Confirm_pay_", "Response_", "acceptblock_", "addbalamceuser_", "addbalanceuser_", "affiliates-", "agenttypshowlist_",
-        "banuserlist_", "blockuserfake_", "carduserhide-", "changeloclimitbyuser_", "changestatusadmin_", "confirmaccountdisableadmin_",
-        "confirmchannel-", "confirmnumber_", "confirmremovefulls-", "confirmserivceadmin-", "disableconfig-", "extendadmin_", "hidepanel_",
+        "Confirm_pay_", "Response_", "acceptblock_", "affiliates-", "agenttypshowlist_",
+        "carduserhide-", "changeloclimitbyuser_", "changestatusadmin_", "confirmaccountdisableadmin_",
+        "confirmchannel-", "confirmnumber_", "confirmserivceadmin-", "disableconfig-", "extendadmin_", "hidepanel_",
         "limitusertest_", "lowbalanceuser_", "manageinvoice_", "manageuser_", "next_pageinvoice_", "next_pageuseragent_",
         "previous_pageinvoice_", "previous_pageuseragent_", "reject_pay_", "removeaffiliate-", "removeaffiliateuser-", "removebotsell_",
-        "removefull-", "removehide_", "removeservice-", "removeserviceandback-", "sendmessageuser_", "settimepricesrc_", "setvolumesrc_",
+        "removehide_", "sendmessageuser_", "settimepricesrc_", "setvolumesrc_",
         "showcarduser-", "statuscronuser-", "unbanuserr_", "unverify-", "updateinfouser_", "verify_", "vieworderuser_", "viewpaymentuser_",
+        "adm_svc_sub_", "adm_svc_toggle_", "adm_svc_revoke_",
     ];
     $limitedRoleSteps = [
-        "GetusernameconfigAndOrdedrs", "addbalancemanual", "addbalancemanualnote", "addbalanceuser", "addbalanceusercurrent", "adddecriptionblock", "get_number_limit",
+        "GetusernameconfigAndOrdedrs", "adddecriptionblock", "get_number_limit",
         "getlimitchangenewbyuser", "getmessageAsAdmin", "getpanelhidebotsaz", "getpricetimesrc", "getpricevolumesrc", "getremovehidepanel",
         "gettimecustomvolomforextendadmin", "getuserhide", "getvolumecustomuserforextendadmin", "reject-dec", "sendmessagetext",
         "sendmessagetid", "show_info",
@@ -1853,12 +1874,18 @@ elseif ($datain == "systemsms") {
             [['text' => $textbotlang['keyboard']['authenticateUser'], 'callback_data' => "verify_" . $id_user], ['text' => $textbotlang['keyboard']['unauthUser'], 'callback_data' => "unverify-" . $id_user]],
             [['text' => $textbotlang['keyboard']['deactivateCard'], 'callback_data' => "carduserhide-" . $id_user]],
             [['text' => $textbotlang['keyboard']['addOrder'], 'callback_data' => "addordermanualـ" . $id_user], ['text' => $textbotlang['keyboard']['testAccountLimit'], 'callback_data' => "limitusertest_" . $id_user]],
-            [['text' => $textbotlang['Admin']['manageUser']['viewPaymentUser'], 'callback_data' => "viewpaymentuser_" . $id_user], ['text' => $textbotlang['keyboard']['transferAccount'], 'callback_data' => "transferaccount_" . $id_user]],
+            [['text' => $textbotlang['Admin']['manageUser']['viewPaymentUser'], 'callback_data' => "viewpaymentuser_" . $id_user]],
             [['text' => $textbotlang['keyboard']['deactivateAccount'], 'callback_data' => "disableconfig-" . $id_user], ['text' => $textbotlang['keyboard']['activateAccount'], 'callback_data' => "activeconfig-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['verifyChannelMembership'], 'callback_data' => "confirmchannel-" . $id_user], ['text' => $textbotlang['keyboard']['zeroBalance'], 'callback_data' => "zerobalance-" . $id_user]],
+            [['text' => $textbotlang['keyboard']['verifyChannelMembership'], 'callback_data' => "confirmchannel-" . $id_user]],
             [['text' => $textbotlang['keyboard']['cronMessageStatus'], 'callback_data' => "statuscronuser-" . $id_user]],
         ]
     ];
+    if ($adminrulecheck['rule'] == "administrator") {
+        $keyboardmanage['inline_keyboard'][] = [
+            ['text' => $textbotlang['keyboard']['transferAccount'], 'callback_data' => "transferaccount_" . $id_user],
+            ['text' => $textbotlang['keyboard']['zeroBalance'], 'callback_data' => "zerobalance-" . $id_user],
+        ];
+    }
     if ($user['agent'] == "n2")
         $keyboardmanage['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['agentPurchaseCap'], 'callback_data' => "maxbuyagent_" . $id_user]];
     if ($user['agent'] != "f") {
@@ -3432,16 +3459,26 @@ elseif ($datain == "systemsms") {
     update("user", "affiliatescount", "0", "id", $iduser);
     update("user", "affiliates", "0", "affiliates", $iduser);
     sendmessage($from_id, $textbotlang['Admin']['affiliates']['referralsDeleted'], $keyboardadmin, 'HTML');
-} elseif (preg_match('/removeservice-(.*)/', $datain, $dataget)) {
+} elseif (preg_match('/^removeservice-(.+)$/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
+    $idInv = $dataget[1];
+    $confirmKb = json_encode([
+        'inline_keyboard' => [
+            [['text' => '✅ تایید نهایی حذف سرویس از پنل', 'callback_data' => 'confirmremoveservice-' . $idInv, 'style' => 'danger']],
+            [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => 'manageinvoice_' . $idInv, 'style' => 'primary']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    Editmessagetext($from_id, $message_id, "⚠️ <b>تایید حذف سرویس</b>\n\nآیا مطمئن هستید که فاکتور <code>" . htmlspecialchars($idInv, ENT_QUOTES, 'UTF-8') . "</code> از پنل حذف شود؟ این عمل غیرقابل بازگشت است.", $confirmKb);
+} elseif (preg_match('/^confirmremoveservice-(.+)$/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $username = $dataget[1];
     $info_product = select("invoice", "*", "id_invoice", $username, "select");
-    $DataUserOut = $ManagePanel->DataUser($info_product['Service_location'], $info_product['username']);
-    $ManagePanel->RemoveUser($info_product['Service_location'], $info_product['username']);
-    update('invoice', 'status', 'removebyadmin', 'id_invoice', $username);
+    if ($info_product) {
+        $ManagePanel->RemoveUser($info_product['Service_location'], $info_product['username']);
+        update('invoice', 'status', 'removebyadmin', 'id_invoice', $username);
+    }
     sendmessage($from_id, $textbotlang['Admin']['manageUser']['removedService'], $keyboardadmin, 'HTML');
     Editmessagetext($from_id, $message_id, $text_inline, json_encode(['inline_keyboard' => []]));
     step('home', $from_id);
-} elseif (preg_match('/removeserviceandback-(\w+)/', $datain, $dataget) && ($adminrulecheck['rule'] == "administrator" || $adminrulecheck['rule'] == "Seller")) {
+} elseif (preg_match('/^removeserviceandback-(\w+)$/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $username = $dataget[1];
     $info_product = select("invoice", "*", "id_invoice", $username, "select");
     $DataUserOut = $ManagePanel->DataUser($info_product['Service_location'], $info_product['username']);
@@ -3945,16 +3982,28 @@ elseif ($datain == "systemsms") {
     $keyboardlists = [
         'inline_keyboard' => [],
     ];
+    $invId = (string) $OrderUser['id_invoice'];
     $keyboardlists['inline_keyboard'][] = [
-        ['text' => $textbotlang['keyboard']['refresh'], 'callback_data' => "manageinvoice_" . $OrderUser['id_invoice']],
+        ['text' => $textbotlang['keyboard']['refresh'], 'callback_data' => "manageinvoice_" . $invId, 'style' => 'primary'],
+        ['text' => '🔗 لینک اشتراک / QR', 'callback_data' => "adm_svc_sub_" . $invId, 'style' => 'primary'],
     ];
     $keyboardlists['inline_keyboard'][] = [
-        ['text' => $textbotlang['Admin']['manageUser']['removeService'], 'callback_data' => "removeservice-" . $OrderUser['id_invoice']],
-        ['text' => $textbotlang['Admin']['manageUser']['removeServiceAndBack'], 'callback_data' => "removeserviceandback-" . $OrderUser['id_invoice']],
+        ['text' => '🔄 تمدید / افزودن حجم', 'callback_data' => "extendadmin_" . $invId, 'style' => 'success'],
+        ['text' => '⏸ فعال/غیرفعال‌سازی', 'callback_data' => "adm_svc_toggle_" . $invId, 'style' => 'success'],
     ];
     $keyboardlists['inline_keyboard'][] = [
-        ['text' => $textbotlang['keyboard']['deleteServiceFull'], 'callback_data' => "removefull-" . $OrderUser['id_invoice']],
+        ['text' => '♻️ ریست لینک اشتراک', 'callback_data' => "adm_svc_revoke_" . $invId, 'style' => 'primary'],
+        ['text' => '👤 اطلاعات کاربر', 'callback_data' => "manageuser_" . $OrderUser['id_user'], 'style' => 'primary'],
     ];
+    if ($adminrulecheck['rule'] == "administrator") {
+        $keyboardlists['inline_keyboard'][] = [
+            ['text' => $textbotlang['Admin']['manageUser']['removeService'], 'callback_data' => "removeservice-" . $invId, 'style' => 'danger'],
+            ['text' => $textbotlang['Admin']['manageUser']['removeServiceAndBack'], 'callback_data' => "removeserviceandback-" . $invId, 'style' => 'danger'],
+        ];
+        $keyboardlists['inline_keyboard'][] = [
+            ['text' => $textbotlang['keyboard']['deleteServiceFull'], 'callback_data' => "removefull-" . $invId, 'style' => 'danger'],
+        ];
+    }
     if (isset($OrderUser['time_sell'])) {
         $datatime = jdate('Y/m/d H:i:s', $OrderUser['time_sell']);
     } else {
@@ -8672,7 +8721,37 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
         update("invoice", "Status", "disablebyadmin", "id_invoice", $nameloc['id_invoice']);
         Editmessagetext($from_id, $message_id, $textbotlang['users']['status']['disabledconfig'], $bakinfos);
     }
-} elseif (preg_match('/removefull-(.*)/', $datain, $dataget)) {
+} elseif (preg_match('/^adm_svc_sub_(\w+)$/', $datain, $dataget)) {
+    $inv = select("invoice", "*", "id_invoice", $dataget[1], "select");
+    if ($inv) {
+        $du = $ManagePanel->DataUser($inv['Service_location'], $inv['username']);
+        $sub = (string) ($du['subscription_url'] ?? '');
+        $msg = $sub !== ''
+            ? "🔗 <b>لینک اشتراک سرویس <code>" . htmlspecialchars($inv['username'], ENT_QUOTES, 'UTF-8') . "</code>:</b>\n<code>" . htmlspecialchars($sub, ENT_QUOTES, 'UTF-8') . "</code>"
+            : "❌ لینک اشتراک از پنل دریافت نشد.";
+        sendmessage($from_id, $msg, null, 'HTML');
+    }
+} elseif (preg_match('/^adm_svc_toggle_(\w+)$/', $datain, $dataget)) {
+    $inv = select("invoice", "*", "id_invoice", $dataget[1], "select");
+    if ($inv) {
+        $du = $ManagePanel->DataUser($inv['Service_location'], $inv['username']);
+        $st = strtolower((string) ($du['status'] ?? 'active'));
+        if ($st === 'disabled') {
+            $ManagePanel->Modifyuser($inv['username'], $inv['Service_location'], ['status' => 'active']);
+            sendmessage($from_id, "✅ سرویس <code>" . htmlspecialchars($inv['username'], ENT_QUOTES, 'UTF-8') . "</code> فعال شد.", null, 'HTML');
+        } else {
+            $ManagePanel->Modifyuser($inv['username'], $inv['Service_location'], ['status' => 'disabled']);
+            sendmessage($from_id, "⏸ سرویس <code>" . htmlspecialchars($inv['username'], ENT_QUOTES, 'UTF-8') . "</code> موقتاً غیرفعال شد.", null, 'HTML');
+        }
+    }
+} elseif (preg_match('/^adm_svc_revoke_(\w+)$/', $datain, $dataget)) {
+    $inv = select("invoice", "*", "id_invoice", $dataget[1], "select");
+    if ($inv) {
+        $rev = $ManagePanel->Revoke_sub($inv['Service_location'], $inv['username']);
+        $newSub = (string) ($rev['subscription_url'] ?? '');
+        sendmessage($from_id, "♻️ لینک اشتراک <code>" . htmlspecialchars($inv['username'], ENT_QUOTES, 'UTF-8') . "</code> ریست شد." . ($newSub !== '' ? "\n\n<code>" . htmlspecialchars($newSub, ENT_QUOTES, 'UTF-8') . "</code>" : ''), null, 'HTML');
+    }
+} elseif (preg_match('/removefull-(.*)/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $id_invoice = $dataget[1];
     $bakinfos = json_encode([
         'inline_keyboard' => [
@@ -8685,7 +8764,7 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
         ]
     ]);
     Editmessagetext($from_id, $message_id, $textbotlang['Admin']['order']['confirmDeleteFromDb'], $bakinfos);
-} elseif (preg_match('/confirmremovefulls-(.*)/', $datain, $dataget)) {
+} elseif (preg_match('/confirmremovefulls-(.*)/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $id_invoice = $dataget[1];
     $invocie = select("invoice", "*", "id_invoice", $id_invoice, "select");
     $stmt = $pdo->prepare("DELETE FROM invoice WHERE id_invoice = :id_invoice");

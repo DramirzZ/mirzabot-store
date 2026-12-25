@@ -244,8 +244,20 @@ function bot_has_active_discount_codes(PDO $pdo): bool
 }
 
 /**
- * P1.7: Complete RBAC helper for receipt_approver across admin.php.
+ * P1.7: Complete RBAC helpers across index.php & admin.php.
  */
+function admin_is_super(PDO $pdo, $fromId): bool
+{
+    try {
+        $st = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
+        $st->execute([(string) $fromId]);
+        $rule = strtolower(trim((string) $st->fetchColumn()));
+        return $rule === 'administrator';
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
 function admin_role_allows_action(string $role, string $action): bool
 {
     $role = strtolower(trim($role));
@@ -254,8 +266,7 @@ function admin_role_allows_action(string $role, string $action): bool
     }
     if ($role === 'receipt_approver') {
         $allowedPrefixes = [
-            'Confirm_pay_', 'reject_pay_', 'addbalamceuser_', 'blockuserfake_',
-            'refund_adm_', 'refund_exec_', 'pending_receipts',
+            'Confirm_pay_', 'reject_pay_', 'pending_receipts',
         ];
         foreach ($allowedPrefixes as $prefix) {
             if (str_starts_with($action, $prefix) || $action === $prefix) {

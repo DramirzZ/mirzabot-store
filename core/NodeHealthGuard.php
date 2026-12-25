@@ -15,6 +15,17 @@ function node_health_auto_pause_enabled(): bool
     return false;
 }
 
+function node_health_fail_threshold(int $fallback = 3): int
+{
+    if (function_exists('config_get')) {
+        $v = (int) config_get('setting', 'auto_pause_fail_threshold', (string) $fallback);
+        if ($v >= 1 && $v <= 20) {
+            return $v;
+        }
+    }
+    return max(1, $fallback);
+}
+
 /**
  * Update node_pause_state from latest watchdog probe results.
  *
@@ -24,6 +35,7 @@ function node_health_sync_from_probes(PDO $pdo, array $probeResults, int $failTh
 {
     $now = $now ?? time();
     $autoPause = node_health_auto_pause_enabled();
+    $failThreshold = node_health_fail_threshold($failThreshold);
     $summary = ['updated' => 0, 'paused' => 0, 'resumed' => 0];
 
     foreach ($probeResults as $r) {
@@ -51,6 +63,18 @@ function node_health_sync_from_probes(PDO $pdo, array $probeResults, int $failTh
                 $isPaused = 1;
                 $pausedAt = $now;
                 $summary['paused']++;
+                try {
+                    $pdo->prepare("UPDATE marzban_panel SET status = 'inactive' WHERE id = ? AND status = 'active'")->execute([$pid]);
+                } catch (Throwable $e) {
+                }
+                if (function_exists('telegram') && function_exists('config_get')) {
+                    $chan = (string) config_get('setting', 'Channel_Report', '');
+                    $errTopic = config_get('topic', 'errorreport');
+                    $alertMsg = "🚨 <b>غیرفعال‌سازی خودکار پنل قطع‌شده</b>\n\n🖥 پنل: <b>" . htmlspecialchars($pname, ENT_QUOTES, 'UTF-8') . "</b>\n❌ تعداد خطاهای متوالی: <b>{$failures}</b>\n⏸ وضعیت پنل به‌صورت خودکار غیرفعال شد و پس از اتصال مجدد دوباره فعال می‌شود.";
+                    if ($chan !== '') {
+                        telegram('sendmessage', ['chat_id' => $chan, 'message_thread_id' => $errTopic ?: null, 'text' => $alertMsg, 'parse_mode' => 'HTML']);
+                    }
+                }
             }
         } elseif ($status === 'up' || $status === 'degraded') {
             $failures = 0;
@@ -58,6 +82,18 @@ function node_health_sync_from_probes(PDO $pdo, array $probeResults, int $failTh
                 $isPaused = 0;
                 $resumedAt = $now;
                 $summary['resumed']++;
+                try {
+                    $pdo->prepare("UPDATE marzban_panel SET status = 'active' WHERE id = ? AND status = 'inactive'")->execute([$pid]);
+                } catch (Throwable $e) {
+                }
+                if (function_exists('telegram') && function_exists('config_get')) {
+                    $chan = (string) config_get('setting', 'Channel_Report', '');
+                    $errTopic = config_get('topic', 'errorreport');
+                    $okMsg = "✅ <b>بازگشت خودکار پنل</b>\n\n🖥 پنل <b>" . htmlspecialchars($pname, ENT_QUOTES, 'UTF-8') . "</b> دوباره آنلاین شد و وضعیت آن به <b>فعال</b> بازگشت.";
+                    if ($chan !== '') {
+                        telegram('sendmessage', ['chat_id' => $chan, 'message_thread_id' => $errTopic ?: null, 'text' => $okMsg, 'parse_mode' => 'HTML']);
+                    }
+                }
             }
         }
 

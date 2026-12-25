@@ -203,7 +203,7 @@ $keyboardPanel = json_encode([
 if ($adminrulecheck['rule'] == "administrator") {
     $keyboardadmin = json_encode([
         'keyboard' => [
-            [['text' => $textbotlang['Admin']['Status']['btn']]],
+            [['text' => $textbotlang['Admin']['Status']['btn']], ['text' => '⚡ ساخت اکانت فوری']],
             [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
             [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
             [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
@@ -220,7 +220,7 @@ if ($adminrulecheck['rule'] == "administrator") {
 if ($adminrulecheck['rule'] == "Seller") {
     $keyboardadmin = json_encode([
         'keyboard' => [
-            [['text' => $textbotlang['Admin']['Status']['btn']]],
+            [['text' => $textbotlang['Admin']['Status']['btn']], ['text' => '⚡ ساخت اکانت فوری']],
             [['text' => $textbotlang['keyboard']['manageUser']]],
             [['text' => $textbotlang['users']['backbtn']]]
         ],
@@ -231,6 +231,15 @@ if ($adminrulecheck['rule'] == "support") {
     $keyboardadmin = json_encode([
         'keyboard' => [
             [['text' => $textbotlang['keyboard']['manageUser']]],
+            [['text' => $textbotlang['users']['backbtn']]]
+        ],
+        'resize_keyboard' => true
+    ]);
+}
+if ($adminrulecheck['rule'] == "receipt_approver") {
+    $keyboardadmin = json_encode([
+        'keyboard' => [
+            [['text' => $textbotlang['keyboard']['pendingReceipts']]],
             [['text' => $textbotlang['users']['backbtn']]]
         ],
         'resize_keyboard' => true

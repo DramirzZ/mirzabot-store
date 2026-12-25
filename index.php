@@ -1515,10 +1515,10 @@ if ($datain == "start" || $text == "start") {
             if ($cbPrefix === 'config_' && isset($marzban['show_config_btn']) && (int) $marzban['show_config_btn'] === 0) {
                 continue;
             }
-            if ($cbPrefix === 'sublink_' && isset($marzban['show_sub_btn']) && (int) $marzban['show_sub_btn'] === 0) {
+            if ($cbPrefix === 'subscriptionurl_' && isset($marzban['show_sub_btn']) && (int) $marzban['show_sub_btn'] === 0) {
                 continue;
             }
-            if ($cbPrefix === 'removeauto-' && (string) ($setting['hide_stop_service_btn'] ?? '0') === '1') {
+            if ($cbPrefix === 'changestatus_' && (string) ($setting['hide_stop_service_btn'] ?? '0') === '1') {
                 continue;
             }
             $tempArray[] = ['text' => $keyboardtext['text'], 'callback_data' => $keyboardtext['callback_data'] . $username];
@@ -1735,7 +1735,7 @@ if ($datain == "start" || $text == "start") {
     );
     return;
 } elseif (preg_match('/^refund_adm_reject_(\w+)$/', (string) $datain, $rm)) {
-    if (!in_array($from_id, $admin_ids)) {
+    if (!admin_is_super($pdo, $from_id)) {
         return;
     }
     $id_invoice = $rm[1];
@@ -1749,7 +1749,7 @@ if ($datain == "start" || $text == "start") {
     }
     return;
 } elseif (preg_match('/^refund_adm_approve_(\w+)$/', (string) $datain, $rm)) {
-    if (!in_array($from_id, $admin_ids)) {
+    if (!admin_is_super($pdo, $from_id)) {
         return;
     }
     $id_invoice = $rm[1];
@@ -1776,7 +1776,7 @@ if ($datain == "start" || $text == "start") {
     Editmessagetext($targetChat, $message_id, $choiceTxt, $choiceKb);
     return;
 } elseif (preg_match('/^refund_exec_(full|zero)_(\w+)$/', (string) $datain, $rm)) {
-    if (!in_array($from_id, $admin_ids)) {
+    if (!admin_is_super($pdo, $from_id)) {
         return;
     }
     $mode = $rm[1];
@@ -1802,7 +1802,7 @@ if ($datain == "start" || $text == "start") {
     sendmessage($nameloc['id_user'], $userMsg, null, 'HTML');
     return;
 } elseif (preg_match('/^refund_exec_custom_(\w+)$/', (string) $datain, $rm)) {
-    if (!in_array($from_id, $admin_ids)) {
+    if (!admin_is_super($pdo, $from_id)) {
         return;
     }
     $id_invoice = $rm[1];
@@ -1822,7 +1822,7 @@ if ($datain == "start" || $text == "start") {
     $priceFmt = number_format((int) ($nameloc['price_product'] ?? 0));
     sendmessage($from_id, "✏️ <b>مبلغ بازگشت وجه دلخواه</b>\n\n🔑 سرویس: <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code>\n💰 مبلغ پرداختی کاربر: <b>{$priceFmt} تومان</b>\n\nلطفاً مبلغی که می‌خواهید به کیف پول کاربر برگردد را به <b>تومان</b> (فقط عدد) ارسال کنید:", null, 'HTML');
     return;
-} elseif ($user['step'] === 'admin_refund_custom_amount' && in_array($from_id, $admin_ids)) {
+} elseif ($user['step'] === 'admin_refund_custom_amount' && admin_is_super($pdo, $from_id)) {
     $cleanAmt = strtr(trim((string) $text), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',','=>'',' '=>'']);
     if (!ctype_digit($cleanAmt)) {
         sendmessage($from_id, '❌ لطفاً فقط عدد معتبر به تومان وارد کنید (مثلاً 120000).', null, 'HTML');
@@ -5638,18 +5638,41 @@ if ($datain == "start" || $text == "start") {
     }
     if ($user['number'] == "none" && $setting['get_number'] == "onAuthenticationphone")
         return;
-    $minbalance = number_format(json_decode(config_get('pay', "minbalance"), true)[$user['agent']]);
-    $maxbalance = number_format(json_decode(config_get('pay', "maxbalance"), true)[$user['agent']]);
-    $bakinfos = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
-            ]
-        ]
-    ]);
+    $minbalanceNum = (int) (json_decode(config_get('pay', "minbalance"), true)[$user['agent']] ?? 0);
+    $maxbalanceNum = (int) (json_decode(config_get('pay', "maxbalance"), true)[$user['agent']] ?? 0);
+    $minbalance = number_format($minbalanceNum);
+    $maxbalance = number_format($maxbalanceNum);
+    $topupRows = [];
+    $presetRaw = trim((string) ($setting['wallet_preset_amounts'] ?? '50000,100000,200000,500000'));
+    if ($presetRaw !== '' && $presetRaw !== '0') {
+        $presets = array_values(array_filter(array_map(static fn($v) => (int) preg_replace('/\D/', '', (string) $v), explode(',', $presetRaw)), static fn($v) => $v >= $minbalanceNum && ($maxbalanceNum <= 0 || $v <= $maxbalanceNum)));
+        $tomanUnit = $textbotlang['common']['labels']['toman'] ?? '';
+        foreach (array_chunk(array_slice($presets, 0, 8), 2) as $pair) {
+            $row = [];
+            foreach ($pair as $amt) {
+                $row[] = ['text' => '💳 ' . number_format($amt) . ' ' . $tomanUnit, 'callback_data' => 'topup_preset_' . $amt, 'style' => 'success'];
+            }
+            $topupRows[] = $row;
+        }
+    }
+    $topupRows[] = [
+        ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
+    ];
+    $bakinfos = json_encode(['inline_keyboard' => $topupRows], JSON_UNESCAPED_UNICODE);
     Editmessagetext($from_id, $message_id, sprintf($textbotlang['users']['Balance']['enterAmount'], $minbalance, $maxbalance), $bakinfos, 'HTML');
     step('getprice', $from_id);
     update("user", 'Processing_value', $message_id, "id", $from_id);
+} elseif (preg_match('/^topup_preset_(\d+)$/', (string) $datain, $tpm)) {
+    $presetAmt = (int) $tpm[1];
+    $minbalance = (int) (json_decode(config_get('pay', "minbalance"), true)[$user['agent']] ?? 0);
+    $maxbalance = (int) (json_decode(config_get('pay', "maxbalance"), true)[$user['agent']] ?? 0);
+    if ($presetAmt < $minbalance || ($maxbalance > 0 && $presetAmt > $maxbalance)) {
+        sendmessage($from_id, sprintf($textbotlang['users']['Balance']['amountRangeError'], number_format($minbalance), number_format($maxbalance)), null, 'HTML');
+        return;
+    }
+    update("user", "Processing_value", (string) $presetAmt, "id", $from_id);
+    step('get_step_payment', $from_id);
+    Editmessagetext($from_id, $message_id, $textbotlang['users']['Balance']['selectGateway'], $step_payment);
 } elseif ($user['step'] == "getprice") {
     deletemessage($from_id, $user['Processing_value']);
     if (!ctype_digit((string) $text))
@@ -5775,12 +5798,16 @@ if ($datain == "start" || $text == "start") {
                 sendvideo($from_id, $data['videoid'], $data['text']);
             }
         }
-        $message_id = telegram('sendmessage', [
+        $cardPayload = [
             'chat_id' => $from_id,
             'text' => $textcart,
             'reply_markup' => $sendresidcart,
             'parse_mode' => "html",
-        ]);
+        ];
+        if ((string) ($setting['card_protect_content'] ?? '0') === '1') {
+            $cardPayload['protect_content'] = true;
+        }
+        $message_id = telegram('sendmessage', $cardPayload);
         updatePaymentMessageId($message_id, $randomString);
     } elseif ($datain == "aqayepardakht") {
         if ($user['Processing_value'] < 5000) {

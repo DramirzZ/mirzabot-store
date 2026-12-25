@@ -85,6 +85,9 @@ jobs:
           assert(bot_gateway_allowed_for_user([], "tetrapay", 10000, 20000, 100000) === false, "gateway min_amount failed");
           assert(admin_role_allows_action("receipt_approver", "Confirm_pay_1") === true, "receipt_approver allow failed");
           assert(admin_role_allows_action("receipt_approver", "delete_panel") === false, "receipt_approver deny failed");
+          assert(admin_role_allows_action("receipt_approver", "refund_adm_1") === false, "receipt_approver must not allow refund_adm_");
+          assert(admin_role_allows_action("receipt_approver", "addbalamceuser_1") === false, "receipt_approver must not allow addbalamceuser_");
+          assert(admin_role_allows_action("receipt_approver", "blockuserfake_1") === false, "receipt_approver must not allow blockuserfake_");
           // 7. 5-language bot_t() and Arabic pack coverage
           foreach (["fa", "en", "ar", "ru", "zh"] as $l) {
               assert(bot_t("sales_paused", $l) !== "" && bot_t("cat_no_discount", $l) !== "", "bot_t failed for $l");
