@@ -9064,6 +9064,78 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     }
 } elseif ($text == $textbotlang['keyboard']['manageCategory']) {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard_Category_manage, 'HTML');
+} elseif (($text === '🧪 سهمیه اکانت تست' || $datain === 'testlim_menu' || preg_match('/^testlim_(global|panel|cat)_([A-Za-z0-9_\-]+)_(inc|dec)$/', (string) $datain, $tlm)) && $adminrulecheck['rule'] == 'administrator') {
+    require_once __DIR__ . '/core/TestQuotaManager.php';
+    $cfg = test_quota_get_config();
+    if (!empty($tlm)) {
+        $tScope = $tlm[1];
+        $tKey = $tlm[2];
+        $delta = ($tlm[3] === 'inc') ? 1 : -1;
+        if ($tScope === 'global') {
+            $cfg['global_max'] = max(0, (int) $cfg['global_max'] + $delta);
+        } elseif ($tScope === 'panel') {
+            $cur = array_key_exists($tKey, $cfg['panels']) ? (int) $cfg['panels'][$tKey] : 1;
+            $cfg['panels'][$tKey] = max(0, $cur + $delta);
+        } elseif ($tScope === 'cat') {
+            $cur = array_key_exists($tKey, $cfg['categories']) ? (int) $cfg['categories'][$tKey] : 1;
+            $cfg['categories'][$tKey] = max(0, $cur + $delta);
+        }
+        test_quota_save_config($cfg);
+    }
+
+    $rows = [];
+    $gLbl = $cfg['global_max'] === 0 ? 'نامحدود (بر اساس هر سرویس)' : ($cfg['global_max'] . ' تست');
+    $rows[] = [
+        ['text' => '➖', 'callback_data' => 'testlim_global_all_dec', 'style' => 'danger'],
+        ['text' => "🌐 سقف کل: {$gLbl}", 'callback_data' => 'testlim_menu', 'style' => 'primary'],
+        ['text' => '➕', 'callback_data' => 'testlim_global_all_inc', 'style' => 'success'],
+    ];
+
+    $pRows = $pdo->query("SELECT code_panel, name_panel FROM marzban_panel WHERE status = 'active' ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($pRows as $pr) {
+        $pk = (string) $pr['code_panel'];
+        $val = array_key_exists($pk, $cfg['panels']) ? (int) $cfg['panels'][$pk] : 1;
+        $vTxt = $val === 0 ? '❌ بسته' : "{$val} تست";
+        $rows[] = [
+            ['text' => '➖', 'callback_data' => "testlim_panel_{$pk}_dec", 'style' => 'danger'],
+            ['text' => "⚡ {$pr['name_panel']}: {$vTxt}", 'callback_data' => 'testlim_menu', 'style' => $val > 0 ? 'success' : 'danger'],
+            ['text' => '➕', 'callback_data' => "testlim_panel_{$pk}_inc", 'style' => 'success'],
+        ];
+    }
+
+    $slParent = test_quota_singleloc_parent($pdo);
+    if ($slParent) {
+        $pid = (string) ((int) $slParent['id']);
+        $pVal = array_key_exists($pid, $cfg['categories']) ? (int) $cfg['categories'][$pid] : 1;
+        $pvTxt = $pVal === 0 ? '❌ بسته' : "{$pVal} تست";
+        $rows[] = [
+            ['text' => '➖', 'callback_data' => "testlim_cat_{$pid}_dec", 'style' => 'danger'],
+            ['text' => "📍 کل تک‌لوکیشن‌ها: {$pvTxt}", 'callback_data' => 'testlim_menu', 'style' => $pVal > 0 ? 'primary' : 'danger'],
+            ['text' => '➕', 'callback_data' => "testlim_cat_{$pid}_inc", 'style' => 'success'],
+        ];
+    }
+    foreach (test_quota_singleloc_countries($pdo) as $sc) {
+        $cid = (string) ((int) $sc['id']);
+        $cVal = array_key_exists($cid, $cfg['categories']) ? (int) $cfg['categories'][$cid] : 1;
+        $cvTxt = $cVal === 0 ? '❌ بسته' : "{$cVal} تست";
+        $rows[] = [
+            ['text' => '➖', 'callback_data' => "testlim_cat_{$cid}_dec", 'style' => 'danger'],
+            ['text' => "{$sc['remark']}: {$cvTxt}", 'callback_data' => 'testlim_menu', 'style' => $cVal > 0 ? 'success' : 'danger'],
+            ['text' => '➕', 'callback_data' => "testlim_cat_{$cid}_inc", 'style' => 'success'],
+        ];
+    }
+    $rows[] = [['text' => '🔙 بازگشت به منوی قبل', 'callback_data' => 'catctrl_back', 'style' => 'danger']];
+
+    $txt = "🧪 <b>مدیریت سهمیه اکانت تست (هر پنل و هر لوکیشن)</b>\n\n"
+        . "• <b>سقف کل = ۰</b> یعنی محدودیت فقط بر اساس سهمیه هر سرویس/کشور اعمال شود.\n"
+        . "• مقدار <b>۰ (❌ بسته)</b> برای هر سرویس یا کشور، تست آن بخش را می‌بندد.\n"
+        . "• حجم و مدت تست تک‌لوکیشن: <b>{$cfg['singleloc_mb']} مگابایت / {$cfg['singleloc_hours']} ساعت</b>";
+    $kb = json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
+    if ($datain === 'testlim_menu' || !empty($tlm)) {
+        Editmessagetext($from_id, $message_id, $txt, $kb);
+    } else {
+        sendmessage($from_id, $txt, $kb, 'HTML');
+    }
 } elseif (($text === '🎛 وضعیت فروش دسته‌بندی‌ها' || $datain === 'catctrl_list') && $adminrulecheck['rule'] == 'administrator') {
     $catList = $pdo->query("SELECT id, remark, parent_id, sales_status, hide_in_buy, allow_discount FROM category ORDER BY display_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
     $rows = [];

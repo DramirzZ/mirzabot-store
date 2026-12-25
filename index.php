@@ -3590,15 +3590,150 @@ if ($datain == "start" || $text == "start") {
     $type = "transfertouser";
     $price = "0";
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $price]);
+} elseif ($datain === 'usertest_singleloc') {
+    require_once __DIR__ . '/core/TestQuotaManager.php';
+    $countries = test_quota_singleloc_countries($pdo);
+    $tqCfg = test_quota_get_config();
+    $uLangT = (string) ($user['lang'] ?? 'fa');
+    if (empty($countries)) {
+        sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
+        return;
+    }
+    $rows = [];
+    $cur = [];
+    foreach ($countries as $c) {
+        $cur[] = ['text' => (string) $c['remark'], 'callback_data' => 'locationtest_cat_' . (int) $c['id'], 'style' => 'success'];
+        if (count($cur) === 2) {
+            $rows[] = $cur;
+            $cur = [];
+        }
+    }
+    if (!empty($cur)) {
+        $rows[] = $cur;
+    }
+    $rows[] = [['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'usertestbtn', 'style' => 'danger']];
+    $title = match ($uLangT) {
+        'en' => "📍 <b>Select a country for your free test ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h):</b>",
+        'ar' => "📍 <b>اختر الدولة لحساب التجربة ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h):</b>",
+        'ru' => "📍 <b>Выберите страну для теста ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}ч):</b>",
+        'zh' => "📍 <b>选择单地区测试节点（{$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h）：</b>",
+        default => "📍 <b>کشور مورد نظر برای دریافت اکانت تست تک‌لوکیشن ({$tqCfg['singleloc_mb']} مگابایت • 1 روزه) را انتخاب کنید:</b>",
+    };
+    Editmessagetext($from_id, $message_id, $title, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE));
+    return;
+} elseif (preg_match('/^locationtest_cat_(\d+)$/', (string) $datain, $slm)) {
+    require_once __DIR__ . '/core/TestQuotaManager.php';
+    $catId = (int) $slm[1];
+    $catRow = select('category', '*', 'id', $catId, 'select');
+    if (!is_array($catRow)) {
+        sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
+        return;
+    }
+    $prodStmt = $pdo->prepare("SELECT code_product, Location FROM product WHERE category = ? AND status_product != 'disable' ORDER BY is_custom_volume ASC, id ASC LIMIT 1");
+    $prodStmt->execute([(string) $catRow['remark']]);
+    $sampleProd = $prodStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$sampleProd) {
+        sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
+        return;
+    }
+    $marzban_list_get = select('marzban_panel', '*', 'name_panel', (string) $sampleProd['Location'], 'select');
+    if (!is_array($marzban_list_get) || ($marzban_list_get['status'] ?? '') !== 'active') {
+        sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
+        return;
+    }
+    if (!in_array($from_id, $admin_ids)) {
+        $qCheck = test_quota_check_user($pdo, (string) $from_id, (string) $marzban_list_get['name_panel'], (string) $marzban_list_get['code_panel'], $catRow);
+        if (!$qCheck['allowed']) {
+            $limMsg = ($qCheck['limit'] === 0)
+                ? '⛔ دریافت اکانت تست برای این دسته‌بندی غیرفعال است.'
+                : "⚠️ سقف دریافت اکانت تست شما برای این بخش ({$qCheck['used']}/{$qCheck['limit']}) تکمیل شده است.";
+            sendmessage($from_id, $limMsg, $keyboard_buy, 'HTML');
+            return;
+        }
+    }
+    deletemessage($from_id, $message_id);
+    $tqCfg = test_quota_get_config();
+    $testMb = (int) $tqCfg['singleloc_mb'];
+    $testHours = (int) $tqCfg['singleloc_hours'];
+    $randomString = bin2hex(random_bytes(4));
+    $username_ac = strtolower(generateUsername($from_id, $marzban_list_get['MethodUsername'], $user['username'], $randomString, 'sltest', $marzban_list_get['namecustom'], $user['namecustom']));
+    $DataUserOut = $ManagePanel->DataUser($marzban_list_get['name_panel'], $username_ac);
+    if (isset($DataUserOut['username']) || rowExists('invoice', 'username', $username_ac)) {
+        $username_ac = random_int(1000000, 9999999) . '_' . $username_ac;
+    }
+    $datac = [
+        'expire' => time() + ($testHours * 3600),
+        'data_limit' => $testMb * 1048576,
+        'from_id' => $from_id,
+        'username' => $username,
+        'type' => 'usertest',
+    ];
+    $invProdName = 'تست تک‌لوکیشن • ' . (string) $catRow['remark'];
+    $notifctions = json_encode(['volume' => false, 'time' => false]);
+    $insInv = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, notifctions) VALUES (?, ?, ?, ?, ?, ?, '0', ?, ?, 'active', ?)");
+    $insInv->execute([$from_id, $randomString, $username_ac, time(), $marzban_list_get['name_panel'], $invProdName, $testMb, $testHours, $notifctions]);
+    $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], (string) $sampleProd['code_product'], $username_ac, $datac);
+    if (!is_array($dataoutput) || empty($dataoutput['username'])) {
+        update('invoice', 'Status', 'Unsuccessful', 'id_invoice', $randomString);
+        sendmessage($from_id, $textbotlang['users']['usertest']['errorcreat'], $keyboard, 'HTML');
+        return;
+    }
+    $subLink = (string) ($dataoutput['subscription_url'] ?? '');
+    $text_test = "✅ <b>اکانت تست تک‌لوکیشن با موفقیت ایجاد شد</b>\n\n"
+        . "👤 نام کاربری: <code>{$username_ac}</code>\n"
+        . "📍 لوکیشن: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n"
+        . "⏳ مدت زمان: <b>{$testHours} ساعت (۱ روز)</b>\n"
+        . "📊 حجم سرویس: <b>{$testMb} مگابایت</b>\n\n"
+        . "🔗 لینک اتصال:\n<code>" . htmlspecialchars($subLink, ENT_QUOTES, 'UTF-8') . "</code>";
+    $kbDone = json_encode([
+        'inline_keyboard' => [
+            [['text' => '📚 مشاهده آموزش استفاده', 'callback_data' => 'helpbtn', 'style' => 'primary']],
+            [['text' => '🛍 خرید اشتراک اصلی', 'callback_data' => 'buy', 'style' => 'success']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    if ($subLink !== '' && function_exists('generateQRCode')) {
+        $qrFile = generateQRCode($subLink, __DIR__ . '/images.jpg');
+        if ($qrFile && is_file($qrFile)) {
+            telegram('sendPhoto', [
+                'chat_id' => $from_id,
+                'photo' => new CURLFile($qrFile),
+                'caption' => $text_test,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $kbDone,
+            ]);
+            @unlink($qrFile);
+        } else {
+            sendmessage($from_id, $text_test, $kbDone, 'HTML');
+        }
+    } else {
+        sendmessage($from_id, $text_test, $kbDone, 'HTML');
+    }
+    if (strlen((string) ($setting['Channel_Report'] ?? '')) > 0) {
+        telegram('sendmessage', [
+            'chat_id' => $setting['Channel_Report'],
+            'message_thread_id' => $reporttest ?: null,
+            'text' => "🧪 <b>اکانت تست تک‌لوکیشن ساخته شد</b>\n👤 کاربر: <code>{$from_id}</code> (@{$username})\n📍 کشور: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n🏷 نام کاربری: <code>{$username_ac}</code>\n📊 {$testMb}MB / {$testHours}h",
+            'parse_mode' => 'HTML',
+        ]);
+    }
+    return;
 } elseif ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $datain, $dataget) || $text == $textbotlang['textbot']['userTest'] || $datain == "usertestbtn" || $text == "usertest" || $text == "/free") {
+    require_once __DIR__ . '/core/TestQuotaManager.php';
     if (!check_active_btn($setting['keyboardmain'], "text_usertest")) {
         sendmessage($from_id, $textbotlang['users']['usertest']['unavailable'], null, 'HTML');
         return;
     }
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0 && !in_array($from_id, $admin_ids)) {
-        sendmessage($from_id, $textbotlang['users']['usertest']['limitwarning'], $keyboard_buy, 'html');
-        return;
+    $tqCfgMain = test_quota_get_config();
+    if ($tqCfgMain['global_max'] > 0 && !in_array($from_id, $admin_ids)) {
+        $gCntStmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND CAST(price_product AS UNSIGNED) = 0 AND Status != 'Unsuccessful'");
+        $gCntStmt->execute([$from_id]);
+        if ((int) $gCntStmt->fetchColumn() >= $tqCfgMain['global_max']) {
+            sendmessage($from_id, $textbotlang['users']['usertest']['limitwarning'], $keyboard_buy, 'html');
+            return;
+        }
+    } elseif ($userlimit['limit_usertest'] <= 0 && !in_array($from_id, $admin_ids) && $tqCfgMain['global_max'] === 0) {
+        // global_max=0 means rely on per-panel/per-category limits below
     }
     if ($setting['get_number'] == "onAuthenticationphone" && $user['step'] != "get_number" && $user['number'] == "none") {
         sendmessage($from_id, $textbotlang['users']['number']['confirming'], $request_contact, 'HTML');
@@ -3630,6 +3765,16 @@ if ($datain == "start" || $text == "start") {
     if ($marzban_list_get == false || ($marzban_list_get['status'] ?? '') !== 'active' || $marzban_list_get['TestAccount'] != "ONTestAccount" || in_array($from_id, json_decode($marzban_list_get['hide_user'] ?? '[]', true) ?: [])) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
+    }
+    if (!in_array($from_id, $admin_ids)) {
+        $qPanelCheck = test_quota_check_user($pdo, (string) $from_id, (string) $marzban_list_get['name_panel'], (string) $marzban_list_get['code_panel'], null);
+        if (!$qPanelCheck['allowed']) {
+            $limMsg = ($qPanelCheck['limit'] === 0)
+                ? '⛔ دریافت اکانت تست برای این سرویس غیرفعال است.'
+                : "⚠️ سقف دریافت اکانت تست شما برای این سرویس ({$qPanelCheck['used']}/{$qPanelCheck['limit']}) تکمیل شده است.";
+            sendmessage($from_id, $limMsg, $keyboard_buy, 'HTML');
+            return;
+        }
     }
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customUsername', 'customUsernameRandom'], true)) {
         if ($user['step'] != "createusertest") {
