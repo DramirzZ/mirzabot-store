@@ -74,7 +74,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
   $bt = $textbotlang['panel'];
   $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
   $op = (string) ($_POST['op'] ?? '');
-  $val = trim((string) ($_POST['value'] ?? ''));
+  $valRaw = trim((string) ($_POST['value'] ?? ''));
+  $valNorm = strtr($valRaw, [
+    '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+    '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+    '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+    '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    '−' => '-', '–' => '-', ',' => '', '٬' => '',
+  ]);
+  $roundStep = (int) ($_POST['round_step'] ?? 0);
+  if (!in_array($roundStep, [0, 1000, 5000, 10000], true)) {
+    $roundStep = 0;
+  }
+  $roundPrice = static function (float $amount) use ($roundStep): int {
+    $p = max(0, (int) round($amount));
+    if ($roundStep > 0 && $p > 0) {
+      $p = (int) (round($p / $roundStep) * $roundStep);
+    }
+    return max(0, $p);
+  };
   $textOps = ['category' => 'category', 'agent' => 'agent', 'location' => 'Location'];
   $fail = function ($msg) {
     flash('error', $msg);
@@ -82,31 +100,134 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
     exit;
   };
   try {
+    if ($op === 'migrate_panel') {
+      $srcPanel = trim((string) ($_POST['source_panel'] ?? ''));
+      if ($srcPanel === '' || $valRaw === '') {
+        $fail('لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.');
+      }
+      if ($srcPanel === $valRaw) {
+        $fail('پنل مبدأ و پنل مقصد نمی‌توانند یکسان باشند.');
+      }
+      $stmt = $pdo->prepare("UPDATE product SET Location = ? WHERE Location = ?");
+      $stmt->execute([$valRaw, $srcPanel]);
+      $affected = $stmt->rowCount();
+      if (function_exists('clearSelectCache')) {
+        clearSelectCache('product');
+      }
+      flash('success', "انتقال کامل شد: {$affected} پلن از «{$srcPanel}» به «{$valRaw}» منتقل شد.");
+      header('Location: product.php');
+      exit;
+    }
+
     if (!$ids) {
       $fail($bt['bulkErrNone']);
     }
     $in = implode(',', array_fill(0, count($ids), '?'));
+    $affected = count($ids);
+
     if (isset($textOps[$op])) {
-      if ($op === 'agent' && !in_array($val, ['f', 'n', 'n2'], true)) { $fail($bt['bulkErrAgent']); }
-      db_query($pdo, "UPDATE product SET {$textOps[$op]} = ? WHERE id IN ($in)", array_merge([$val], $ids));
+      if ($op === 'agent' && !in_array($valRaw, ['f', 'n', 'n2'], true)) {
+        $fail($bt['bulkErrAgent']);
+      }
+      db_query($pdo, "UPDATE product SET {$textOps[$op]} = ? WHERE id IN ($in)", array_merge([$valRaw], $ids));
     } elseif ($op === 'status') {
-      db_query($pdo, "UPDATE product SET status_product = ? WHERE id IN ($in)", array_merge([$val === 'disable' ? 'disable' : 'active'], $ids));
+      db_query($pdo, "UPDATE product SET status_product = ? WHERE id IN ($in)", array_merge([$valRaw === 'disable' ? 'disable' : 'active'], $ids));
     } elseif ($op === 'price_percent') {
-      if (!preg_match('/^-?\d{1,3}(\.\d+)?$/', $val) || (float) $val <= -100) { $fail($bt['bulkErrPercent']); }
+      if (!preg_match('/^[+-]?\d{1,4}(\.\d+)?$/', $valNorm) || (float) $valNorm <= -100 || (float) $valNorm > 1000) {
+        $fail($bt['bulkErrPercent']);
+      }
+      $pct = (float) $valNorm;
       $sel = $pdo->prepare("SELECT id, price_product FROM product WHERE id IN ($in)");
       $sel->execute($ids);
       $upd = $pdo->prepare("UPDATE product SET price_product = ? WHERE id = ?");
       $pdo->beginTransaction();
       foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $priceRow) {
-        $upd->execute([(string) max(0, (int) round(floatval($priceRow['price_product']) * (1 + (float) $val / 100))), $priceRow['id']]);
+        $newPrice = $roundPrice(floatval($priceRow['price_product']) * (1 + $pct / 100));
+        $upd->execute([(string) $newPrice, $priceRow['id']]);
       }
       $pdo->commit();
+    } elseif ($op === 'price_delta') {
+      if (!preg_match('/^[+-]?\d+$/', $valNorm)) {
+        $fail('مبلغ تغییر قیمت نامعتبر است (مثلاً 10000 یا -5000).');
+      }
+      $delta = (int) $valNorm;
+      $sel = $pdo->prepare("SELECT id, price_product FROM product WHERE id IN ($in)");
+      $sel->execute($ids);
+      $upd = $pdo->prepare("UPDATE product SET price_product = ? WHERE id = ?");
+      $pdo->beginTransaction();
+      foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $priceRow) {
+        $newPrice = $roundPrice(floatval($priceRow['price_product']) + $delta);
+        $upd->execute([(string) $newPrice, $priceRow['id']]);
+      }
+      $pdo->commit();
+    } elseif ($op === 'price_set') {
+      if (!preg_match('/^\d+$/', $valNorm)) {
+        $fail('قیمت ثابت باید عدد صحیح غیرمنفی باشد.');
+      }
+      db_query($pdo, "UPDATE product SET price_product = ? WHERE id IN ($in)", array_merge([(string) max(0, (int) $valNorm)], $ids));
+    } elseif ($op === 'volume_set') {
+      $volStr = $parseDecimalVol($valRaw);
+      db_query($pdo, "UPDATE product SET Volume_constraint = ?, is_custom_volume = 0 WHERE id IN ($in)", array_merge([$volStr], $ids));
+    } elseif ($op === 'time_set') {
+      if (!preg_match('/^\d+$/', $valNorm)) {
+        $fail('مدت زمان باید عدد صحیح غیرمنفی (برحسب روز) باشد.');
+      }
+      db_query($pdo, "UPDATE product SET Service_time = ? WHERE id IN ($in)", array_merge([(int) $valNorm], $ids));
+    } elseif ($op === 'clone_to_panel') {
+      if ($valRaw === '') {
+        $fail('لطفاً پنل مقصد را انتخاب کنید.');
+      }
+      $suffix = trim((string) ($_POST['clone_suffix'] ?? ''));
+      $sel = $pdo->prepare("SELECT * FROM product WHERE id IN ($in) ORDER BY display_order, id");
+      $sel->execute($ids);
+      $rowsToClone = $sel->fetchAll(PDO::FETCH_ASSOC);
+      $ins = $pdo->prepare(
+        "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,note,data_limit_reset,one_buy_status,inbounds,proxies,category,hide_panel,status_product,calendar_reset_day,limit_ip,is_custom_volume,min_volume,max_volume)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+      );
+      $updOrd = $pdo->prepare("UPDATE product SET display_order = ? WHERE id = ?");
+      $pdo->beginTransaction();
+      $cloned = 0;
+      foreach ($rowsToClone as $row) {
+        $newCode = bin2hex(random_bytes(3));
+        $newName = trim((string) $row['name_product'] . ($suffix !== '' ? ' ' . $suffix : ''));
+        $ins->execute([
+          $newName,
+          $newCode,
+          $row['price_product'],
+          $row['Volume_constraint'],
+          $row['Service_time'],
+          $valRaw,
+          $row['agent'],
+          $row['note'],
+          $row['data_limit_reset'] ?? 'no_reset',
+          $row['one_buy_status'] ?? '0',
+          $row['inbounds'] ?? null,
+          $row['proxies'] ?? null,
+          $row['category'] ?? '',
+          $row['hide_panel'] ?? '{}',
+          $row['status_product'] ?? 'active',
+          $row['calendar_reset_day'] ?? 0,
+          (int) ($row['limit_ip'] ?? 0),
+          (int) ($row['is_custom_volume'] ?? 0),
+          $row['min_volume'] ?? '0',
+          $row['max_volume'] ?? '0',
+        ]);
+        $newId = (int) $pdo->lastInsertId();
+        $updOrd->execute([$newId, $newId]);
+        $cloned++;
+      }
+      $pdo->commit();
+      $affected = $cloned;
     } elseif ($op === 'delete') {
       db_query($pdo, "DELETE FROM product WHERE id IN ($in)", $ids);
     } else {
       $fail($bt['bulkErrOp']);
     }
-    flash('success', sprintf($bt['bulkDone'], count($ids)));
+    if (function_exists('clearSelectCache')) {
+      clearSelectCache('product');
+    }
+    flash('success', sprintf($bt['bulkDone'], $affected));
   } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
       $pdo->rollBack();
@@ -181,33 +302,104 @@ $activeNav = 'product';
 include __DIR__ . '/inc/layout_head.php';
 ?>
 
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px" class="fade-up">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px" class="fade-up">
   <div style="font-size:.85rem;color:var(--mute)"><?= count($products) ?> <?= $textbotlang['panel']['productsHeading'] ?></div>
-  <button class="btn btn-primary" onclick="openModal('addModal')"><?= icon('plus', 14) ?> <?= $textbotlang['panel']['productAddProductBtn'] ?></button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <?php if (!empty($products)): ?>
+      <button type="button" class="btn btn-ghost" id="bulkToggleBtn"><?= icon('edit', 14) ?> ویرایش دسته‌جمعی پلن‌ها</button>
+    <?php endif; ?>
+    <button class="btn btn-primary" onclick="openModal('addModal')"><?= icon('plus', 14) ?> <?= $textbotlang['panel']['productAddProductBtn'] ?></button>
+  </div>
 </div>
 
-<form method="POST" id="bulkForm" class="card fade-up" style="margin-bottom:12px;display:none"
+<form method="POST" id="bulkForm" class="card fade-up" style="margin-bottom:14px;display:none"
   data-confirm-apply="<?= htmlspecialchars($textbotlang['panel']['bulkConfirmApply']) ?>"
-  data-confirm-delete="<?= htmlspecialchars($textbotlang['panel']['bulkConfirmDelete']) ?>">
+  data-confirm-delete="<?= htmlspecialchars($textbotlang['panel']['bulkConfirmDelete']) ?>"
+  data-confirm-migrate="همه پلن‌های پنل مبدأ به پنل مقصد منتقل شوند؟">
   <input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
   <input type="hidden" name="action" value="bulk">
   <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <b style="align-self:center"><span id="selCount">0</span> <?= $textbotlang['panel']['bulkSelectedSuffix'] ?></b>
+    <div style="display:flex;align-items:center;gap:8px;align-self:center;min-width:150px">
+      <b><span id="selCount">0</span> <?= $textbotlang['panel']['bulkSelectedSuffix'] ?></b>
+      <button type="button" class="btn btn-ghost btn-sm" id="bulkSelectVisible">انتخاب همه</button>
+    </div>
     <div class="field" style="margin:0">
       <label><?= $textbotlang['panel']['bulkActionLabel'] ?></label>
-      <select name="op" id="bulkOp" class="select" style="min-width:230px">
-        <option value="price_percent"><?= $textbotlang['panel']['bulkOpPrice'] ?></option>
-        <option value="category"><?= $textbotlang['panel']['bulkOpCategory'] ?></option>
-        <option value="agent"><?= $textbotlang['panel']['bulkOpAgent'] ?></option>
-        <option value="location"><?= $textbotlang['panel']['bulkOpLocation'] ?></option>
-        <option value="status"><?= $textbotlang['panel']['bulkOpStatus'] ?></option>
-        <option value="delete"><?= $textbotlang['panel']['bulkOpDelete'] ?></option>
+      <select name="op" id="bulkOp" class="select" style="min-width:255px">
+        <optgroup label="💰 تغییر قیمت گروهی">
+          <option value="price_percent">افزایش / کاهش درصدی قیمت (٪)</option>
+          <option value="price_delta">افزایش / کاهش مبلغ ثابت (تومان)</option>
+          <option value="price_set">تنظیم قیمت ثابت (تومان)</option>
+        </optgroup>
+        <optgroup label="🖥 انتقال و کپی پنل">
+          <option value="location">انتقال پلن‌های انتخاب‌شده به پنل جدید</option>
+          <option value="migrate_panel">انتقال همه پلن‌های یک پنل به پنل جدید</option>
+          <option value="clone_to_panel">کپی پلن‌های انتخاب‌شده به پنل جدید</option>
+        </optgroup>
+        <optgroup label="⚙️ سایر ویرایش‌های گروهی">
+          <option value="category"><?= $textbotlang['panel']['bulkOpCategory'] ?></option>
+          <option value="volume_set">تنظیم حجم گروهی (GB)</option>
+          <option value="time_set">تنظیم مدت زمان گروهی (روز)</option>
+          <option value="agent"><?= $textbotlang['panel']['bulkOpAgent'] ?></option>
+          <option value="status"><?= $textbotlang['panel']['bulkOpStatus'] ?></option>
+          <option value="delete"><?= $textbotlang['panel']['bulkOpDelete'] ?></option>
+        </optgroup>
       </select>
     </div>
+
     <div class="field bulk-val" data-op="price_percent" style="margin:0;display:none">
-      <input type="number" step="any" name="value" class="input" style="max-width:200px" placeholder="<?= htmlspecialchars($textbotlang['panel']['bulkPlaceholderPercent']) ?>" disabled>
+      <label>درصد تغییر (+ افزایش / - کاهش)</label>
+      <input type="number" step="any" name="value" class="input" style="max-width:170px" placeholder="مثلاً 15 یا -10" disabled>
     </div>
+    <div class="field bulk-val" data-op="price_delta" style="margin:0;display:none">
+      <label>مبلغ تغییر (+ افزایش / - کاهش)</label>
+      <input type="number" step="1" name="value" class="input" style="max-width:190px" placeholder="مثلاً 10000 یا -5000" disabled>
+    </div>
+    <div class="field bulk-val" data-op="price_set" style="margin:0;display:none">
+      <label>قیمت جدید (تومان)</label>
+      <input type="number" step="1" min="0" name="value" class="input" style="max-width:180px" placeholder="مثلاً 75000" disabled>
+    </div>
+    <div class="field bulk-val bulk-round-wrap" data-op="price_percent price_delta" style="margin:0;display:none">
+      <label>گرد کردن قیمت</label>
+      <select name="round_step" id="bulkRound" class="select" style="min-width:140px" disabled>
+        <option value="0">بدون گرد کردن</option>
+        <option value="1000">رند ۱,۰۰۰ تومانی</option>
+        <option value="5000">رند ۵,۰۰۰ تومانی</option>
+        <option value="10000">رند ۱۰,۰۰۰ تومانی</option>
+      </select>
+    </div>
+
+    <div class="field bulk-val" data-op="migrate_panel" style="margin:0;display:none">
+      <label>پنل مبدأ (فعلی)</label>
+      <select name="source_panel" id="bulkSrcPanel" class="select" disabled>
+        <option value="">انتخاب پنل مبدأ...</option>
+        <?php
+          $panelPool = array_values(array_unique(array_filter(array_merge(
+            array_map(fn($pl) => (string) ($pl['name_panel'] ?? ''), $panels),
+            array_map(fn($pr) => (string) ($pr['Location'] ?? ''), $products)
+          ))));
+          foreach ($panelPool as $pName):
+        ?>
+          <option value="<?= htmlspecialchars($pName) ?>"><?= htmlspecialchars($pName === '/all' ? $textbotlang['panel']['bulkAllPanels'] : $pName) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="field bulk-val" data-op="location migrate_panel clone_to_panel" style="margin:0;display:none">
+      <label>پنل مقصد (جدید)</label>
+      <select name="value" id="bulkDstPanel" class="select" disabled>
+        <option value="/all"><?= $textbotlang['panel']['bulkAllPanels'] ?></option>
+        <?php foreach ($panels as $pl): ?>
+          <option value="<?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>"><?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="field bulk-val" data-op="clone_to_panel" style="margin:0;display:none">
+      <label>پسوند نام کپی (اختیاری)</label>
+      <input type="text" name="clone_suffix" class="input" style="max-width:170px" placeholder="مثلاً VIP" disabled>
+    </div>
+
     <div class="field bulk-val" data-op="category" style="margin:0;display:none">
+      <label>دسته‌بندی جدید</label>
       <select name="value" class="select" disabled>
         <option value=""><?= $textbotlang['panel']['bulkNoCategory'] ?></option>
         <?php foreach ($categories as $cat): ?>
@@ -215,33 +407,44 @@ include __DIR__ . '/inc/layout_head.php';
         <?php endforeach; ?>
       </select>
     </div>
+    <div class="field bulk-val" data-op="volume_set" style="margin:0;display:none">
+      <label>حجم جدید (GB — صفر = نامحدود)</label>
+      <input type="number" step="any" min="0" name="value" class="input" style="max-width:170px" placeholder="مثلاً 50 یا 0" disabled>
+    </div>
+    <div class="field bulk-val" data-op="time_set" style="margin:0;display:none">
+      <label>مدت جدید (روز)</label>
+      <input type="number" step="1" min="0" name="value" class="input" style="max-width:150px" placeholder="مثلاً 30" disabled>
+    </div>
     <div class="field bulk-val" data-op="agent" style="margin:0;display:none">
+      <label>نوع کاربر</label>
       <select name="value" class="select" disabled>
         <option value="f"><?= $textbotlang['panel']['productColType'] ?></option>
         <option value="n"><?= $textbotlang['panel']['productColLocation'] ?></option>
         <option value="n2"><?= $textbotlang['panel']['productColCategory'] ?></option>
       </select>
     </div>
-    <div class="field bulk-val" data-op="location" style="margin:0;display:none">
-      <select name="value" class="select" disabled>
-        <option value="/all"><?= $textbotlang['panel']['bulkAllPanels'] ?></option>
-        <?php foreach ($panels as $pl): ?>
-          <option value="<?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>"><?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </div>
     <div class="field bulk-val" data-op="status" style="margin:0;display:none">
+      <label>وضعیت جدید</label>
       <select name="value" class="select" disabled>
         <option value="active"><?= $textbotlang['panel']['bulkStatusActive'] ?></option>
         <option value="disable"><?= $textbotlang['panel']['bulkStatusDisable'] ?></option>
       </select>
     </div>
+
     <button class="btn btn-primary btn-sm" type="submit"><?= $textbotlang['panel']['bulkApplyBtn'] ?></button>
     <button class="btn btn-sm" type="button" id="bulkClear"><?= $textbotlang['panel']['bulkClearBtn'] ?></button>
   </div>
   <div class="card-body" id="bulkHint" style="padding-top:0;font-size:.82rem;color:var(--mute)"
-    data-price_percent="<?= htmlspecialchars($textbotlang['panel']['bulkHintPrice']) ?>"
+    data-price_percent="عدد مثبت برای افزایش و منفی برای کاهش وارد کنید (مثلاً 20 برای +20% یا -15 برای -15%)."
+    data-price_delta="مبلغ ثابت به تومان وارد کنید (مثلاً 10000 برای افزایش یا -5000 برای کاهش؛ قیمت زیر صفر نمی‌رود)."
+    data-price_set="قیمت همه پلن‌های انتخاب‌شده روی این مبلغ ثابت تنظیم می‌شود."
+    data-location="پنل همه پلن‌های تیک‌خورده به پنل مقصد تغییر می‌کند."
+    data-migrate_panel="بدون نیاز به تیک زدن، تمام پلن‌های پنل مبدأ به‌صورت یکجا به پنل مقصد منتقل می‌شوند."
+    data-clone_to_panel="از پلن‌های انتخاب‌شده کپی جدید با کد محصول مستقل روی پنل مقصد ساخته می‌شود."
+    data-volume_set="حجم ثابت پلن‌های انتخاب‌شده تغییر می‌کند (0 به معنی نامحدود)."
+    data-time_set="مدت زمان پلن‌های انتخاب‌شده برحسب روز تغییر می‌کند."
     data-delete="<?= htmlspecialchars($textbotlang['panel']['bulkHintDelete']) ?>"></div>
+  <div class="card-body" id="bulkPreview" style="padding-top:0;font-size:.82rem;color:var(--accent);display:none"></div>
 </form>
 
 <div class="card fade-up d1">
@@ -334,7 +537,7 @@ include __DIR__ . '/inc/layout_head.php';
         <tbody>
           <?php $i = 1;
           foreach ($products as $p): ?>
-            <tr data-loc="<?= htmlspecialchars((string) (($p['Location'] ?? '') !== '' ? $p['Location'] : '__none')) ?>" data-cat="<?= htmlspecialchars((string) (($p['category'] ?? '') !== '' ? $p['category'] : '__none')) ?>" data-agent="<?= htmlspecialchars((string) ($p['agent'] ?? '')) ?>" data-status="<?= (($p['status_product'] ?? 'active') === 'disable') ? 'disable' : 'active' ?>">
+            <tr data-loc="<?= htmlspecialchars((string) (($p['Location'] ?? '') !== '' ? $p['Location'] : '__none')) ?>" data-cat="<?= htmlspecialchars((string) (($p['category'] ?? '') !== '' ? $p['category'] : '__none')) ?>" data-agent="<?= htmlspecialchars((string) ($p['agent'] ?? '')) ?>" data-status="<?= (($p['status_product'] ?? 'active') === 'disable') ? 'disable' : 'active' ?>" data-price="<?= (int) ($p['price_product'] ?? 0) ?>" data-name="<?= htmlspecialchars((string) ($p['name_product'] ?? ''), ENT_QUOTES) ?>">
               <td><input type="checkbox" class="selRow" value="<?= (int) $p['id'] ?>"></td>
               <td class="cf"><?= $i++ ?></td>
               <td class="cs"><?= htmlspecialchars($p['name_product'] ?? '') ?></td>

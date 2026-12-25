@@ -49,44 +49,155 @@ window.openEditModal = function (p) {
 (function () {
     var all = document.getElementById('selAll'), form = document.getElementById('bulkForm');
     if (!form) return;
+    var manualOpen = false;
+    var toggleBtn = document.getElementById('bulkToggleBtn');
+    var selectVisBtn = document.getElementById('bulkSelectVisible');
+    var opSel = document.getElementById('bulkOp'), hint = document.getElementById('bulkHint');
+    var preview = document.getElementById('bulkPreview');
+    var roundSel = document.getElementById('bulkRound');
+    var srcPanelSel = document.getElementById('bulkSrcPanel');
+    var dstPanelSel = document.getElementById('bulkDstPanel');
+
     function rows() { return [].slice.call(document.querySelectorAll('.selRow')); }
     function visible(tr) { return tr.style.display !== 'none' && !tr.classList.contains('pf-hide'); }
+    function fmtNum(n) { return Math.max(0, Math.round(n)).toLocaleString('en-US'); }
+    function applyRound(val, step) {
+        var p = Math.max(0, Math.round(val));
+        if (step > 0 && p > 0) p = Math.round(p / step) * step;
+        return Math.max(0, p);
+    }
+
+    function updatePreview() {
+        if (!preview) return;
+        var op = opSel.value;
+        var ch = rows().filter(function (r) { return r.checked; });
+        var step = roundSel ? parseInt(roundSel.value || '0', 10) : 0;
+        var activeValEl = null;
+        [].slice.call(form.querySelectorAll('.bulk-val')).forEach(function (w) {
+            var ops = (w.getAttribute('data-op') || '').split(/\s+/);
+            if (ops.indexOf(op) !== -1) {
+                var inp = w.querySelector('input[name="value"], select[name="value"]');
+                if (inp && !inp.disabled) activeValEl = inp;
+            }
+        });
+
+        if (op === 'migrate_panel') {
+            var sp = srcPanelSel ? srcPanelSel.value : '';
+            var dp = dstPanelSel ? dstPanelSel.value : '';
+            if (!sp) { preview.style.display = 'none'; return; }
+            var cnt = 0;
+            [].slice.call(document.querySelectorAll('#prodTbl tbody tr')).forEach(function (tr) {
+                if (tr.getAttribute('data-loc') === sp) cnt++;
+            });
+            preview.textContent = 'پیش‌نمایش انتقال: ' + cnt + ' پلن از «' + sp + '» به «' + (dp || '—') + '» منتقل خواهد شد.';
+            preview.style.display = '';
+            return;
+        }
+
+        if (!ch.length || !activeValEl || activeValEl.value === '') {
+            preview.style.display = 'none';
+            return;
+        }
+
+        if (op === 'price_percent' || op === 'price_delta' || op === 'price_set') {
+            var raw = parseFloat(activeValEl.value);
+            if (isNaN(raw)) { preview.style.display = 'none'; return; }
+            var samples = ch.slice(0, 3).map(function (r) {
+                var tr = r.closest('tr');
+                var oldP = parseFloat(tr.getAttribute('data-price') || '0');
+                var nm = (tr.getAttribute('data-name') || '').slice(0, 26);
+                var newP = oldP;
+                if (op === 'price_percent') newP = applyRound(oldP * (1 + raw / 100), step);
+                else if (op === 'price_delta') newP = applyRound(oldP + raw, step);
+                else if (op === 'price_set') newP = Math.max(0, Math.round(raw));
+                return nm + ': ' + fmtNum(oldP) + ' ← ' + fmtNum(newP) + ' تومان';
+            });
+            preview.textContent = 'پیش‌نمایش قیمت (' + ch.length + ' پلن): ' + samples.join('  |  ');
+            preview.style.display = '';
+            return;
+        }
+        preview.style.display = 'none';
+    }
+
     function sync() {
         rows().forEach(function (r) { if (r.checked && !visible(r.closest('tr'))) r.checked = false; });
         var ch = rows().filter(function (r) { return r.checked; });
         document.getElementById('selCount').textContent = ch.length;
-        form.style.display = ch.length ? '' : 'none';
+        form.style.display = (ch.length || manualOpen) ? '' : 'none';
         [].slice.call(form.querySelectorAll('input[name="ids[]"]')).forEach(function (n) { n.remove(); });
         ch.forEach(function (r) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids[]'; h.value = r.value; form.appendChild(h); });
+        updatePreview();
     }
+
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+            manualOpen = !manualOpen;
+            if (manualOpen) form.style.display = '';
+            else sync();
+        });
+    }
+    if (selectVisBtn) {
+        selectVisBtn.addEventListener('click', function () {
+            var visRows = rows().filter(function (r) { return visible(r.closest('tr')); });
+            var allChecked = visRows.length > 0 && visRows.every(function (r) { return r.checked; });
+            visRows.forEach(function (r) { r.checked = !allChecked; });
+            if (all) all.checked = !allChecked;
+            sync();
+        });
+    }
+
     document.addEventListener('change', function (e) {
         if (e.target === all) { rows().forEach(function (r) { if (visible(r.closest('tr'))) r.checked = all.checked; }); sync(); }
         else if (e.target.classList && e.target.classList.contains('selRow')) sync();
+        else if (form.contains(e.target)) updatePreview();
     });
-    document.addEventListener('input', function (e) { if (!form.contains(e.target)) sync(); });
+    document.addEventListener('input', function (e) {
+        if (form.contains(e.target)) updatePreview();
+        else sync();
+    });
     document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.search-clear')) setTimeout(sync, 0); });
-    var opSel = document.getElementById('bulkOp'), hint = document.getElementById('bulkHint');
+
     function showField() {
         var op = opSel.value;
         [].slice.call(form.querySelectorAll('.bulk-val')).forEach(function (w) {
-            var on = w.getAttribute('data-op') === op;
+            var ops = (w.getAttribute('data-op') || '').split(/\s+/);
+            var on = ops.indexOf(op) !== -1;
             w.style.display = on ? '' : 'none';
-            [].slice.call(w.querySelectorAll('input,select')).forEach(function (c) { c.disabled = !on; if (on && c.tagName === 'INPUT' && c.hasAttribute('min') && c.value === '') c.value = ''; });
+            [].slice.call(w.querySelectorAll('input,select')).forEach(function (c) {
+                c.disabled = !on;
+            });
         });
         hint.textContent = hint.getAttribute('data-' + op) || '';
         hint.style.color = op === 'delete' ? 'var(--danger, #d33)' : '';
+        updatePreview();
     }
     opSel.addEventListener('change', showField);
     showField();
+
     document.getElementById('bulkClear').addEventListener('click', function () {
         rows().forEach(function (r) { r.checked = false; });
         if (all) all.checked = false;
+        manualOpen = false;
         sync();
     });
+
     form.addEventListener('submit', function (e) {
         sync();
-        if (!form.querySelector('input[name="ids[]"]')) { e.preventDefault(); return; }
-        var op = opSel.value, n = document.getElementById('selCount').textContent;
+        var op = opSel.value;
+        if (op === 'migrate_panel') {
+            var sp = srcPanelSel ? srcPanelSel.value : '';
+            var dp = dstPanelSel ? dstPanelSel.value : '';
+            if (!sp || !dp) { alert('لطفاً پنل مبدأ و پنل مقصد را انتخاب کنید.'); e.preventDefault(); return; }
+            if (sp === dp) { alert('پنل مبدأ و پنل مقصد یکسان هستند.'); e.preventDefault(); return; }
+            if (!confirm('تمام پلن‌های پنل «' + sp + '» به پنل «' + dp + '» منتقل شوند؟')) e.preventDefault();
+            return;
+        }
+        if (!form.querySelector('input[name="ids[]"]')) {
+            alert('ابتدا حداقل یک پلن را انتخاب کنید (یا دکمه «انتخاب همه» را بزنید).');
+            e.preventDefault();
+            return;
+        }
+        var n = document.getElementById('selCount').textContent;
         var msg = form.getAttribute(op === 'delete' ? 'data-confirm-delete' : 'data-confirm-apply').replace('{n}', n);
         if (!confirm(msg)) e.preventDefault();
     });
