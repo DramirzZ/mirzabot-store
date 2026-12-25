@@ -1412,10 +1412,29 @@ elseif ($datain == "systemsms") {
         return;
     }
     DirectPayment($order_id);
-    $approvedReceiptTxt = function_exists('formatAdminReceiptCard')
-        ? formatAdminReceiptCard($Payment_report, $Balance_id, $currentOrder, '', '', (string) $from_id)
-        : sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
-    Editmessagetext($chat_id ?: $from_id, $message_id, $approvedReceiptTxt, $Confirm_pay);
+    $receiptChatId = $chat_id ?: $from_id;
+    // Update the receipt card's inline keyboard to single "ℹ️ اطلاعات بیشتر" button + 👍 reaction
+    telegram('editmessagereplymarkup', [
+        'chat_id' => $receiptChatId,
+        'message_id' => $message_id,
+        'reply_markup' => $Confirm_pay,
+    ]);
+    telegram('setMessageReaction', [
+        'chat_id' => $receiptChatId,
+        'message_id' => $message_id,
+        'reaction' => json_encode([['type' => 'emoji', 'emoji' => '👍']]),
+    ]);
+    $replyPayload = [
+        'chat_id' => $receiptChatId,
+        'reply_to_message_id' => $message_id,
+        'text' => "👆🏻 پرداخت با کد پیگیری #<code>" . htmlspecialchars((string) $order_id, ENT_QUOTES, 'UTF-8') . "</code> با موفقیت تایید گردید.",
+        'reply_markup' => $Confirm_pay,
+        'parse_mode' => 'HTML',
+    ];
+    if (!empty($message_thread_id)) {
+        $replyPayload['message_thread_id'] = $message_thread_id;
+    }
+    telegram('sendmessage', $replyPayload);
     $pricecashback = config_get('pay', "chashbackcart");
     $Balance_id = select("user", "*", "id", $Payment_report['id_user'], "select");
     if ($pricecashback != "0") {

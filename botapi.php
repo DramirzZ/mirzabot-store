@@ -532,6 +532,8 @@ if (isDuplicateUpdate($update_id)) {
     exit;
 }
 $from_id = $update['message']['from']['id'] ?? $update['callback_query']['from']['id'] ?? $update["inline_query"]['from']['id'] ?? 0;
+$chat_id = $update['callback_query']['message']['chat']['id'] ?? $update['message']['chat']['id'] ?? $from_id;
+$message_thread_id = $update['callback_query']['message']['message_thread_id'] ?? $update['message']['message_thread_id'] ?? null;
 $is_bot = $update['message']['from']['is_bot'] ?? false;
 $chat_member = $update['chat_member'] ?? null;
 $Chat_type = $update["message"]["chat"]["type"] ?? $update['callback_query']['message']['chat']['type'] ?? '';

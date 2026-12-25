@@ -1507,6 +1507,15 @@ function formatAdminReceiptCard(array $PaymentReport, ?array $userRow, array $pa
             $cardNum = $cm[0];
         }
     }
+    if ($cardNum === '-' && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+        try {
+            $cDb = (string) $GLOBALS['pdo']->query("SELECT cardnumber FROM card_number ORDER BY id ASC LIMIT 1")->fetchColumn();
+            if ($cDb !== '') {
+                $cardNum = $cDb;
+            }
+        } catch (Throwable $e) {
+        }
+    }
 
     $inv = is_array($paymentOrder['invoice'] ?? null) ? $paymentOrder['invoice'] : null;
     $svc = is_array($paymentOrder['service'] ?? null) ? $paymentOrder['service'] : null;
