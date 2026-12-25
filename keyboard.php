@@ -1510,7 +1510,7 @@ function KeyboardProduct($location, $query, $pricediscount, $datakeyboard, $stat
         $perGbLbl = function_exists('bot_t') ? bot_t('per_gb_label', (string) ($users['lang'] ?? 'fa')) : 'per GB';
         $priceSuffix = !empty($result['is_custom_volume'])
             ? (' - ' . $perGbLbl . ' ' . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman'])
-            : (" - " . number_format($result['price_product']) . $textbotlang['common']['labels']['toman']);
+            : (" - " . number_format($result['price_product']) . ' ' . $textbotlang['common']['labels']['toman']);
         $namekeyboard = $result['name_product'] . $priceSuffix;
         if ($statusshowprice == "onshowprice") {
             $result['name_product'] = $namekeyboard;
