@@ -315,6 +315,13 @@ if (floor($TimeLastMessage / 60) >= 1) {
 
 if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
     $affiliatesid = trim((string) (explode(" ", $text)[1] ?? ''));
+    if (str_starts_with($affiliatesid, 'admuser_') && in_array($from_id, $admin_ids)) {
+        $admTargetUid = preg_replace('/\D/', '', substr($affiliatesid, 8));
+        if ($admTargetUid !== '') {
+            $datain = 'manageuser_' . $admTargetUid;
+            $text = '';
+        }
+    }
     if (str_starts_with($affiliatesid, 'cmp_')) {
         require_once __DIR__ . '/core/GrowthService.php';
         growth_attribute_user($pdo, (string) $from_id, substr($affiliatesid, 4));
@@ -5748,7 +5755,7 @@ if ($datain == "start" || $text == "start") {
         /* freed */
         $cardQuery = null;
         // Idempotent per-attempt card micro-toman offset (never mutates user.Processing_value so retries cannot stack)
-        $cardPrice = bot_apply_card_micro_offset((int) $user['Processing_value'], $setting);
+        $cardPrice = bot_apply_card_micro_offset((int) $user['Processing_value'], $setting, $pdo);
         $price_copy = $cardPrice;
         $valueprice = number_format($cardPrice);
         $replacements = [
@@ -6561,12 +6568,12 @@ if ($datain == "start" || $text == "start") {
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['Balance']['confirmPaying'], 'callback_data' => "Confirm_pay_{$PaymentReport['id_order']}"],
-                ['text' => $textbotlang['users']['Balance']['rejectPay'], 'callback_data' => "reject_pay_{$PaymentReport['id_order']}"],
+                ['text' => $textbotlang['users']['Balance']['confirmPaying'], 'callback_data' => "Confirm_pay_{$PaymentReport['id_order']}", 'style' => 'success'],
+                ['text' => $textbotlang['users']['Balance']['rejectPay'], 'callback_data' => "reject_pay_{$PaymentReport['id_order']}", 'style' => 'danger'],
             ],
             [
-                ['text' => $textbotlang['users']['Balance']['addBalanceUser'], 'callback_data' => "addbalamceuser_{$PaymentReport['id_order']}"],
-                ['text' => $textbotlang['users']['Balance']['blockedfake'], 'callback_data' => "blockuserfake_{$PaymentReport['id_user']}"],
+                ['text' => $textbotlang['users']['Balance']['addBalanceUser'], 'callback_data' => "addbalamceuser_{$PaymentReport['id_order']}", 'style' => 'primary'],
+                ['text' => $textbotlang['users']['Balance']['blockedfake'], 'callback_data' => "blockuserfake_{$PaymentReport['id_user']}", 'style' => 'danger'],
             ]
         ]
     ]);
@@ -6632,7 +6639,9 @@ if ($datain == "start" || $text == "start") {
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $Paymentusercount, $format_price_cart, $caption, $text);
     }
     $sentToGroup = false;
-    $receiptCaption = mb_substr($textsendrasid . (trim((string) $caption) !== '' ? ("\n📝 توضیح کاربر: " . htmlspecialchars((string) $caption, ENT_QUOTES, 'UTF-8')) : ''), 0, 1020);
+    $noteUser = trim((string) $caption) !== '' ? (string) $caption : trim((string) $text);
+    $receiptCaption = formatAdminReceiptCard($PaymentReport, $user, $payment_order, (string) $first_name, $noteUser);
+    $textsendrasid = $receiptCaption;
     if (!empty($setting['Channel_Report'])) {
         $verifyTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');
         if ($photo) {
@@ -6674,7 +6683,7 @@ if ($datain == "start" || $text == "start") {
         }
     }
     if ($get_invoice) {
-        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceiptAndConfig'], $keyboard, 'HTML');
+        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceiptAndConfig'] . bot_t('order_tracking_line', $user['lang'] ?? 'fa', ['code' => htmlspecialchars((string) $PaymentReport['id_order'], ENT_QUOTES, 'UTF-8')]), $keyboard, 'HTML');
     } else {
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
     }
@@ -6697,12 +6706,12 @@ if ($datain == "start" || $text == "start") {
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['Balance']['confirmPaying'], 'callback_data' => "Confirm_pay_{$PaymentReport['id_order']}"],
-                ['text' => $textbotlang['users']['Balance']['rejectPay'], 'callback_data' => "reject_pay_{$PaymentReport['id_order']}"],
+                ['text' => $textbotlang['users']['Balance']['confirmPaying'], 'callback_data' => "Confirm_pay_{$PaymentReport['id_order']}", 'style' => 'success'],
+                ['text' => $textbotlang['users']['Balance']['rejectPay'], 'callback_data' => "reject_pay_{$PaymentReport['id_order']}", 'style' => 'danger'],
             ],
             [
-                ['text' => $textbotlang['users']['Balance']['addBalanceUser'], 'callback_data' => "addbalamceuser_{$PaymentReport['id_order']}"],
-                ['text' => $textbotlang['users']['Balance']['blockedfake'], 'callback_data' => "blockuserfake_{$PaymentReport['id_user']}"],
+                ['text' => $textbotlang['users']['Balance']['addBalanceUser'], 'callback_data' => "addbalamceuser_{$PaymentReport['id_order']}", 'style' => 'primary'],
+                ['text' => $textbotlang['users']['Balance']['blockedfake'], 'callback_data' => "blockuserfake_{$PaymentReport['id_user']}", 'style' => 'danger'],
             ]
         ]
     ]);
@@ -6714,7 +6723,7 @@ if ($datain == "start" || $text == "start") {
     if ($get_invoice) {
         $textdiscount = "";
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentService2'], $get_invoice['username'], $get_invoice['name_product'], $get_invoice['Volume'], $get_invoice['Service_time'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $format_price_cart);
-        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceiptAndConfig'], $keyboard, 'HTML');
+        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceiptAndConfig'] . bot_t('order_tracking_line', $user['lang'] ?? 'fa', ['code' => htmlspecialchars((string) $PaymentReport['id_order'], ENT_QUOTES, 'UTF-8')]), $keyboard, 'HTML');
     } elseif ($service_order && $service_order['type'] == "extend_user") {
         $usernamepanel = $service_order['username'];
         $service_other = $service_value;
@@ -6770,10 +6779,11 @@ if ($datain == "start" || $text == "start") {
     } else {
 
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance2'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $format_price_cart);
-        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
+        sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'] . bot_t('order_tracking_line', $user['lang'] ?? 'fa', ['code' => htmlspecialchars((string) $PaymentReport['id_order'], ENT_QUOTES, 'UTF-8')]), $keyboard, 'HTML');
     }
     $sentToGroup = false;
-    $receiptCaption = mb_substr($textsendrasid . (trim((string) $caption) !== '' ? ("\n📝 توضیح کاربر: " . htmlspecialchars((string) $caption, ENT_QUOTES, 'UTF-8')) : ''), 0, 1020);
+    $receiptCaption = formatAdminReceiptCard($PaymentReport, $user, $payment_order, (string) $first_name, (string) $caption);
+    $textsendrasid = $receiptCaption;
     if (!empty($setting['Channel_Report'])) {
         $verifyTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');
         $gPhoto = telegram('sendphoto', [

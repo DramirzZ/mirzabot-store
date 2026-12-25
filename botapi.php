@@ -125,7 +125,8 @@ function applyUniformRowButtonStyles($replyMarkup)
                 if (!is_array($btn) || !isset($btn['text'])) {
                     continue;
                 }
-                if (($btn['style'] ?? '') !== $rowStyle) {
+                $curBtnStyle = (string) ($btn['style'] ?? '');
+                if ($curBtnStyle === '' || !in_array($curBtnStyle, $valid, true)) {
                     $markup[$markupKey][$rk][$bk]['style'] = $rowStyle;
                     $changed = true;
                 }

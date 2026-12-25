@@ -151,6 +151,16 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
         return;
     }
 }
+if ($datain === 'paygwopt-toggleMicroOffset' && $adminrulecheck['rule'] == 'administrator') {
+    $curMicro = (string) config_get('setting', 'card_micro_offset', '0');
+    $nextMicro = $curMicro === '1' ? '0' : '1';
+    config_set('setting', 'card_micro_offset', $nextMicro);
+    $stTxt = $nextMicro === '1'
+        ? "✅ <b>مبلغ رندوم فاکتور (تایید خودکار) فعال شد.</b>\nاز این پس به هر فاکتور کارت‌به‌کارت یک مبلغ متمایز (+۱۰۰ تا +۹۰۰ تومان، مثلاً ۷۰,۲۰۰ و ۷۰,۴۰۰) اضافه می‌شود تا در تایید خودکار پیامکی تداخلی پیش نیاید."
+        : "⏸ <b>مبلغ رندوم فاکتور غیرفعال شد.</b>";
+    sendmessage($from_id, $stTxt, $CartManage, 'HTML');
+    return;
+}
 $isGatewayOptionClick = preg_match('/^paygwopt-(\w+)$/', $datain, $gatewayOption);
 if ($isGatewayOptionClick) {
     $text = $textbotlang['keyboard'][$gatewayOption[1]] ?? '';
@@ -1327,16 +1337,15 @@ elseif ($datain == "systemsms") {
 } elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget) && in_array($adminrulecheck['rule'], ["administrator", "Seller", "receipt_approver"], true)) {
     $order_id = $dataget[1];
     $Payment_report = select("payment_report", "*", "id_order", $order_id, "select");
+    $botHandleAdm = ltrim(trim((string) ($usernamebot ?? '')), '@');
+    $moreInfoBtn = $botHandleAdm !== ''
+        ? ['text' => 'ℹ️ اطلاعات بیشتر', 'url' => "https://t.me/{$botHandleAdm}?start=admuser_" . $Payment_report['id_user'], 'style' => 'primary']
+        : ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => "manageuser_" . $Payment_report['id_user'], 'style' => 'primary'];
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['keyboard']['confirmed'], 'callback_data' => "confirmpaid"],
-            ],
-            [
-                ['text' => $textbotlang['keyboard']['userManagementBtn'], 'callback_data' => "manageuser_" . $Payment_report['id_user']],
-            ]
+            [$moreInfoBtn],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     if ($Payment_report == false) {
         telegram('answerCallbackQuery', array(
             'callback_query_id' => $callback_query_id,
@@ -1383,7 +1392,9 @@ elseif ($datain == "systemsms") {
         return;
     }
     DirectPayment($order_id);
-    $approvedReceiptTxt = sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
+    $approvedReceiptTxt = function_exists('formatAdminReceiptCard')
+        ? formatAdminReceiptCard($Payment_report, $Balance_id, $currentOrder, '', '', (string) $from_id)
+        : sprintf($textbotlang['Admin']['Payment']['approvedByOther'], $Balance_id['id'], $Payment_report['id_order'], $Balance_id['username'], $Balance_id['Balance'], $format_price_cart);
     Editmessagetext($chat_id ?: $from_id, $message_id, $approvedReceiptTxt, $Confirm_pay);
     $pricecashback = config_get('pay', "chashbackcart");
     $Balance_id = select("user", "*", "id", $Payment_report['id_user'], "select");

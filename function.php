@@ -1484,6 +1484,86 @@ function linkPaymentToOrder(string $order_id, $user): void
         step('home', $user['id']);
     }
 }
+function formatAdminReceiptCard(array $PaymentReport, ?array $userRow, array $paymentOrder, string $firstName = '', string $note = '', ?string $approvedByAdmin = null): string
+{
+    global $usernamebot;
+    $orderId = htmlspecialchars((string) ($PaymentReport['id_order'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $uid = htmlspecialchars((string) ($PaymentReport['id_user'] ?? ($userRow['id'] ?? '')), ENT_QUOTES, 'UTF-8');
+    $uname = trim((string) ($userRow['username'] ?? ''));
+    $unameDisplay = ($uname !== '' && $uname !== 'none') ? ('@' . htmlspecialchars(ltrim($uname, '@'), ENT_QUOTES, 'UTF-8')) : '-';
+    $fName = trim($firstName) !== '' ? htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8') : $unameDisplay;
+    $walletFmt = number_format((int) ($userRow['Balance'] ?? 0));
+    $priceToman = (int) ($PaymentReport['price'] ?? 0);
+    $tomanFmt = number_format($priceToman);
+    $rialFmt = number_format($priceToman * 10);
+
+    $cardRaw = function_exists('config_get') ? (string) config_get('pay', 'Carttocart_info', '') : '';
+    $cardNum = '-';
+    if ($cardRaw !== '') {
+        $cj = json_decode($cardRaw, true);
+        if (is_array($cj) && !empty($cj['cart'])) {
+            $cardNum = (string) $cj['cart'];
+        } elseif (preg_match('/\d{12,20}/', $cardRaw, $cm)) {
+            $cardNum = $cm[0];
+        }
+    }
+
+    $inv = is_array($paymentOrder['invoice'] ?? null) ? $paymentOrder['invoice'] : null;
+    $svc = is_array($paymentOrder['service'] ?? null) ? $paymentOrder['service'] : null;
+    $title = 'درخواست شارژ کیف پول جدید';
+    $svcType = 'شارژ کیف پول';
+    $serverName = '-';
+    $svcUser = '-';
+
+    if ($inv) {
+        $title = 'درخواست خرید سرویس جدید';
+        $svcType = (string) ($inv['name_product'] ?? '-');
+        $serverName = (string) ($inv['Service_location'] ?? '-');
+        $svcUser = (string) ($inv['username'] ?? '-');
+    } elseif ($svc) {
+        $sType = (string) ($svc['type'] ?? '');
+        $svcUser = (string) ($svc['username'] ?? '-');
+        $invLookup = $svcUser !== '-' ? select('invoice', '*', 'username', $svcUser, 'select') : false;
+        if (is_array($invLookup)) {
+            $serverName = (string) ($invLookup['Service_location'] ?? '-');
+            $svcType = (string) ($invLookup['name_product'] ?? '-');
+        }
+        if ($sType === 'extend_user') {
+            $title = 'درخواست تمدید سرویس جدید';
+        } elseif ($sType === 'extra_user') {
+            $title = 'درخواست افزایش حجم سرویس';
+        } elseif ($sType === 'extra_time_user') {
+            $title = 'درخواست افزایش زمان سرویس';
+        }
+    }
+
+    $botHandle = ltrim(trim((string) ($usernamebot ?? '')), '@');
+    $userLink = $botHandle !== ''
+        ? ("\n👁 <a href=\"https://t.me/{$botHandle}?start=admuser_{$uid}\">مشاهده اطلاعات کاربر</a>\n")
+        : "\n";
+    $noteClean = trim($note) !== '' ? htmlspecialchars(mb_substr(trim($note), 0, 200), ENT_QUOTES, 'UTF-8') : '-';
+    $statusDot = $approvedByAdmin !== null ? '🟢' : '🔴';
+
+    $lines = "{$statusDot} <b>{$title} شماره #{$orderId}</b>\n\n"
+        . "👤 شناسه کاربر: <code>{$uid}</code>\n"
+        . "⚜️ نام تلگرام: <i>{$fName}</i>\n"
+        . "🏷 آیدی تلگرام: {$unameDisplay}\n"
+        . $userLink . "\n"
+        . "⬅️ نوع سرویس: " . htmlspecialchars($svcType, ENT_QUOTES, 'UTF-8') . "\n"
+        . "🌐 سرور: " . htmlspecialchars($serverName, ENT_QUOTES, 'UTF-8') . "\n\n"
+        . "🏷 نام کاربری سرویس: <code>" . htmlspecialchars($svcUser, ENT_QUOTES, 'UTF-8') . "</code>\n"
+        . "💼 موجودی کیف پول: <b>{$walletFmt} تومان</b>\n\n"
+        . "💸 مبلغ پرداختی: <b>{$tomanFmt} تومان</b>\n"
+        . "💸 مبلغ پرداختی (ریال): <b>{$rialFmt} ریال</b>\n"
+        . "💳 شماره کارت مقصد: <code>" . htmlspecialchars($cardNum, ENT_QUOTES, 'UTF-8') . "</code>\n\n"
+        . "💬 توضیحات: {$noteClean}";
+
+    if ($approvedByAdmin !== null) {
+        $lines .= "\n\n✅ <b>تایید شده توسط ادمین</b> (<code>" . htmlspecialchars($approvedByAdmin, ENT_QUOTES, 'UTF-8') . "</code>)";
+    }
+    return mb_substr($lines, 0, 1020);
+}
+
 function paymentOrder($order_id): array
 {
     return [
@@ -1703,6 +1783,9 @@ function DirectPayment($order_id, $image = 'images.jpg')
         $textcreatuser = str_replace('{name_service}', $get_invoice['name_product'], $textcreatuser);
         $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
         $textcreatuser = str_replace('{day}', $get_invoice['Service_time'], $textcreatuser);
+        if (function_exists('bot_t')) {
+            $textcreatuser .= bot_t('order_tracking_line', (string) ($Balance_id['lang'] ?? 'fa'), ['code' => htmlspecialchars((string) $order_id, ENT_QUOTES, 'UTF-8')]);
+        }
         $volFmtDp = formatVolumeGb($get_invoice['Volume']);
         $textcreatuser = stripVolumeTrailingUnit(str_replace('{volume}', $volFmtDp['text'], $textcreatuser), $volFmtDp['has_unit']);
         $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);

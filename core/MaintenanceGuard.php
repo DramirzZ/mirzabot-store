@@ -174,12 +174,39 @@ function bot_wallet_only_purchase(array $setting): bool
 }
 
 /**
- * P1.2: Add random micro-toman offset (1..999) for card-to-card invoices to avoid ReceiptAutoMatcher collisions.
+ * P1.2: Add collision-free micro-toman offset (e.g. +100..+900 Toman = +1,000..+9,000 Rials)
+ * for card-to-card invoices so SMS auto-approval never collides on identical plan prices.
  */
-function bot_apply_card_micro_offset(int $priceToman, array $setting): int
+function bot_apply_card_micro_offset(int $priceToman, array $setting, ?PDO $pdo = null): int
 {
     if ((string) ($setting['card_micro_offset'] ?? '0') !== '1' || $priceToman <= 0) {
         return $priceToman;
+    }
+    $taken = [];
+    $db = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    if ($db instanceof PDO) {
+        try {
+            $st = $db->prepare("SELECT price FROM payment_report WHERE payment_Status = 'Unpaid' AND Payment_Method = 'cart to cart' AND price BETWEEN ? AND ? ORDER BY id DESC LIMIT 40");
+            $st->execute([$priceToman, $priceToman + 999]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $p) {
+                $taken[(int) $p] = true;
+            }
+        } catch (Throwable $e) {
+        }
+    }
+    $hundreds = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+    shuffle($hundreds);
+    foreach ($hundreds as $step) {
+        $cand = $priceToman + $step;
+        if (!isset($taken[$cand])) {
+            return $cand;
+        }
+    }
+    for ($i = 0; $i < 20; $i++) {
+        $cand = $priceToman + random_int(11, 989);
+        if (!isset($taken[$cand])) {
+            return $cand;
+        }
     }
     return $priceToman + random_int(11, 989);
 }
@@ -609,6 +636,13 @@ function bot_t(string $key, ?string $lang = null, array $vars = []): string
             'ar' => '⚙️ فتح إعدادات ورابط الخدمة',
             'ru' => '⚙️ Открыть настройки сервиса',
             'zh' => '⚙️ 查看服务设置与订阅链接',
+        ],
+        'order_tracking_line' => [
+            'fa' => "\n🧾 کد پیگیری سفارش: <code>{code}</code>",
+            'en' => "\n🧾 Order Tracking ID: <code>{code}</code>",
+            'ar' => "\n🧾 رمز تتبع الطلب: <code>{code}</code>",
+            'ru' => "\n🧾 Код заказа: <code>{code}</code>",
+            'zh' => "\n🧾 订单追踪码：<code>{code}</code>",
         ],
     ];
     $txt = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;
