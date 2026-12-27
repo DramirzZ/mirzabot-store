@@ -239,3 +239,102 @@ function sla_dismiss_run(PDO $pdo, int $runId, string $actor = 'admin'): bool
     $stmt->execute([$actor, $runId]);
     return $stmt->rowCount() > 0;
 }
+
+/* =========================================================================
+ * FEATURE 8: PUBLIC-SAFE SLA TRANSPARENCY & GUARANTEE CERTIFICATE
+ * Strictly privacy-safe: never exposes internal panel names or raw latency.
+ * ========================================================================= */
+
+function sla_user_certificate_data(PDO $pdo): array
+{
+    $cfg = sla_get_config();
+    $since30d = time() - (30 * 86400);
+
+    $runsApplied = 0;
+    $totalBonusDays = 0;
+    $totalBonusGb = 0.0;
+    $totalCompensatedUsers = 0;
+    $recentEvents = [];
+
+    try {
+        $st = $pdo->prepare("
+            SELECT id, outage_hours, bonus_days, bonus_gb, affected_count, applied_at
+            FROM sla_credit_runs
+            WHERE status = 'applied' AND applied_at >= ?
+            ORDER BY applied_at DESC LIMIT 5
+        ");
+        $st->execute([$since30d]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        foreach ($rows as $r) {
+            $runsApplied++;
+            $totalBonusDays += (int) ($r['bonus_days'] ?? 0);
+            $totalBonusGb += (float) ($r['bonus_gb'] ?? 0);
+            $totalCompensatedUsers += (int) ($r['affected_count'] ?? 0);
+            $recentEvents[] = [
+                'date'         => date('Y/m/d', (int) ($r['applied_at'] ?? time())),
+                'outage_hours' => round((float) ($r['outage_hours'] ?? 0), 1),
+                'bonus_days'   => (int) ($r['bonus_days'] ?? 0),
+                'bonus_gb'     => (float) ($r['bonus_gb'] ?? 0),
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    // Coarse 30-day stability grade derived from SLA runs (no raw latency or internal panel names)
+    $grade = $runsApplied === 0 ? 'A+ (پایداری عالی)' : ($runsApplied === 1 ? 'A (پایداری بالا)' : 'B+ (پایش و جبران فعال)');
+    $gradeEn = $runsApplied === 0 ? 'A+ (Excellent Stability)' : ($runsApplied === 1 ? 'A (High Stability)' : 'B+ (Active SLA Protection)');
+
+    return [
+        'enabled'          => !empty($cfg['enabled']),
+        'threshold_hours'  => (float) $cfg['threshold_hours'],
+        'bonus_days'       => (int) $cfg['bonus_days'],
+        'bonus_gb'         => (float) $cfg['bonus_gb'],
+        'runs_30d'         => $runsApplied,
+        'total_days_30d'   => $totalBonusDays,
+        'total_gb_30d'     => round($totalBonusGb, 1),
+        'compensated_30d'  => $totalCompensatedUsers,
+        'stability_grade_fa' => $grade,
+        'stability_grade_en' => $gradeEn,
+        'recent_events'    => $recentEvents,
+    ];
+}
+
+function sla_user_certificate_payload(PDO $pdo, string $lang = 'fa'): array
+{
+    $l = in_array(strtolower(trim($lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim($lang)) : 'fa';
+    $d = sla_user_certificate_data($pdo);
+
+    if ($l === 'fa') {
+        $text = "🛡 <b>گواهی شفافیت و ضمانت پایداری سرویس (SLA)</b>\n"
+            . "━━━━━━━━━━━━━━━━━━\n"
+            . "🏆 <b>رتبه پایداری ۳۰ روز اخیر:</b> {$d['stability_grade_fa']}\n"
+            . "📜 <b>تعهد جبران خسارت:</b> در صورت اختلال سراسری بیش از <b>{$d['threshold_hours']} ساعت</b>، جبران خودکار (<b>+{$d['bonus_days']} روز</b> و <b>+{$d['bonus_gb']} گیگ</b>) به اشتراک‌های فعال اضافه می‌شود.\n"
+            . "📊 <b>گزارش ۳۰ روز گذشته:</b>\n"
+            . "• تعداد جبران خسارت انجام‌شده: <b>{$d['runs_30d']} نوبت</b>\n"
+            . "• مجموع اعتبار هدیه داده‌شده: <b>+{$d['total_days_30d']} روز</b> / <b>+{$d['total_gb_30d']} گیگ</b>\n";
+        if (!empty($d['recent_events'])) {
+            $text .= "\n🧾 <b>آخرین جبران‌های ثبت‌شده:</b>\n";
+            foreach ($d['recent_events'] as $ev) {
+                $text .= "• {$ev['date']} — +{$ev['bonus_days']} روز / +{$ev['bonus_gb']} گیگ\n";
+            }
+        } else {
+            $text .= "\n✅ در ۳۰ روز گذشته هیچ اختلال بلندمدتی که نیاز به جبران SLA داشته باشد ثبت نشده است.\n";
+        }
+        $text .= "━━━━━━━━━━━━━━━━━━\n✨ <i>شفافیت واقعی و محافظت خودکار از زمان و حجم شما.</i>";
+    } else {
+        $text = "🛡 <b>Live Service Stability & SLA Guarantee Certificate</b>\n"
+            . "━━━━━━━━━━━━━━━━━━\n"
+            . "🏆 <b>30-Day Stability Grade:</b> {$d['stability_grade_en']}\n"
+            . "📜 <b>Protection Policy:</b> Automatic compensation (+{$d['bonus_days']}d / +{$d['bonus_gb']} GB) when prolonged disruption exceeds {$d['threshold_hours']}h.\n"
+            . "📊 <b>Last 30 Days:</b> {$d['runs_30d']} compensation run(s) (+{$d['total_days_30d']}d / +{$d['total_gb_30d']} GB).\n";
+    }
+
+    $kb = [
+        [['text' => $l === 'fa' ? '📡 مشاهده رادار زنده اینترنت' : '📡 Open Live Radar', 'callback_data' => 'user_radar_status', 'style' => 'primary']],
+        [['text' => $l === 'fa' ? '🔙 بازگشت به ابزارها' : '🔙 Back to Tools', 'callback_data' => 'user_smart_hub', 'style' => 'danger']],
+    ];
+    return [
+        'text'     => $text,
+        'keyboard' => json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE),
+    ];
+}

@@ -42,6 +42,35 @@ try {
         require_once dirname($cronbotDir) . '/core/MaintenanceGuard.php';
         if (isset($pdo) && $pdo instanceof PDO) {
             bot_maintenance_auto_reopen($pdo);
+            // Feature 4: Auto-unfreeze travel-mode subscriptions whose frozen_until has passed
+            if (is_file(dirname($cronbotDir) . '/core/RetentionService.php') && is_file(dirname($cronbotDir) . '/panels.php')) {
+                try {
+                    require_once dirname($cronbotDir) . '/core/RetentionService.php';
+                    require_once dirname($cronbotDir) . '/panels.php';
+                    if (isset($ManagePanel) && is_object($ManagePanel)) {
+                        retention_process_scheduled_unfreezes(
+                            $pdo,
+                            static function (array $inv, int $newExpireTs) use ($ManagePanel): array {
+                                $payload = ['status' => 'active'];
+                                if ($newExpireTs > 0) {
+                                    $payload['expire'] = $newExpireTs;
+                                }
+                                $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], $payload);
+                                return !empty($out['status']) || (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful')
+                                    ? ['ok' => true]
+                                    : ['ok' => false, 'error' => 'panel_resume_error'];
+                            },
+                            static function (string $uid, string $msg): void {
+                                if (function_exists('sendmessage')) {
+                                    sendmessage($uid, $msg, null, 'HTML');
+                                }
+                            }
+                        );
+                    }
+                } catch (Throwable $e) {
+                    error_log('cron auto_unfreeze error: ' . $e->getMessage());
+                }
+            }
         }
     }
     foreach ($cronStatus['pdo_mysql'] ? mirza_cron_jobs() : [] as $job) {

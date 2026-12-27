@@ -94,6 +94,11 @@ function bot_feature_label(string $key, string $lang = 'fa'): string
         'feature_device_panic'  => ['fa' => '🚨 دستگاه‌های متصل و ریست اضطراری', 'en' => '🚨 Connected Devices & Panic Reset', 'ar' => '🚨 الأجهزة وإعادة التعيين الطارئة', 'ru' => '🚨 Устройства и сброс', 'zh' => '🚨 设备与紧急重置'],
         'feature_account_merge' => ['fa' => '🔗 ادغام حساب کاربری (OTP)', 'en' => '🔗 Account Merge (OTP)', 'ar' => '🔗 دمج الحساب (OTP)', 'ru' => '🔗 Слияние аккаунтов', 'zh' => '🔗 账号合并 (OTP)'],
         'feature_gift_sub'      => ['fa' => '🎁 سیستم هدیه اشتراک', 'en' => '🎁 Gift Subscriptions', 'ar' => '🎁 إهداء الاشتراكات', 'ru' => '🎁 Подарочные подписки', 'zh' => '🎁 礼品订阅'],
+        'feature_reward_box'    => ['fa' => '🎁 جعبه پاداش بدون بازنده خرید', 'en' => '🎁 Post-Purchase Reward Box', 'ar' => '🎁 صندوق مكافأة الشراء', 'ru' => '🎁 Бонус-коробка после покупки', 'zh' => '🎁 购后必中盲盒'],
+        'feature_isp_pulse'     => ['fa' => '💓 نبض زنده اپراتورها (جمع‌سپاری)', 'en' => '💓 Crowdsourced ISP Pulse', 'ar' => '💓 نبض المزودين المباشر', 'ru' => '💓 Пульс провайдеров', 'zh' => '💓 运营商实时脉搏'],
+        'feature_travel_freeze' => ['fa' => '❄️ حالت سفر / فریز موقت اشتراک', 'en' => '❄️ Travel Mode / Freeze', 'ar' => '❄️ وضع السفر / تجميد الاشتراك', 'ru' => '❄️ Заморозка подписки', 'zh' => '❄️ 订阅临时冻结'],
+        'feature_group_buy'     => ['fa' => '👥 خرید دونفره ۲۴ ساعته', 'en' => '👥 24h Two-Person Group Buy', 'ar' => '👥 الشراء الثنائي (24 ساعة)', 'ru' => '👥 Парная покупка (24ч)', 'zh' => '👥 24小时双人拼团'],
+        'feature_family_pool'   => ['fa' => '👨‍👩‍👧‍👦 اشتراک خانوادگی (سهم‌بندی حجم)', 'en' => '👨‍👩‍👧‍👦 Family Volume Pool', 'ar' => '👨‍👩‍👧‍👦 الاشتراك العائلي', 'ru' => '👨‍👩‍👧‍👦 Семейная подписка', 'zh' => '👨‍👩‍👧‍👦 家庭共享流量池'],
         'savings_badge_enabled' => ['fa' => '🏷 برچسب تخفیف پلن چندماهه', 'en' => '🏷 Multi-Month Savings Badge', 'ar' => '🏷 شارة توفير الباقات', 'ru' => '🏷 Бейдж экономии', 'zh' => '🏷 多月优惠标签'],
         'abandoned_cart_enabled'=> ['fa' => '🛍 یادآور سبد خرید رهاشده', 'en' => '🛍 Abandoned Cart Nudge', 'ar' => '🛍 تذكير السلة المتروكة', 'ru' => '🛍 Брошенная корзина', 'zh' => '🛍 弃购提醒'],
         'onboard_nudge_enabled' => ['fa' => '💡 اعلان راهنمای اتصال ۲ ساعته', 'en' => '💡 2h Connect Onboarding Nudge', 'ar' => '💡 تذكير الاتصال بعد ساعتين', 'ru' => '💡 Подсказка подключения', 'zh' => '💡 2小时连接引导'],
@@ -1864,6 +1869,42 @@ function DirectPayment($order_id, $image = 'images.jpg')
             update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
         sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, wireguard: $dataoutput['wireguard'] ?? []);
+        // Feature 1 (No-Lose Reward Box) & Feature 7 (Beginner/Gift Delivery Card)
+        try {
+            if (is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+                require_once __DIR__ . '/core/CustomerDelightService.php';
+                $uLangDp = (string) ($Balance_id['lang'] ?? 'fa');
+                $postRows = [];
+                if (delight_create_reward_box($pdo, (string) $get_invoice['id_invoice'], (string) $get_invoice['id_user'])) {
+                    $postRows[] = [delight_reward_box_button((string) $get_invoice['id_invoice'], $uLangDp)];
+                }
+                $giftCardLbl = $uLangDp === 'fa' ? '🎁 کارت آماده فوروارد (هدیه / مبتدی)' : '🎁 Ready-to-Forward Gift Card';
+                $postRows[] = [['text' => $giftCardLbl, 'callback_data' => 'gift_card_' . $get_invoice['id_invoice'], 'style' => 'primary']];
+                if (!empty($postRows)) {
+                    $postTxt = $uLangDp === 'fa'
+                        ? "🎉 <b>خرید شما با موفقیت تحویل شد!</b>\nیک جعبه پاداش بدون بازنده برای این خرید باز شده است 👇"
+                        : "🎉 <b>Order Delivered!</b>\nYour no-lose reward box is ready below 👇";
+                    sendmessage($get_invoice['id_user'], $postTxt, json_encode(['inline_keyboard' => $postRows], JSON_UNESCAPED_UNICODE), 'HTML');
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('post_purchase_delight error: ' . $e->getMessage());
+        }
+        // Feature 5 (24h Two-Person Group Buy automatic cashback settlement)
+        try {
+            if (bot_feature_enabled('feature_group_buy', true) && is_file(__DIR__ . '/core/GrowthService.php')) {
+                require_once __DIR__ . '/core/GrowthService.php';
+                $gbRes = growth_settle_group_buy($pdo, (string) $get_invoice['id_user'], (string) $get_invoice['id_invoice'], (int) $orderPrice);
+                if (!empty($gbRes['ok'])) {
+                    $cbFmt = number_format((int) $gbRes['cashback']);
+                    $pctGb = (int) $gbRes['discount_pct'];
+                    sendmessage($gbRes['partner_user_id'], "🎉 <b>خرید دونفره تکمیل شد!</b>\n✅ مبلغ <b>{$cbFmt} تومان</b> ({$pctGb}٪ کش‌بک) به کیف‌پول شما واریز شد.", null, 'HTML');
+                    sendmessage($gbRes['creator_user_id'], "🎉 <b>دوست شما از لینک خرید دونفره خرید کرد!</b>\n✅ مبلغ <b>{$cbFmt} تومان</b> ({$pctGb}٪ کش‌بک) به کیف‌پول شما واریز شد.", null, 'HTML');
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('group_buy_settle error: ' . $e->getMessage());
+        }
         if (!empty($get_invoice['discount_code'])) {
             $text_report = sprintf($textbotlang['Admin']['reportgroup']['discountCodeUsed'], $Balance_id['username'], $Balance_id['id'], $get_invoice['discount_code']);
             if (strlen($setting['Channel_Report']) > 0) {

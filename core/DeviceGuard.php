@@ -44,6 +44,17 @@ function device_guard_scan(PDO $pdo, callable $notifyAdminFn, callable $notifyUs
         $uname = (string) $r['username'];
         $cnt = (int) $r['dev_cnt'];
 
+        // Controlled exemption for active Family Pool root subscriptions (up to pool max_members + 2 devices)
+        try {
+            $fpStmt = $pdo->prepare("SELECT max_members FROM family_pools WHERE root_invoice_id = ? AND status = 'active' LIMIT 1");
+            $fpStmt->execute([$invId]);
+            $fpMax = $fpStmt->fetchColumn();
+            if ($fpMax !== false && $cnt <= ((int) $fpMax + 2)) {
+                continue;
+            }
+        } catch (Throwable $e) {
+        }
+
         // Cooldown: at most 1 alert/action per 12 hours per invoice
         $cool = $pdo->prepare("SELECT 1 FROM device_guard_events WHERE id_invoice = ? AND created_at > ? LIMIT 1");
         $cool->execute([$invId, $now - 43200]);

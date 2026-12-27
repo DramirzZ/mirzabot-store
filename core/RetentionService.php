@@ -585,3 +585,152 @@ function retention_channel_stats(PDO $pdo, int $days = 30): array
 
     return $buckets;
 }
+
+/* =========================================================================
+ * FEATURE 4: TRAVEL MODE / TEMPORARY SUBSCRIPTION FREEZE
+ * ========================================================================= */
+
+/**
+ * Temporarily freeze a subscription (pause on panel + preserve remaining days) up to monthly quota.
+ *
+ * @param callable(array $invoice): array{ok:bool,remaining_sec?:int,error?:string} $pausePanelFn
+ */
+function retention_freeze_service(PDO $pdo, string $invoiceId, string $userId, int $days, callable $pausePanelFn): array
+{
+    $days = max(1, min(14, $days));
+    $maxQuota = retention_setting_int('freeze_monthly_quota_days', 7, 1, 30);
+    $curMonth = date('Y-m');
+    $now = time();
+
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_invoice = ? AND id_user = ? FOR UPDATE");
+        $stmt->execute([$invoiceId, $userId]);
+        $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$inv) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'not_found'];
+        }
+        if ((int) ($inv['frozen_until'] ?? 0) > $now) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'already_frozen', 'frozen_until' => (int) $inv['frozen_until']];
+        }
+        if ((string) ($inv['Status'] ?? '') !== 'active') {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'not_active'];
+        }
+
+        $usedThisMonth = ((string) ($inv['freeze_month'] ?? '') === $curMonth) ? (int) ($inv['freeze_days_used'] ?? 0) : 0;
+        $quota = max(1, (int) ($inv['freeze_quota_days'] ?? $maxQuota));
+        if ($usedThisMonth + $days > $quota) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'quota_exceeded', 'remaining_quota' => max(0, $quota - $usedThisMonth)];
+        }
+
+        $pRes = $pausePanelFn($inv);
+        if (empty($pRes['ok'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => (string) ($pRes['error'] ?? 'panel_pause_failed')];
+        }
+
+        $remSec = max(0, (int) ($pRes['remaining_sec'] ?? 0));
+        $frozenUntil = $now + ($days * 86400);
+
+        $pdo->prepare("
+            UPDATE invoice
+            SET frozen_until = ?, freeze_days_used = ?, freeze_month = ?, frozen_remaining_sec = ?
+            WHERE id_invoice = ?
+        ")->execute([$frozenUntil, $usedThisMonth + $days, $curMonth, $remSec, $invoiceId]);
+        $pdo->commit();
+
+        return [
+            'ok'              => true,
+            'frozen_until'    => $frozenUntil,
+            'days'            => $days,
+            'remaining_quota' => max(0, $quota - ($usedThisMonth + $days)),
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/**
+ * Unfreeze a frozen subscription and restore its preserved remaining time on the panel.
+ *
+ * @param callable(array $invoice, int $newExpireTs): array{ok:bool,error?:string} $resumePanelFn
+ */
+function retention_unfreeze_service(PDO $pdo, string $invoiceId, ?string $userId, callable $resumePanelFn): array
+{
+    $now = time();
+    try {
+        $pdo->beginTransaction();
+        if ($userId !== null) {
+            $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_invoice = ? AND id_user = ? FOR UPDATE");
+            $stmt->execute([$invoiceId, $userId]);
+        } else {
+            $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_invoice = ? FOR UPDATE");
+            $stmt->execute([$invoiceId]);
+        }
+        $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$inv || (int) ($inv['frozen_until'] ?? 0) <= 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'not_frozen'];
+        }
+
+        $remSec = max(0, (int) ($inv['frozen_remaining_sec'] ?? 0));
+        $newExpireTs = $remSec > 0 ? ($now + $remSec) : 0;
+
+        $pRes = $resumePanelFn($inv, $newExpireTs);
+        if (empty($pRes['ok'])) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => (string) ($pRes['error'] ?? 'panel_resume_failed')];
+        }
+
+        $pdo->prepare("
+            UPDATE invoice
+            SET frozen_until = 0, frozen_remaining_sec = 0, Status = 'active'
+            WHERE id_invoice = ?
+        ")->execute([$invoiceId]);
+        $pdo->commit();
+
+        return ['ok' => true, 'new_expire' => $newExpireTs, 'invoice' => $inv];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/**
+ * Cron helper: automatically unfreeze subscriptions whose frozen_until has passed.
+ */
+function retention_process_scheduled_unfreezes(PDO $pdo, callable $resumePanelFn, ?callable $notifyFn = null): array
+{
+    $stats = ['checked' => 0, 'unfrozen' => 0, 'errors' => 0];
+    $now = time();
+    try {
+        $stmt = $pdo->prepare("SELECT id_invoice, id_user, username FROM invoice WHERE frozen_until > 0 AND frozen_until <= ? LIMIT 50");
+        $stmt->execute([$now]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        return $stats;
+    }
+
+    foreach ($rows as $r) {
+        $stats['checked']++;
+        $res = retention_unfreeze_service($pdo, (string) $r['id_invoice'], null, $resumePanelFn);
+        if (!empty($res['ok'])) {
+            $stats['unfrozen']++;
+            if ($notifyFn !== null) {
+                $notifyFn((string) $r['id_user'], "☀️ <b>حالت سفر (فریز) اشتراک <code>{$r['username']}</code> به پایان رسید</b>\n\n✅ سرویس شما به‌صورت خودکار مجدداً فعال شد و تمام روزهای باقی‌مانده شما حفظ شده است.");
+            }
+        } else {
+            $stats['errors']++;
+        }
+    }
+    return $stats;
+}

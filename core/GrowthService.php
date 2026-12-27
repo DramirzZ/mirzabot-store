@@ -285,3 +285,169 @@ function growth_prune_inactive_users(PDO $pdo, int $inactiveDays = 90, string $a
     }
     return $deleted;
 }
+
+/* =========================================================================
+ * FEATURE 5: 24-HOUR TWO-PERSON GROUP BUY DEEP-LINK
+ * ========================================================================= */
+
+function growth_create_group_buy(PDO $pdo, string $creatorUserId, string $productCode, string $panelLocation = '', int $discountPct = 20, int $ttlHours = 24): array
+{
+    $discountPct = max(5, min(50, $discountPct));
+    $ttlHours = max(1, min(72, $ttlHours));
+    $token = 'GB' . strtoupper(bin2hex(random_bytes(4)));
+    $now = time();
+    $expiresAt = $now + ($ttlHours * 3600);
+
+    try {
+        // Reuse existing open group buy by same creator + product if not expired
+        $chk = $pdo->prepare("
+            SELECT * FROM group_buys
+            WHERE creator_user_id = ? AND product_code = ? AND status = 'open' AND expires_at > ?
+            ORDER BY id DESC LIMIT 1
+        ");
+        $chk->execute([$creatorUserId, $productCode, $now]);
+        $existing = $chk->fetch(PDO::FETCH_ASSOC);
+        if ($existing) {
+            return ['ok' => true, 'group_buy' => $existing, 'reused' => true];
+        }
+
+        $pdo->prepare("
+            INSERT INTO group_buys (token, creator_user_id, product_code, panel_location, discount_pct, status, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?, 'open', ?, ?)
+        ")->execute([$token, $creatorUserId, $productCode, $panelLocation, $discountPct, $expiresAt, $now]);
+
+        return [
+            'ok'        => true,
+            'reused'    => false,
+            'group_buy' => [
+                'token'           => $token,
+                'creator_user_id' => $creatorUserId,
+                'product_code'    => $productCode,
+                'panel_location'  => $panelLocation,
+                'discount_pct'    => $discountPct,
+                'expires_at'      => $expiresAt,
+                'status'          => 'open',
+            ],
+        ];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+function growth_get_group_buy(PDO $pdo, string $token): ?array
+{
+    $token = strtoupper(trim($token));
+    if ($token === '') {
+        return null;
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM group_buys WHERE token = ? LIMIT 1");
+        $stmt->execute([$token]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        if ($row['status'] === 'open' && (int) $row['expires_at'] < time()) {
+            $pdo->prepare("UPDATE group_buys SET status = 'expired' WHERE id = ?")->execute([(int) $row['id']]);
+            $row['status'] = 'expired';
+        }
+        return $row;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/**
+ * Mark partner joining a group buy (stored in user.Processing_value_four or pending session)
+ * and settle automatic cashback to BOTH creator and partner when partner completes purchase.
+ */
+function growth_settle_group_buy(PDO $pdo, string $partnerUserId, string $partnerInvoiceId, int $orderPrice): array
+{
+    if ($partnerUserId === '' || $orderPrice <= 0) {
+        return ['ok' => false, 'reason' => 'invalid'];
+    }
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare("
+            SELECT * FROM group_buys
+            WHERE partner_user_id = ? AND status = 'joined' AND expires_at >= ?
+            ORDER BY id DESC LIMIT 1 FOR UPDATE
+        ");
+        $stmt->execute([$partnerUserId, time()]);
+        $gb = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$gb) {
+            $pdo->rollBack();
+            return ['ok' => false, 'reason' => 'none'];
+        }
+        $creatorId = (string) $gb['creator_user_id'];
+        if ($creatorId === '' || $creatorId === $partnerUserId) {
+            $pdo->rollBack();
+            return ['ok' => false, 'reason' => 'self_buy'];
+        }
+
+        $pct = max(5, min(50, (int) ($gb['discount_pct'] ?? 20)));
+        $cashback = (int) floor(($orderPrice * $pct) / 100);
+        if ($cashback <= 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'reason' => 'zero_cashback'];
+        }
+
+        $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$cashback, $creatorId]);
+        $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$cashback, $partnerUserId]);
+        $pdo->prepare("
+            UPDATE group_buys
+            SET status = 'completed', partner_invoice_id = ?, cashback_amount = ?, completed_at = ?
+            WHERE id = ?
+        ")->execute([$partnerInvoiceId, $cashback, time(), (int) $gb['id']]);
+
+        // Audit in referral_ledger if table exists
+        try {
+            $pdo->prepare("
+                INSERT IGNORE INTO referral_ledger (buyer_user_id, referrer_user_id, level, order_ref, base_amount, reward_type, reward_amount)
+                VALUES (?, ?, 1, ?, ?, 'group_buy_cashback', ?)
+            ")->execute([$partnerUserId, $creatorId, 'gb:' . $gb['token'], $orderPrice, $cashback]);
+        } catch (Throwable $e) {
+        }
+
+        $pdo->commit();
+        return [
+            'ok'              => true,
+            'token'           => (string) $gb['token'],
+            'creator_user_id' => $creatorId,
+            'partner_user_id' => $partnerUserId,
+            'cashback'        => $cashback,
+            'discount_pct'    => $pct,
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+function growth_join_group_buy(PDO $pdo, string $token, string $partnerUserId): array
+{
+    $gb = growth_get_group_buy($pdo, $token);
+    if (!$gb) {
+        return ['ok' => false, 'error' => 'not_found'];
+    }
+    if ((string) $gb['status'] === 'expired') {
+        return ['ok' => false, 'error' => 'expired'];
+    }
+    if ((string) $gb['status'] === 'completed') {
+        return ['ok' => false, 'error' => 'already_completed'];
+    }
+    if ((string) $gb['creator_user_id'] === $partnerUserId) {
+        return ['ok' => false, 'error' => 'self_join'];
+    }
+    if ((string) $gb['status'] === 'joined' && (string) $gb['partner_user_id'] !== $partnerUserId) {
+        return ['ok' => false, 'error' => 'already_taken'];
+    }
+
+    $pdo->prepare("UPDATE group_buys SET partner_user_id = ?, status = 'joined' WHERE id = ?")
+        ->execute([$partnerUserId, (int) $gb['id']]);
+    $gb['partner_user_id'] = $partnerUserId;
+    $gb['status'] = 'joined';
+    return ['ok' => true, 'group_buy' => $gb];
+}

@@ -211,6 +211,12 @@ function user_hub_menu_payload(string $lang = 'fa'): array
     if ($on('feature_concierge')) {
         $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start', 'style' => 'success']];
     }
+    $scanSlaRow = [];
+    $scanSlaRow[] = ['text' => $lang === 'fa' ? '🔎 اسکنر فوری خطا و لینک' : '🔎 Instant Error Scanner', 'callback_data' => 'error_scan_start', 'style' => 'primary'];
+    if ($on('sla_enabled')) {
+        $scanSlaRow[] = ['text' => $lang === 'fa' ? '🛡 گواهی ضمانت SLA' : '🛡 SLA Certificate', 'callback_data' => 'user_sla_cert', 'style' => 'success'];
+    }
+    $rows[] = $scanSlaRow;
     $pair = [];
     if ($on('feature_account_merge')) {
         $pair[] = ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp', 'style' => 'primary'];
@@ -576,6 +582,10 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
     }
 
     $msg .= ($opHasDown || $opHasFluct || $radarStatus !== 'normal') ? $bandText['tip_warn'] : $bandText['tip_good'];
+    if ((!function_exists('bot_feature_enabled') || bot_feature_enabled('feature_isp_pulse', true)) && is_file(__DIR__ . '/CustomerDelightService.php')) {
+        require_once __DIR__ . '/CustomerDelightService.php';
+        $msg .= delight_isp_pulse_block($pdo, $l);
+    }
     $tehranTime = (new DateTimeImmutable('@' . (int) ($liveIr['ts'] ?? time())))->setTimezone(new DateTimeZone('Asia/Tehran'))->format('H:i');
     $msg .= $bandText['updated'] . "<code>{$tehranTime}</code>";
 
@@ -605,6 +615,10 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
         $kb[] = [['text' => $tx['btn_status_web'], 'url' => rtrim($publicUrl, '/') . $sep . 'lang=' . $l, 'style' => 'success']];
     }
     $kb[] = [['text' => $bandText['btn_fix'], 'callback_data' => 'user_radar_fix', 'style' => 'primary']];
+    if (!function_exists('bot_feature_enabled') || bot_feature_enabled('feature_isp_pulse', true)) {
+        $pulseBtnLbl = $l === 'fa' ? '💓 ثبت وضعیت اپراتور من' : '💓 Report My ISP Pulse';
+        $kb[] = [['text' => $pulseBtnLbl, 'callback_data' => 'isppulse_start', 'style' => 'primary']];
+    }
     $supId = function_exists('config_get') ? ltrim(trim((string) config_get('setting', 'id_support', '')), '@') : '';
     if ($supId !== '') {
         $kb[] = [['text' => $supBtnMap[$l] ?? $supBtnMap['fa'], 'url' => 'https://t.me/' . $supId, 'style' => 'success']];

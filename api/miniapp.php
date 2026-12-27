@@ -185,6 +185,11 @@ if (($data['actions'] ?? '') === 'ticket_react') {
     echo json_encode(['status' => true, 'ticket_id' => $tid, 'reaction' => $emoji]);
     return;
 }
+if (($data['actions'] ?? '') === 'sla_certificate') {
+    require_once __DIR__ . '/../core/SlaGuarantee.php';
+    echo json_encode(['status' => true, 'certificate' => sla_user_certificate_data($pdo)], JSON_UNESCAPED_UNICODE);
+    return;
+}
 $action = $data['actions'] ?? '';
 
 function mini_invoices(array $data, string $method): void
