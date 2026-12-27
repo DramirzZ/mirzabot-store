@@ -212,11 +212,14 @@ function user_hub_menu_payload(string $lang = 'fa'): array
         $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start', 'style' => 'success']];
     }
     $scanSlaRow = [];
+    if (is_file(__DIR__ . '/DelightI18n.php')) {
+        require_once __DIR__ . '/DelightI18n.php';
+    }
     if ($on('feature_error_scanner')) {
-        $scanSlaRow[] = ['text' => $lang === 'fa' ? '🔎 اسکنر فوری خطا و لینک' : '🔎 Instant Error Scanner', 'callback_data' => 'error_scan_start', 'style' => 'primary'];
+        $scanSlaRow[] = ['text' => function_exists('delight_t') ? delight_t('btn_scanner', $lang) : '🔎 Instant Error Scanner', 'callback_data' => 'error_scan_start', 'style' => 'primary'];
     }
     if ($on('feature_sla_cert')) {
-        $scanSlaRow[] = ['text' => $lang === 'fa' ? '🛡 گواهی ضمانت SLA' : '🛡 SLA Certificate', 'callback_data' => 'user_sla_cert', 'style' => 'success'];
+        $scanSlaRow[] = ['text' => function_exists('delight_t') ? delight_t('btn_sla_cert', $lang) : '🛡 SLA Certificate', 'callback_data' => 'user_sla_cert', 'style' => 'success'];
     }
     if (!empty($scanSlaRow)) {
         $rows[] = $scanSlaRow;
@@ -620,7 +623,10 @@ function user_hub_radar_payload(PDO $pdo, string $lang = 'fa', string $statusBas
     }
     $kb[] = [['text' => $bandText['btn_fix'], 'callback_data' => 'user_radar_fix', 'style' => 'primary']];
     if (!function_exists('bot_feature_enabled') || bot_feature_enabled('feature_isp_pulse', true)) {
-        $pulseBtnLbl = $l === 'fa' ? '💓 ثبت وضعیت اپراتور من' : '💓 Report My ISP Pulse';
+        if (is_file(__DIR__ . '/DelightI18n.php')) {
+            require_once __DIR__ . '/DelightI18n.php';
+        }
+        $pulseBtnLbl = function_exists('delight_t') ? delight_t('btn_isp_report', $l) : '💓 Report My ISP Pulse';
         $kb[] = [['text' => $pulseBtnLbl, 'callback_data' => 'isppulse_start', 'style' => 'primary']];
     }
     $supId = function_exists('config_get') ? ltrim(trim((string) config_get('setting', 'id_support', '')), '@') : '';

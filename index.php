@@ -352,30 +352,28 @@ if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage
     }
     if (str_starts_with($affiliatesid, 'gb_') && bot_feature_enabled('feature_group_buy', true) && is_file(__DIR__ . '/core/GrowthService.php')) {
         require_once __DIR__ . '/core/GrowthService.php';
+        require_once __DIR__ . '/core/DelightI18n.php';
+        $uLangGb = (string) ($user['lang'] ?? 'fa');
         $gbToken = strtoupper(substr($affiliatesid, 3));
         $jRes = growth_join_group_buy($pdo, $gbToken, (string) $from_id);
         if (!empty($jRes['ok'])) {
             $gb = $jRes['group_buy'];
-            $pctGb = (int) ($gb['discount_pct'] ?? 20);
+            $pctGb = (int) ($gb['discount_pct'] ?? 10);
+            $ttlGb = max(1, (int) config_get('setting', 'group_buy_ttl_hours', '24'));
             $gbKb = json_encode(['inline_keyboard' => [
-                [['text' => "🛍 خرید سرویس و دریافت {$pctGb}٪ کش‌بک", 'callback_data' => 'buy', 'style' => 'success']],
+                [['text' => delight_t('gb_buy_btn', $uLangGb, ['pct' => $pctGb]), 'callback_data' => 'buy', 'style' => 'success']],
             ]], JSON_UNESCAPED_UNICODE);
-            sendmessage(
-                $from_id,
-                "👥 <b>دعوت خرید دونفره فعال شد!</b>\n\n✅ پس از تکمیل خرید شما تا ۲۴ ساعت آینده، <b>{$pctGb}٪ مبلغ سفارش</b> به‌صورت خودکار به‌عنوان کش‌بک به کیف‌پول <b>شما و دوستتان</b> واریز می‌شود 👇",
-                $gbKb,
-                'HTML'
-            );
+            sendmessage($from_id, delight_t('gb_joined', $uLangGb, ['pct' => $pctGb, 'ttl' => $ttlGb]), $gbKb, 'HTML');
             step('home', $from_id);
             return;
         }
-        $gbErr = match ($jRes['error'] ?? '') {
-            'expired'           => '⏳ مهلت ۲۴ ساعته این لینک خرید دونفره تمام شده است.',
-            'already_completed' => '✅ این خرید دونفره قبلاً تکمیل شده است.',
-            'self_join'         => 'ℹ️ نمی‌توانید از لینک خرید دونفره خودتان استفاده کنید؛ آن را برای دوستتان بفرستید!',
-            default             => '⚠️ این لینک خرید دونفره معتبر نیست.',
+        $gbErrKey = match ($jRes['error'] ?? '') {
+            'expired'           => 'gb_err_expired',
+            'already_completed' => 'gb_err_done',
+            'self_join'         => 'gb_err_self',
+            default             => 'gb_err_invalid',
         };
-        sendmessage($from_id, $gbErr, $keyboard, 'HTML');
+        sendmessage($from_id, delight_t($gbErrKey, $uLangGb), $keyboard, 'HTML');
         step('home', $from_id);
         return;
     }
@@ -860,15 +858,13 @@ if ($datain == "start" || $text == "start") {
         $uLangRb
     );
     if (!empty($rbRes['ok'])) {
-        $msgRb = $uLangRb === 'fa'
-            ? "🎉 <b>تبریک! جعبه پاداش شما باز شد:</b>\n\n🏆 {$rbRes['reward_label']}"
-            : "🎉 <b>Reward Box Opened!</b>\n\n🏆 {$rbRes['reward_label']}";
-        Editmessagetext($from_id, $message_id, $msgRb, json_encode(['inline_keyboard' => [[['text' => $uLangRb === 'fa' ? '⚙️ مشاهده سرویس' : '⚙️ View Service', 'callback_data' => 'product_' . $rbm[1], 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+        $msgRb = delight_t('rbox_opened', $uLangRb, ['label' => (string) $rbRes['reward_label']]);
+        Editmessagetext($from_id, $message_id, $msgRb, json_encode(['inline_keyboard' => [[['text' => delight_t('btn_view_service', $uLangRb), 'callback_data' => 'product_' . $rbm[1], 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
     } elseif (($rbRes['error'] ?? '') === 'already_opened') {
         $prevLbl = (string) ($rbRes['box']['reward_label'] ?? '');
-        Editmessagetext($from_id, $message_id, "🎁 این جعبه پاداش قبلاً باز شده است:\n🏆 {$prevLbl}", null);
+        Editmessagetext($from_id, $message_id, delight_t('rbox_already', $uLangRb, ['label' => $prevLbl]), null);
     } else {
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => '⚠️ جعبه پاداش یافت نشد.', 'show_alert' => true]);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => delight_t('rbox_not_found', $uLangRb), 'show_alert' => true]);
     }
     return;
 } elseif (preg_match('/^svc_recap_([A-Za-z0-9_\-]+)$/', (string) $datain, $rcm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
@@ -892,22 +888,21 @@ if ($datain == "start" || $text == "start") {
     return;
 } elseif (preg_match('/^isppulse_vote_([a-z]+)_(good|slow|down)$/', (string) $datain, $ivm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
     require_once __DIR__ . '/core/CustomerDelightService.php';
+    $uLangIp = (string) ($user['lang'] ?? 'fa');
     $vRes = delight_record_isp_pulse($pdo, (string) $from_id, $ivm[1], $ivm[2]);
     if (!empty($vRes['ok'])) {
-        $ack = "✅ سپاسگزاریم! گزارش لحظه‌ای شما ثبت شد و در نبض زنده اپراتورها نمایش داده می‌شود." . delight_isp_pulse_block($pdo, (string) ($user['lang'] ?? 'fa'));
-        Editmessagetext($from_id, $message_id, $ack, json_encode(['inline_keyboard' => [[['text' => '📡 بازگشت به رادار', 'callback_data' => 'user_radar_status', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+        $ack = delight_t('isp_ack', $uLangIp) . delight_isp_pulse_block($pdo, $uLangIp);
+        Editmessagetext($from_id, $message_id, $ack, json_encode(['inline_keyboard' => [[['text' => delight_t('btn_back_radar', $uLangIp), 'callback_data' => 'user_radar_status', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
     } elseif (($vRes['error'] ?? '') === 'cooldown') {
         $wm = (int) ($vRes['wait_minutes'] ?? 60);
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => "⏳ هر ۶ ساعت یک‌بار می‌توانید گزارش ثبت کنید ({$wm} دقیقه دیگر).", 'show_alert' => true]);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => delight_t('isp_cool', $uLangIp, ['m' => $wm]), 'show_alert' => true]);
     }
     return;
 } elseif ($datain === 'error_scan_start' && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    require_once __DIR__ . '/core/DelightI18n.php';
     $uLangEs = (string) ($user['lang'] ?? 'fa');
-    $promptEs = $uLangEs === 'fa'
-        ? "🔎 <b>اسکنر یک‌لمسی خطا و لینک اشتراک</b>\n\nمتن خطای اپلیکیشن VPN یا لینک اشتراک خود را اینجا بفرستید (یا کلمه <code>بررسی</code> را بنویسید) تا ظرف ۱ ثانیه علت مشکل تشخیص داده شود 👇"
-        : "🔎 <b>One-Tap Error & Subscription Scanner</b>\n\nPaste your VPN app error message or subscription link (or type <code>check</code>) for instant diagnosis 👇";
     step('error_scanner_wait', $from_id);
-    sendmessage($from_id, $promptEs, $backuser, 'HTML');
+    sendmessage($from_id, delight_t('scan_prompt', $uLangEs), $backuser, 'HTML');
     return;
 } elseif ($datain === 'support_direct_open') {
     step('home', $from_id);
@@ -936,32 +931,33 @@ if ($datain == "start" || $text == "start") {
     }
     return;
 } elseif (preg_match('/^freeze_menu_([A-Za-z0-9_\-]+)$/', (string) $datain, $fzm) && bot_feature_enabled('feature_travel_freeze', true)) {
+    require_once __DIR__ . '/core/DelightI18n.php';
+    $uLangFz = (string) ($user['lang'] ?? 'fa');
     $invRow = select('invoice', '*', 'id_invoice', $fzm[1], 'select');
     if (is_array($invRow) && (string) ($invRow['id_user'] ?? '') === (string) $from_id) {
         $curM = date('Y-m');
         $usedD = ((string) ($invRow['freeze_month'] ?? '') === $curM) ? (int) ($invRow['freeze_days_used'] ?? 0) : 0;
-        $quotaD = max(1, (int) ($invRow['freeze_quota_days'] ?? 7));
+        $quotaD = max(1, (int) ($invRow['freeze_quota_days'] ?? (int) config_get('setting', 'freeze_monthly_quota_days', '7')));
         $remD = max(0, $quotaD - $usedD);
-        $txtFz = "❄️ <b>حالت سفر / فریز موقت اشتراک <code>{$invRow['username']}</code></b>\n\n"
-            . "• در حالت فریز، اتصال موقتاً متوقف می‌شود ولی <b>روزهای باقی‌مانده شما نمی‌سوزد</b>.\n"
-            . "• سهمیه فریز باقی‌مانده این ماه: <b>{$remD} روز</b> (از {$quotaD} روز)\n\n"
-            . "مدت فریز را انتخاب کنید:";
+        $txtFz = delight_t('freeze_menu', $uLangFz, ['user' => (string) $invRow['username'], 'rem' => $remD, 'quota' => $quotaD]);
         $kbFz = [];
         $btnRowFz = [];
         foreach ([1, 3, 7] as $dOpt) {
             if ($dOpt <= $remD) {
-                $btnRowFz[] = ['text' => "❄️ {$dOpt} روز", 'callback_data' => "freeze_do_{$fzm[1]}_{$dOpt}", 'style' => 'primary'];
+                $btnRowFz[] = ['text' => delight_t('freeze_day_btn', $uLangFz, ['d' => $dOpt]), 'callback_data' => "freeze_do_{$fzm[1]}_{$dOpt}", 'style' => 'primary'];
             }
         }
         if (!empty($btnRowFz)) {
             $kbFz[] = $btnRowFz;
         }
-        $kbFz[] = [['text' => '🔙 بازگشت', 'callback_data' => 'product_' . $fzm[1], 'style' => 'danger']];
+        $kbFz[] = [['text' => delight_t('btn_back', $uLangFz), 'callback_data' => 'product_' . $fzm[1], 'style' => 'danger']];
         Editmessagetext($from_id, $message_id, $txtFz, json_encode(['inline_keyboard' => $kbFz], JSON_UNESCAPED_UNICODE));
     }
     return;
 } elseif (preg_match('/^freeze_do_([A-Za-z0-9_\-]+)_(\d+)$/', (string) $datain, $fzd) && bot_feature_enabled('feature_travel_freeze', true)) {
     require_once __DIR__ . '/core/RetentionService.php';
+    require_once __DIR__ . '/core/DelightI18n.php';
+    $uLangFz = (string) ($user['lang'] ?? 'fa');
     $resFz = retention_freeze_service($pdo, $fzd[1], (string) $from_id, (int) $fzd[2], static function (array $inv) use ($ManagePanel): array {
         $d = $ManagePanel->DataUser((string) $inv['Service_location'], (string) $inv['username']);
         if (!is_array($d) || ($d['status'] ?? '') === 'Unsuccessful') {
@@ -977,21 +973,21 @@ if ($datain == "start" || $text == "start") {
     });
     if (!empty($resFz['ok'])) {
         $untilDate = date('Y/m/d H:i', (int) $resFz['frozen_until']);
-        $msgFz = "❄️ <b>اشتراک شما برای {$resFz['days']} روز فریز شد!</b>\n\n✅ روزهای باقی‌مانده شما محفوظ است و در تاریخ <code>{$untilDate}</code> به‌صورت خودکار (یا هر زمان با دکمه زیر) دوباره فعال می‌شود.";
+        $msgFz = delight_t('freeze_done', $uLangFz, ['d' => (int) $resFz['days'], 'until' => $untilDate]);
         $kbFz = json_encode(['inline_keyboard' => [
-            [['text' => '☀️ خروج فوری از حالت فریز', 'callback_data' => 'unfreeze_svc_' . $fzd[1], 'style' => 'success']],
-            [['text' => '🔙 بازگشت به سرویس', 'callback_data' => 'product_' . $fzd[1], 'style' => 'primary']],
+            [['text' => delight_t('btn_unfreeze', $uLangFz), 'callback_data' => 'unfreeze_svc_' . $fzd[1], 'style' => 'success']],
+            [['text' => delight_t('btn_back_service', $uLangFz), 'callback_data' => 'product_' . $fzd[1], 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE);
         Editmessagetext($from_id, $message_id, $msgFz, $kbFz);
     } else {
-        $errFz = ($resFz['error'] ?? '') === 'quota_exceeded'
-            ? '⚠️ سهمیه فریز ماهانه شما کافی نیست.'
-            : '❌ خطا در فریز کردن سرویس روی سرور.';
+        $errFz = ($resFz['error'] ?? '') === 'quota_exceeded' ? delight_t('freeze_quota_err', $uLangFz) : delight_t('freeze_srv_err', $uLangFz);
         telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => $errFz, 'show_alert' => true]);
     }
     return;
 } elseif (preg_match('/^unfreeze_svc_([A-Za-z0-9_\-]+)$/', (string) $datain, $ufz)) {
     require_once __DIR__ . '/core/RetentionService.php';
+    require_once __DIR__ . '/core/DelightI18n.php';
+    $uLangUf = (string) ($user['lang'] ?? 'fa');
     $resUf = retention_unfreeze_service($pdo, $ufz[1], (string) $from_id, static function (array $inv, int $newExp) use ($ManagePanel): array {
         $payload = ['status' => 'active'];
         if ($newExp > 0) {
@@ -1001,13 +997,15 @@ if ($datain == "start" || $text == "start") {
         return (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
     });
     if (!empty($resUf['ok'])) {
-        Editmessagetext($from_id, $message_id, "☀️ <b>اشتراک شما با موفقیت از حالت فریز خارج و فعال شد!</b>\nتمام روزهای ذخیره‌شده به اعتبار شما اضافه گردید.", json_encode(['inline_keyboard' => [[['text' => '⚙️ مشاهده سرویس', 'callback_data' => 'product_' . $ufz[1], 'style' => 'success']]]], JSON_UNESCAPED_UNICODE));
+        Editmessagetext($from_id, $message_id, delight_t('unfreeze_done', $uLangUf), json_encode(['inline_keyboard' => [[['text' => delight_t('btn_view_service', $uLangUf), 'callback_data' => 'product_' . $ufz[1], 'style' => 'success']]]], JSON_UNESCAPED_UNICODE));
     } else {
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => '⚠️ سرویس در حالت فریز نیست یا خطای سرور رخ داد.', 'show_alert' => true]);
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => delight_t('unfreeze_err', $uLangUf), 'show_alert' => true]);
     }
     return;
 } elseif (preg_match('/^gb_create_(.+)$/', (string) $datain, $gbm) && bot_feature_enabled('feature_group_buy', true) && is_file(__DIR__ . '/core/GrowthService.php')) {
     require_once __DIR__ . '/core/GrowthService.php';
+    require_once __DIR__ . '/core/DelightI18n.php';
+    $uLangGb = (string) ($user['lang'] ?? 'fa');
     $cfgGbPct = max(1, min(50, (int) config_get('setting', 'group_buy_cashback_pct', '10')));
     $cfgGbTtl = max(1, min(72, (int) config_get('setting', 'group_buy_ttl_hours', '24')));
     $gbRes = growth_create_group_buy($pdo, (string) $from_id, $gbm[1], (string) ($user['Processing_value'] ?? ''), $cfgGbPct, $cfgGbTtl);
@@ -1016,12 +1014,10 @@ if ($datain == "start" || $text == "start") {
         $botU = ltrim((string) ($usernamebot ?? ''), '@');
         $link = "https://t.me/{$botU}?start=gb_{$gb['token']}";
         $pctGb = (int) ($gb['discount_pct'] ?? $cfgGbPct);
-        $txtGb = "👥 <b>لینک اختصاصی خرید دونفره شما آماده شد!</b>\n\n"
-            . "🔗 <code>{$link}</code>\n\n"
-            . "✨ اگر دوست شما ظرف <b>{$cfgGbTtl} ساعت آینده</b> از طریق این لینک خرید کند، <b>{$pctGb}٪ کش‌بک</b> به‌صورت خودکار به کیف‌پول <b>هر دو نفر</b> واریز می‌شود!";
+        $txtGb = delight_t('gb_created', $uLangGb, ['link' => $link, 'ttl' => $cfgGbTtl, 'pct' => $pctGb]);
         $kbGb = json_encode(['inline_keyboard' => [
-            [['text' => '📤 اشتراک‌گذاری با دوست', 'url' => 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode("با این لینک خرید دونفره انجام بده تا هر دو {$pctGb}٪ کش‌بک بگیریم!"), 'style' => 'success']],
-            [['text' => '🔙 بازگشت به منو', 'callback_data' => 'backuser', 'style' => 'primary']],
+            [['text' => delight_t('gb_share_btn', $uLangGb), 'url' => 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode(delight_t('gb_share_text', $uLangGb, ['pct' => $pctGb])), 'style' => 'success']],
+            [['text' => delight_t('btn_back_menu', $uLangGb), 'callback_data' => 'backuser', 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE);
         Editmessagetext($from_id, $message_id, $txtGb, $kbGb);
     }
@@ -1853,13 +1849,14 @@ if ($datain == "start" || $text == "start") {
             }
         }
         if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
+            require_once __DIR__ . '/core/DelightI18n.php';
             $uLangSvc = (string) ($user['lang'] ?? 'fa');
             $delightRow = [];
             if (bot_feature_enabled('feature_volume_forecast', true)) {
-                $delightRow[] = ['text' => $uLangSvc === 'fa' ? '📈 خلاصه ماهانه' : '📈 Monthly Recap', 'callback_data' => 'svc_recap_' . $nameloc['id_invoice'], 'style' => 'primary'];
+                $delightRow[] = ['text' => delight_t('btn_recap', $uLangSvc), 'callback_data' => 'svc_recap_' . $nameloc['id_invoice'], 'style' => 'primary'];
             }
             if (bot_feature_enabled('feature_gift_card', true)) {
-                $delightRow[] = ['text' => $uLangSvc === 'fa' ? '🎁 کارت هدیه/مبتدی' : '🎁 Gift Card', 'callback_data' => 'gift_card_' . $nameloc['id_invoice'], 'style' => 'success'];
+                $delightRow[] = ['text' => delight_t('btn_gift_card', $uLangSvc), 'callback_data' => 'gift_card_' . $nameloc['id_invoice'], 'style' => 'success'];
             }
             if (!empty($delightRow)) {
                 $keyboardsetting['inline_keyboard'][] = $delightRow;
@@ -1869,12 +1866,12 @@ if ($datain == "start" || $text == "start") {
             if (bot_feature_enabled('feature_travel_freeze', true) && (int) ($nameloc['Service_time'] ?? 0) > 0) {
                 $isFrozenNow = (int) ($nameloc['frozen_until'] ?? 0) > time();
                 $extraToolsRow[] = $isFrozenNow
-                    ? ['text' => $uLangSvc === 'fa' ? '☀️ خروج از فریز' : '☀️ Unfreeze', 'callback_data' => 'unfreeze_svc_' . $nameloc['id_invoice'], 'style' => 'success']
-                    : ['text' => $uLangSvc === 'fa' ? '❄️ فریز موقت (سفر)' : '❄️ Travel Freeze', 'callback_data' => 'freeze_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
+                    ? ['text' => delight_t('btn_unfreeze', $uLangSvc), 'callback_data' => 'unfreeze_svc_' . $nameloc['id_invoice'], 'style' => 'success']
+                    : ['text' => delight_t('btn_freeze', $uLangSvc), 'callback_data' => 'freeze_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
             }
             $fpMinGbCfg = max(10.0, (float) config_get('setting', 'family_pool_min_gb', '50'));
             if (bot_feature_enabled('feature_family_pool', true) && (float) ($nameloc['Volume'] ?? 0) >= $fpMinGbCfg) {
-                $extraToolsRow[] = ['text' => $uLangSvc === 'fa' ? '👨‍👩‍👧‍👦 اشتراک خانوادگی' : '👨‍👩‍👧‍👦 Family Pool', 'callback_data' => 'fp_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
+                $extraToolsRow[] = ['text' => delight_t('btn_family_pool', $uLangSvc), 'callback_data' => 'fp_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
             }
             if (!empty($extraToolsRow)) {
                 $keyboardsetting['inline_keyboard'][] = $extraToolsRow;
@@ -4543,9 +4540,9 @@ if ($datain == "start" || $text == "start") {
     }
 } elseif ($datain == "support") {
     $depKb = json_decode((string) $list_departman, true);
-    if (bot_feature_enabled('feature_error_scanner', true) && is_array($depKb) && isset($depKb['inline_keyboard']) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
-        $scanLbl = ((string) ($user['lang'] ?? 'fa')) === 'fa' ? '🔎 اسکنر فوری خطا و لینک (تشخیص ۱ ثانیه‌ای)' : '🔎 Instant Error & Link Scanner';
-        array_unshift($depKb['inline_keyboard'], [['text' => $scanLbl, 'callback_data' => 'error_scan_start', 'style' => 'success']]);
+    if (bot_feature_enabled('feature_error_scanner', true) && is_array($depKb) && isset($depKb['inline_keyboard']) && is_file(__DIR__ . '/core/DelightI18n.php')) {
+        require_once __DIR__ . '/core/DelightI18n.php';
+        array_unshift($depKb['inline_keyboard'], [['text' => delight_t('btn_scanner_fast', (string) ($user['lang'] ?? 'fa')), 'callback_data' => 'error_scan_start', 'style' => 'success']]);
         $list_departman = json_encode($depKb, JSON_UNESCAPED_UNICODE);
     }
     Editmessagetext($from_id, $message_id, $textbotlang['users']['support']['selectDepartment'], $list_departman, 'HTML');
@@ -5467,11 +5464,10 @@ if ($datain == "start" || $text == "start") {
     if (bot_feature_enabled('feature_group_buy', true) && !empty($info_product['code_product']) && is_string($payment)) {
         $payDec = json_decode($payment, true);
         if (is_array($payDec) && isset($payDec['inline_keyboard'])) {
+            require_once __DIR__ . '/core/DelightI18n.php';
             $gbPctBtn = max(1, min(50, (int) config_get('setting', 'group_buy_cashback_pct', '10')));
             $gbTtlBtn = max(1, min(72, (int) config_get('setting', 'group_buy_ttl_hours', '24')));
-            $gbLbl = ((string) ($user['lang'] ?? 'fa')) === 'fa'
-                ? "👥 خرید دونفره با {$gbPctBtn}٪ کش‌بک (لینک {$gbTtlBtn} ساعته)"
-                : "👥 2-Person Group Buy ({$gbPctBtn}% Cashback)";
+            $gbLbl = delight_t('btn_group_buy', (string) ($user['lang'] ?? 'fa'), ['pct' => $gbPctBtn, 'ttl' => $gbTtlBtn]);
             $payDec['inline_keyboard'][] = [['text' => $gbLbl, 'callback_data' => 'gb_create_' . (string) $info_product['code_product'], 'style' => 'success']];
             $payment = json_encode($payDec, JSON_UNESCAPED_UNICODE);
         }

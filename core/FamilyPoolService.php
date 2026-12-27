@@ -183,18 +183,23 @@ function family_pool_revoke_member(PDO $pdo, int $memberId, string $ownerUserId,
 
 function family_pool_menu_payload(PDO $pdo, array $invoice, string $lang = 'fa'): array
 {
+    require_once __DIR__ . '/DelightI18n.php';
     $l = in_array(strtolower(trim($lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim($lang)) : 'fa';
     $res = family_pool_get_or_create($pdo, $invoice);
     $invId = (string) ($invoice['id_invoice'] ?? '');
 
     if (empty($res['ok'])) {
         $minGb = (int) ($res['min_gb'] ?? 50);
-        $txt = $l === 'fa'
-            ? "👨‍👩‍👧‍👦 <b>اشتراک خانوادگی (سهم‌بندی حجم)</b>\n\nاین قابلیت برای سرویس‌های با حجم حداقل <b>{$minGb} گیگابایت</b> فعال است تا بتوانید تا ۵ لینک مجزا با سقف مصرف دلخواه برای اعضای خانواده بسازید."
-            : "👨‍👩‍👧‍👦 <b>Family Volume Pool</b>\n\nRequires a plan of at least <b>{$minGb} GB</b> to create up to 5 separate member links.";
+        $txt = match ($l) {
+            'fa' => "👨‍👩‍👧‍👦 <b>اشتراک خانوادگی (سهم‌بندی حجم)</b>\n\nاین قابلیت برای سرویس‌های با حجم حداقل <b>{$minGb} گیگابایت</b> فعال است.",
+            'ar' => "👨‍👩‍👧‍👦 <b>الاشتراك العائلي (توزيع الحجم)</b>\n\nيتطلب باقة بحجم لا يقل عن <b>{$minGb} جيجابايت</b>.",
+            'ru' => "👨‍👩‍👧‍👦 <b>Семейный пул трафика</b>\n\nДоступно для тарифов от <b>{$minGb} ГБ</b>.",
+            'zh' => "👨‍👩‍👧‍👦 <b>家庭共享流量池</b>\n\n需套餐总流量不少于 <b>{$minGb} GB</b>。",
+            default => "👨‍👩‍👧‍👦 <b>Family Volume Pool</b>\n\nRequires a plan of at least <b>{$minGb} GB</b>.",
+        };
         return [
             'text'     => $txt,
-            'keyboard' => json_encode(['inline_keyboard' => [[['text' => $l === 'fa' ? '🔙 بازگشت' : '🔙 Back', 'callback_data' => 'product_' . $invId, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE),
+            'keyboard' => json_encode(['inline_keyboard' => [[['text' => delight_t('btn_back', $l), 'callback_data' => 'product_' . $invId, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE),
         ];
     }
 
@@ -205,18 +210,17 @@ function family_pool_menu_payload(PDO $pdo, array $invoice, string $lang = 'fa')
     $total = (float) $pool['total_gb'];
     $avail = max(0.0, round($total - $allocated - 5.0, 2));
     $maxM = (int) $pool['max_members'];
+    $mCnt = count($members);
 
-    $txt = $l === 'fa'
-        ? "👨‍👩‍👧‍👦 <b>مدیریت اشتراک خانوادگی</b>\n"
-            . "━━━━━━━━━━━━━━━━━━\n"
-            . "📦 <b>کل حجم استخر:</b> {$total} گیگ\n"
-            . "📊 <b>تخصیص‌یافته به اعضا:</b> {$allocated} گیگ\n"
-            . "✨ <b>قابل تخصیص جدید:</b> {$avail} گیگ\n"
-            . "👥 <b>اعضای فعال:</b> " . count($members) . " / {$maxM}\n"
-        : "👨‍👩‍👧‍👦 <b>Family Volume Pool</b>\n"
-            . "📦 <b>Total Pool:</b> {$total} GB | Allocated: {$allocated} GB | Free: {$avail} GB\n"
-            . "👥 <b>Members:</b> " . count($members) . " / {$maxM}\n";
+    $txt = match ($l) {
+        'fa' => "👨‍👩‍👧‍👦 <b>مدیریت اشتراک خانوادگی</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>کل حجم استخر:</b> {$total} گیگ\n📊 <b>تخصیص‌یافته:</b> {$allocated} گیگ\n✨ <b>قابل تخصیص جدید:</b> {$avail} گیگ\n👥 <b>اعضای فعال:</b> {$mCnt} / {$maxM}\n",
+        'ar' => "👨‍👩‍👧‍👦 <b>إدارة الاشتراك العائلي</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>إجمالي الحجم:</b> {$total} GB | المخصص: {$allocated} GB | المتاح: {$avail} GB\n👥 <b>الأعضاء:</b> {$mCnt} / {$maxM}\n",
+        'ru' => "👨‍👩‍👧‍👦 <b>Семейный пул трафика</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Всего:</b> {$total} ГБ | Выделено: {$allocated} ГБ | Свободно: {$avail} ГБ\n👥 <b>Участники:</b> {$mCnt} / {$maxM}\n",
+        'zh' => "👨‍👩‍👧‍👦 <b>家庭共享流量池管理</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>总流量：</b> {$total} GB | 已分配：{$allocated} GB | 可分配：{$avail} GB\n👥 <b>成员数：</b> {$mCnt} / {$maxM}\n",
+        default => "👨‍👩‍👧‍👦 <b>Family Volume Pool</b>\n━━━━━━━━━━━━━━━━━━\n📦 <b>Total:</b> {$total} GB | Allocated: {$allocated} GB | Free: {$avail} GB\n👥 <b>Members:</b> {$mCnt} / {$maxM}\n",
+    };
 
+    $delPref = match ($l) { 'fa' => '🗑 حذف عضو: ', 'ar' => '🗑 حذف: ', 'ru' => '🗑 Удалить: ', 'zh' => '🗑 移除：', default => '🗑 Revoke: ' };
     $kb = [];
     if (!empty($members)) {
         $txt .= "\n";
@@ -228,18 +232,25 @@ function family_pool_menu_payload(PDO $pdo, array $invoice, string $lang = 'fa')
             if ($mUrl !== '') {
                 $txt .= "  <code>{$mUrl}</code>\n";
             }
-            $kb[] = [['text' => ($l === 'fa' ? "🗑 حذف عضو: " : "🗑 Revoke: ") . $m['label'], 'callback_data' => "fp_del_{$invId}_{$m['id']}", 'style' => 'danger']];
+            $kb[] = [['text' => $delPref . $m['label'], 'callback_data' => "fp_del_{$invId}_{$m['id']}", 'style' => 'danger']];
         }
     }
 
-    if (count($members) < $maxM && $avail >= 5.0) {
+    if ($mCnt < $maxM && $avail >= 5.0) {
         $presets = array_values(array_filter([10, 20, 30, 50], static fn($g) => $g <= $avail));
         if (empty($presets)) {
             $presets = [(int) floor($avail)];
         }
         $row = [];
         foreach ($presets as $g) {
-            $row[] = ['text' => ($l === 'fa' ? "➕ افزودن عضو ({$g} گیگ)" : "➕ Add Member ({$g} GB)"), 'callback_data' => "fp_add_{$invId}_{$g}", 'style' => 'success'];
+            $addLbl = match ($l) {
+                'fa' => "➕ افزودن عضو ({$g} گیگ)",
+                'ar' => "➕ إضافة عضو ({$g} GB)",
+                'ru' => "➕ Добавить ({$g} ГБ)",
+                'zh' => "➕ 添加成员（{$g} GB）",
+                default => "➕ Add Member ({$g} GB)",
+            };
+            $row[] = ['text' => $addLbl, 'callback_data' => "fp_add_{$invId}_{$g}", 'style' => 'success'];
             if (count($row) === 2) {
                 $kb[] = $row;
                 $row = [];
@@ -250,7 +261,7 @@ function family_pool_menu_payload(PDO $pdo, array $invoice, string $lang = 'fa')
         }
     }
 
-    $kb[] = [['text' => $l === 'fa' ? '🔙 بازگشت به سرویس' : '🔙 Back to Service', 'callback_data' => 'product_' . $invId, 'style' => 'primary']];
+    $kb[] = [['text' => delight_t('btn_back_service', $l), 'callback_data' => 'product_' . $invId, 'style' => 'primary']];
 
     return [
         'text'     => $txt,

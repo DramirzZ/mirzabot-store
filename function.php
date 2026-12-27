@@ -1883,14 +1883,10 @@ function DirectPayment($order_id, $image = 'images.jpg')
                     $postRows[] = [delight_reward_box_button((string) $get_invoice['id_invoice'], $uLangDp)];
                 }
                 if (bot_feature_enabled('feature_gift_card', true)) {
-                    $giftCardLbl = $uLangDp === 'fa' ? '🎁 کارت آماده فوروارد (هدیه / مبتدی)' : '🎁 Ready-to-Forward Gift Card';
-                    $postRows[] = [['text' => $giftCardLbl, 'callback_data' => 'gift_card_' . $get_invoice['id_invoice'], 'style' => 'primary']];
+                    $postRows[] = [['text' => delight_t('btn_gift_card_post', $uLangDp), 'callback_data' => 'gift_card_' . $get_invoice['id_invoice'], 'style' => 'primary']];
                 }
                 if (!empty($postRows)) {
-                    $postTxt = $uLangDp === 'fa'
-                        ? "🎉 <b>خرید شما با موفقیت تحویل شد!</b>\nیک جعبه پاداش بدون بازنده برای این خرید باز شده است 👇"
-                        : "🎉 <b>Order Delivered!</b>\nYour no-lose reward box is ready below 👇";
-                    sendmessage($get_invoice['id_user'], $postTxt, json_encode(['inline_keyboard' => $postRows], JSON_UNESCAPED_UNICODE), 'HTML');
+                    sendmessage($get_invoice['id_user'], delight_t('post_delivered', $uLangDp), json_encode(['inline_keyboard' => $postRows], JSON_UNESCAPED_UNICODE), 'HTML');
                 }
             }
         } catch (Throwable $e) {
@@ -1900,12 +1896,16 @@ function DirectPayment($order_id, $image = 'images.jpg')
         try {
             if (bot_feature_enabled('feature_group_buy', true) && is_file(__DIR__ . '/core/GrowthService.php')) {
                 require_once __DIR__ . '/core/GrowthService.php';
+                require_once __DIR__ . '/core/DelightI18n.php';
                 $gbRes = growth_settle_group_buy($pdo, (string) $get_invoice['id_user'], (string) $get_invoice['id_invoice'], (int) $orderPrice);
                 if (!empty($gbRes['ok'])) {
                     $cbFmt = number_format((int) $gbRes['cashback']);
                     $pctGb = (int) $gbRes['discount_pct'];
-                    sendmessage($gbRes['partner_user_id'], "🎉 <b>خرید دونفره تکمیل شد!</b>\n✅ مبلغ <b>{$cbFmt} تومان</b> ({$pctGb}٪ کش‌بک) به کیف‌پول شما واریز شد.", null, 'HTML');
-                    sendmessage($gbRes['creator_user_id'], "🎉 <b>دوست شما از لینک خرید دونفره خرید کرد!</b>\n✅ مبلغ <b>{$cbFmt} تومان</b> ({$pctGb}٪ کش‌بک) به کیف‌پول شما واریز شد.", null, 'HTML');
+                    $pLang = (string) ($Balance_id['lang'] ?? 'fa');
+                    $crRow = select('user', 'lang', 'id', $gbRes['creator_user_id'], 'select');
+                    $cLang = is_array($crRow) ? (string) ($crRow['lang'] ?? 'fa') : 'fa';
+                    sendmessage($gbRes['partner_user_id'], delight_t('gb_settled_partner', $pLang, ['cb' => $cbFmt, 'pct' => $pctGb]), null, 'HTML');
+                    sendmessage($gbRes['creator_user_id'], delight_t('gb_settled_creator', $cLang, ['cb' => $cbFmt, 'pct' => $pctGb]), null, 'HTML');
                 }
             }
         } catch (Throwable $e) {

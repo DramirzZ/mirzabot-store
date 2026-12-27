@@ -301,37 +301,49 @@ function sla_user_certificate_data(PDO $pdo): array
 
 function sla_user_certificate_payload(PDO $pdo, string $lang = 'fa'): array
 {
+    require_once __DIR__ . '/DelightI18n.php';
     $l = in_array(strtolower(trim($lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim($lang)) : 'fa';
     $d = sla_user_certificate_data($pdo);
 
-    if ($l === 'fa') {
-        $text = "🛡 <b>گواهی شفافیت و ضمانت پایداری سرویس (SLA)</b>\n"
+    $text = match ($l) {
+        'fa' => "🛡 <b>گواهی شفافیت و ضمانت پایداری سرویس (SLA)</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
             . "🏆 <b>رتبه پایداری ۳۰ روز اخیر:</b> {$d['stability_grade_fa']}\n"
             . "📜 <b>تعهد جبران خسارت:</b> در صورت اختلال سراسری بیش از <b>{$d['threshold_hours']} ساعت</b>، جبران خودکار (<b>+{$d['bonus_days']} روز</b> و <b>+{$d['bonus_gb']} گیگ</b>) به اشتراک‌های فعال اضافه می‌شود.\n"
             . "📊 <b>گزارش ۳۰ روز گذشته:</b>\n"
             . "• تعداد جبران خسارت انجام‌شده: <b>{$d['runs_30d']} نوبت</b>\n"
-            . "• مجموع اعتبار هدیه داده‌شده: <b>+{$d['total_days_30d']} روز</b> / <b>+{$d['total_gb_30d']} گیگ</b>\n";
-        if (!empty($d['recent_events'])) {
-            $text .= "\n🧾 <b>آخرین جبران‌های ثبت‌شده:</b>\n";
-            foreach ($d['recent_events'] as $ev) {
-                $text .= "• {$ev['date']} — +{$ev['bonus_days']} روز / +{$ev['bonus_gb']} گیگ\n";
-            }
-        } else {
-            $text .= "\n✅ در ۳۰ روز گذشته هیچ اختلال بلندمدتی که نیاز به جبران SLA داشته باشد ثبت نشده است.\n";
-        }
-        $text .= "━━━━━━━━━━━━━━━━━━\n✨ <i>شفافیت واقعی و محافظت خودکار از زمان و حجم شما.</i>";
-    } else {
-        $text = "🛡 <b>Live Service Stability & SLA Guarantee Certificate</b>\n"
+            . "• مجموع اعتبار هدیه داده‌شده: <b>+{$d['total_days_30d']} روز</b> / <b>+{$d['total_gb_30d']} گیگ</b>\n",
+        'ar' => "🛡 <b>شهادة شفافية وضمان استقرار الخدمة (SLA)</b>\n"
+            . "━━━━━━━━━━━━━━━━━━\n"
+            . "🏆 <b>تقييم الاستقرار (30 يوماً):</b> {$d['stability_grade_en']}\n"
+            . "📜 <b>سياسة التعويض:</b> تعويض تلقائي (+{$d['bonus_days']} يوم / +{$d['bonus_gb']} GB) عند أي انقطاع يتجاوز {$d['threshold_hours']} ساعة.\n"
+            . "📊 <b>آخر 30 يوماً:</b> {$d['runs_30d']} عملية تعويض (+{$d['total_days_30d']} يوم / +{$d['total_gb_30d']} GB).\n",
+        'ru' => "🛡 <b>Сертификат прозрачности и гарантии SLA</b>\n"
+            . "━━━━━━━━━━━━━━━━━━\n"
+            . "🏆 <b>Оценка стабильности (30 дн.):</b> {$d['stability_grade_en']}\n"
+            . "📜 <b>Гарантия компенсации:</b> Автокомпенсация (+{$d['bonus_days']} дн. / +{$d['bonus_gb']} ГБ) при сбое свыше {$d['threshold_hours']} ч.\n"
+            . "📊 <b>За 30 дней:</b> {$d['runs_30d']} компенсаций (+{$d['total_days_30d']} дн. / +{$d['total_gb_30d']} ГБ).\n",
+        'zh' => "🛡 <b>服务稳定性与 SLA 保障证书</b>\n"
+            . "━━━━━━━━━━━━━━━━━━\n"
+            . "🏆 <b>近30天稳定性评级：</b> {$d['stability_grade_en']}\n"
+            . "📜 <b>补偿承诺：</b> 持续中断超过 {$d['threshold_hours']} 小时自动补偿（+{$d['bonus_days']} 天 / +{$d['bonus_gb']} GB）。\n"
+            . "📊 <b>近30天统计：</b> 已执行 {$d['runs_30d']} 次补偿（+{$d['total_days_30d']} 天 / +{$d['total_gb_30d']} GB）。\n",
+        default => "🛡 <b>Live Service Stability & SLA Guarantee Certificate</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
             . "🏆 <b>30-Day Stability Grade:</b> {$d['stability_grade_en']}\n"
             . "📜 <b>Protection Policy:</b> Automatic compensation (+{$d['bonus_days']}d / +{$d['bonus_gb']} GB) when prolonged disruption exceeds {$d['threshold_hours']}h.\n"
-            . "📊 <b>Last 30 Days:</b> {$d['runs_30d']} compensation run(s) (+{$d['total_days_30d']}d / +{$d['total_gb_30d']} GB).\n";
+            . "📊 <b>Last 30 Days:</b> {$d['runs_30d']} compensation run(s) (+{$d['total_days_30d']}d / +{$d['total_gb_30d']} GB).\n",
+    };
+
+    if (!empty($d['recent_events'])) {
+        foreach ($d['recent_events'] as $ev) {
+            $text .= "• {$ev['date']} — +{$ev['bonus_days']}d / +{$ev['bonus_gb']} GB\n";
+        }
     }
 
     $kb = [
-        [['text' => $l === 'fa' ? '📡 مشاهده رادار زنده اینترنت' : '📡 Open Live Radar', 'callback_data' => 'user_radar_status', 'style' => 'primary']],
-        [['text' => $l === 'fa' ? '🔙 بازگشت به ابزارها' : '🔙 Back to Tools', 'callback_data' => 'user_smart_hub', 'style' => 'danger']],
+        [['text' => delight_t('btn_back_radar', $l), 'callback_data' => 'user_radar_status', 'style' => 'primary']],
+        [['text' => delight_t('btn_back_tools', $l), 'callback_data' => 'user_smart_hub', 'style' => 'danger']],
     ];
     return [
         'text'     => $text,

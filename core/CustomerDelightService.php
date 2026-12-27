@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/DelightI18n.php';
+
 /**
  * Customer Delight Service — Features 1, 2, 3, 6, 7:
  * 1. No-Lose Post-Purchase Reward Box (order_reward_boxes)
@@ -368,28 +370,51 @@ function delight_monthly_recap_payload(PDO $pdo, array $invoice, array $panelDat
     } catch (Throwable $e) {
     }
 
-    $limitText = $limitGb > 0 ? "{$limitGb} GB" : ($l === 'fa' ? 'نامحدود' : 'Unlimited');
+    $limitText = $limitGb > 0 ? "{$limitGb} GB" : match ($l) {
+        'fa' => 'نامحدود', 'ar' => 'غير محدود', 'ru' => 'Безлимит', 'zh' => '不限流量', default => 'Unlimited',
+    };
+    $safeUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
+    $safeApp = htmlspecialchars($topClient, ENT_QUOTES, 'UTF-8');
     $msg = match ($l) {
-        'en' => "📈 <b>Monthly Connection Recap — <code>{$username}</code></b>\n\n"
-            . "📦 <b>Total Used:</b> {$usedGb} GB / {$limitText}\n"
-            . "⚡ <b>Daily Pace:</b> " . ($rate > 0 ? "{$rate} GB/day" : 'Low') . "\n"
-            . "📱 <b>Primary App:</b> " . htmlspecialchars($topClient, ENT_QUOTES, 'UTF-8') . ($fetches > 0 ? " ({$fetches} syncs)" : '') . "\n"
-            . ($forecast ? $forecast['line'] : ''),
-        default => "📈 <b>خلاصه اتصال ماهانه — <code>" . htmlspecialchars($username, ENT_QUOTES, 'UTF-8') . "</code></b>\n\n"
+        'fa' => "📈 <b>خلاصه اتصال ماهانه — <code>{$safeUser}</code></b>\n\n"
             . "📦 <b>کل مصرف ثبت‌شده:</b> {$usedGb} گیگابایت از {$limitText}\n"
             . "⚡ <b>میانگین مصرف روزانه:</b> " . ($rate > 0 ? "{$rate} گیگ/روز" : 'کم‌مصرف') . "\n"
-            . "📱 <b>اپلیکیشن اصلی شما:</b> " . htmlspecialchars($topClient, ENT_QUOTES, 'UTF-8') . ($fetches > 0 ? " ({$fetches} بار آپدیت)" : '') . "\n"
+            . "📱 <b>اپلیکیشن اصلی شما:</b> {$safeApp}" . ($fetches > 0 ? " ({$fetches} بار آپدیت)" : '') . "\n"
+            . ($forecast ? $forecast['line'] : ''),
+        'ar' => "📈 <b>الملخص الشهري للاتصال — <code>{$safeUser}</code></b>\n\n"
+            . "📦 <b>إجمالي الاستهلاك:</b> {$usedGb} GB / {$limitText}\n"
+            . "⚡ <b>المعدل اليومي:</b> " . ($rate > 0 ? "{$rate} GB/يوم" : 'منخفض') . "\n"
+            . "📱 <b>التطبيق الأساسي:</b> {$safeApp}" . ($fetches > 0 ? " ({$fetches} تحديث)" : '') . "\n"
+            . ($forecast ? $forecast['line'] : ''),
+        'ru' => "📈 <b>Итоги подключения за месяц — <code>{$safeUser}</code></b>\n\n"
+            . "📦 <b>Использовано:</b> {$usedGb} ГБ / {$limitText}\n"
+            . "⚡ <b>Средний расход:</b> " . ($rate > 0 ? "{$rate} ГБ/день" : 'Низкий') . "\n"
+            . "📱 <b>Основное приложение:</b> {$safeApp}" . ($fetches > 0 ? " ({$fetches} обновл.)" : '') . "\n"
+            . ($forecast ? $forecast['line'] : ''),
+        'zh' => "📈 <b>月度连接总结 — <code>{$safeUser}</code></b>\n\n"
+            . "📦 <b>已用流量：</b> {$usedGb} GB / {$limitText}\n"
+            . "⚡ <b>日均速率：</b> " . ($rate > 0 ? "{$rate} GB/天" : '较低') . "\n"
+            . "📱 <b>常用客户端：</b> {$safeApp}" . ($fetches > 0 ? "（{$fetches} 次同步）" : '') . "\n"
+            . ($forecast ? $forecast['line'] : ''),
+        default => "📈 <b>Monthly Connection Recap — <code>{$safeUser}</code></b>\n\n"
+            . "📦 <b>Total Used:</b> {$usedGb} GB / {$limitText}\n"
+            . "⚡ <b>Daily Pace:</b> " . ($rate > 0 ? "{$rate} GB/day" : 'Low') . "\n"
+            . "📱 <b>Primary App:</b> {$safeApp}" . ($fetches > 0 ? " ({$fetches} syncs)" : '') . "\n"
             . ($forecast ? $forecast['line'] : ''),
     };
 
     $kb = [];
     if ($forecast && $forecast['early_days'] >= 1) {
-        $buyLbl = $l === 'fa'
-            ? "➕ خرید حجم اضافه پیشنهادی (~{$forecast['recommended_gb']} گیگ)"
-            : "➕ Buy Recommended Extra Volume (~{$forecast['recommended_gb']} GB)";
+        $buyLbl = match ($l) {
+            'fa' => "➕ خرید حجم اضافه پیشنهادی (~{$forecast['recommended_gb']} گیگ)",
+            'ar' => "➕ شراء حجم إضافي مقترح (~{$forecast['recommended_gb']} GB)",
+            'ru' => "➕ Докупить трафик (~{$forecast['recommended_gb']} ГБ)",
+            'zh' => "➕ 加购推荐流量（约 {$forecast['recommended_gb']} GB）",
+            default => "➕ Buy Recommended Extra Volume (~{$forecast['recommended_gb']} GB)",
+        };
         $kb[] = [['text' => $buyLbl, 'callback_data' => 'Extra_volume_' . $username, 'style' => 'success']];
     }
-    $kb[] = [['text' => $l === 'fa' ? '🔙 بازگشت به سرویس' : '🔙 Back to Service', 'callback_data' => 'product_' . $invId, 'style' => 'primary']];
+    $kb[] = [['text' => delight_t('btn_back_service', $l), 'callback_data' => 'product_' . $invId, 'style' => 'primary']];
 
     return [
         'text'     => $msg,
@@ -489,9 +514,7 @@ function delight_isp_pulse_summary(PDO $pdo, int $hours = 2, string $lang = 'fa'
         $pct = (int) round((($good + ($slow * 0.5)) / $tot) * 100);
         $dot = $pct >= 75 ? '🟢' : ($pct >= 45 ? '🟡' : '🔴');
         $lbl = $names[$k] ?? $k;
-        $lines[] = $l === 'fa'
-            ? "{$dot} {$lbl}: <b>{$pct}٪ رضایت</b> ({$tot} گزارش)"
-            : "{$dot} {$lbl}: <b>{$pct}% satisfaction</b> ({$tot} reports)";
+        $lines[] = delight_t('isp_line', $l, ['dot' => $dot, 'name' => $lbl, 'pct' => $pct, 'cnt' => $tot]);
     }
 
     return [
@@ -509,10 +532,7 @@ function delight_isp_pulse_block(PDO $pdo, string $lang = 'fa'): string
         return '';
     }
     $h = (int) $sum['window_hours'];
-    $head = $l === 'fa'
-        ? "\n\n💓 <b>نبض زنده اپراتورها ({$h} ساعت اخیر):</b>\n"
-        : "\n\n💓 <b>Live ISP Pulse (last {$h}h):</b>\n";
-    return $head . implode("\n", $sum['lines']);
+    return delight_t('isp_head', $l, ['h' => $h]) . implode("\n", $sum['lines']);
 }
 
 function delight_isp_vote_payload(string $lang = 'fa', ?string $selectedIsp = null): array
@@ -520,9 +540,7 @@ function delight_isp_vote_payload(string $lang = 'fa', ?string $selectedIsp = nu
     $l = delight_lang($lang);
     $isps = delight_isp_list($l);
     if ($selectedIsp === null) {
-        $text = $l === 'fa'
-            ? "💓 <b>ثبت وضعیت اتصال روی اپراتور شما</b>\n\nاپراتور اینترنت فعلی خود را انتخاب کنید تا سایر کاربران هم از وضعیت لحظه‌ای آن مطلع شوند:"
-            : "💓 <b>Report Live ISP Quality</b>\n\nSelect your current internet operator:";
+        $text = delight_t('isp_choose', $l);
         $kb = [];
         $row = [];
         foreach ($isps as $k => $lbl) {
@@ -535,19 +553,17 @@ function delight_isp_vote_payload(string $lang = 'fa', ?string $selectedIsp = nu
         if (!empty($row)) {
             $kb[] = $row;
         }
-        $kb[] = [['text' => $l === 'fa' ? '🔙 بازگشت' : '🔙 Back', 'callback_data' => 'user_radar_status', 'style' => 'danger']];
+        $kb[] = [['text' => delight_t('btn_back', $l), 'callback_data' => 'user_radar_status', 'style' => 'danger']];
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE)];
     }
 
     $ispName = $isps[$selectedIsp] ?? $selectedIsp;
-    $text = $l === 'fa'
-        ? "💓 <b>اپراتور انتخابی:</b> {$ispName}\n\nکیفیت اتصال سرویس روی این اپراتور هم‌اکنون چطور است؟"
-        : "💓 <b>Selected ISP:</b> {$ispName}\n\nHow is the connection right now?";
+    $text = delight_t('isp_rate_q', $l, ['name' => $ispName]);
     $kb = [
-        [['text' => $l === 'fa' ? '🟢 عالی و پرسرعت' : '🟢 Fast & Stable', 'callback_data' => "isppulse_vote_{$selectedIsp}_good", 'style' => 'success']],
-        [['text' => $l === 'fa' ? '🟡 کمی کند / نوسان' : '🟡 Slow / Fluctuating', 'callback_data' => "isppulse_vote_{$selectedIsp}_slow", 'style' => 'primary']],
-        [['text' => $l === 'fa' ? '🔴 قطع / متصل نمی‌شود' : '🔴 Down / Cannot Connect', 'callback_data' => "isppulse_vote_{$selectedIsp}_down", 'style' => 'danger']],
-        [['text' => $l === 'fa' ? '🔙 تغییر اپراتور' : '🔙 Change ISP', 'callback_data' => 'isppulse_start', 'style' => 'primary']],
+        [['text' => delight_t('isp_good', $l), 'callback_data' => "isppulse_vote_{$selectedIsp}_good", 'style' => 'success']],
+        [['text' => delight_t('isp_slow', $l), 'callback_data' => "isppulse_vote_{$selectedIsp}_slow", 'style' => 'primary']],
+        [['text' => delight_t('isp_down', $l), 'callback_data' => "isppulse_vote_{$selectedIsp}_down", 'style' => 'danger']],
+        [['text' => delight_t('isp_change', $l), 'callback_data' => 'isppulse_start', 'style' => 'primary']],
     ];
     return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE)];
 }
@@ -686,36 +702,21 @@ function delight_beginner_delivery_card(array $invoice, string $subUrl, string $
     $l = delight_lang($lang);
     $uname = htmlspecialchars((string) ($invoice['username'] ?? ''), ENT_QUOTES, 'UTF-8');
     $vol = (float) ($invoice['Volume'] ?? 0);
-    $volTxt = $vol > 0 ? ($vol . ($l === 'fa' ? ' گیگابایت' : ' GB')) : ($l === 'fa' ? 'نامحدود' : 'Unlimited');
+    $volTxt = $vol > 0 ? ($vol . match ($l) { 'fa' => ' گیگابایت', 'ar' => ' جيجابايت', 'ru' => ' ГБ', default => ' GB' }) : match ($l) { 'fa' => 'نامحدود', 'ar' => 'غير محدود', 'ru' => 'Безлимит', 'zh' => '不限流量', default => 'Unlimited' };
     $days = (int) ($invoice['Service_time'] ?? 0);
-    $daysTxt = $days > 0 ? ($days . ($l === 'fa' ? ' روز' : ' days')) : ($l === 'fa' ? 'نامحدود' : 'Unlimited');
+    $daysTxt = $days > 0 ? ($days . match ($l) { 'fa' => ' روز', 'ar' => ' يوم', 'ru' => ' дн.', 'zh' => ' 天', default => ' days' }) : match ($l) { 'fa' => 'نامحدود', 'ar' => 'غير محدود', 'ru' => 'Безлимит', 'zh' => '不限时', default => 'Unlimited' };
     $safeUrl = htmlspecialchars($subUrl, ENT_QUOTES, 'UTF-8');
 
-    $text = $l === 'fa'
-        ? "🎁 <b>کارت اشتراک اختصاصی شما آماده است!</b>\n"
-            . "━━━━━━━━━━━━━━━━━━\n"
-            . "👤 <b>شناسه سرویس:</b> <code>{$uname}</code>\n"
-            . "📦 <b>حجم:</b> {$volTxt}   |   ⏳ <b>مدت:</b> {$daysTxt}\n\n"
-            . "🚀 <b>راه‌اندازی در ۳ مرحله خیلی ساده:</b>\n"
-            . "1️⃣ اپلیکیشن <b>Happ</b> یا <b>Hiddify</b> (اندروید / آیفون / ویندوز) را نصب کنید.\n"
-            . "2️⃣ روی لینک زیر یک‌بار بزنید تا کپی شود:\n"
-            . "<code>{$safeUrl}</code>\n"
-            . "3️⃣ وارد برنامه شوید، دکمه <b>+</b> (افزودن از کلیپ‌بورد) را بزنید و روی <b>اتصال</b> کلیک کنید ✅\n"
-            . "━━━━━━━━━━━━━━━━━━\n"
-            . "✨ <i>این پیام آماده فوروارد برای خانواده و دوستان است.</i>"
-        : "🎁 <b>Your Ready-to-Use Subscription Card</b>\n"
-            . "━━━━━━━━━━━━━━━━━━\n"
-            . "👤 <b>Service:</b> <code>{$uname}</code>\n"
-            . "📦 <b>Volume:</b> {$volTxt}   |   ⏳ <b>Duration:</b> {$daysTxt}\n\n"
-            . "🚀 <b>3-Step Easy Setup:</b>\n"
-            . "1️⃣ Install <b>Happ</b> or <b>Hiddify</b> (iOS / Android / Windows).\n"
-            . "2️⃣ Tap to copy your link:\n"
-            . "<code>{$safeUrl}</code>\n"
-            . "3️⃣ Open the app, tap <b>+ (Add from Clipboard)</b> and hit <b>Connect</b> ✅";
+    $text = match ($l) {
+        'fa' => "🎁 <b>کارت اشتراک اختصاصی شما آماده است!</b>\n━━━━━━━━━━━━━━━━━━\n👤 <b>شناسه سرویس:</b> <code>{$uname}</code>\n📦 <b>حجم:</b> {$volTxt}   |   ⏳ <b>مدت:</b> {$daysTxt}\n\n🚀 <b>راه‌اندازی در ۳ مرحله خیلی ساده:</b>\n1️⃣ اپلیکیشن <b>Happ</b> یا <b>Hiddify</b> را نصب کنید.\n2️⃣ روی لینک زیر یک‌بار بزنید تا کپی شود:\n<code>{$safeUrl}</code>\n3️⃣ وارد برنامه شوید، دکمه <b>+</b> (افزودن از کلیپ‌بورد) را بزنید و متصل شوید ✅\n━━━━━━━━━━━━━━━━━━\n✨ <i>این پیام آماده فوروارد برای خانواده و دوستان است.</i>",
+        'ar' => "🎁 <b>بطاقة اشتراكك الجاهزة للاستخدام</b>\n━━━━━━━━━━━━━━━━━━\n👤 <b>المعرف:</b> <code>{$uname}</code>\n📦 <b>الحجم:</b> {$volTxt}   |   ⏳ <b>المدة:</b> {$daysTxt}\n\n🚀 <b>التشغيل في 3 خطوات بسيطة:</b>\n1️⃣ ثبّت تطبيق <b>Happ</b> أو <b>Hiddify</b>.\n2️⃣ انسخ الرابط أدناه:\n<code>{$safeUrl}</code>\n3️⃣ افتح التطبيق واضغط <b>+ (إضافة من الحافظة)</b> ثم اتصال ✅",
+        'ru' => "🎁 <b>Ваша карточка подписки готова</b>\n━━━━━━━━━━━━━━━━━━\n👤 <b>Логин:</b> <code>{$uname}</code>\n📦 <b>Трафик:</b> {$volTxt}   |   ⏳ <b>Срок:</b> {$daysTxt}\n\n🚀 <b>Настройка за 3 шага:</b>\n1️⃣ Установите <b>Happ</b> или <b>Hiddify</b>.\n2️⃣ Нажмите на ссылку, чтобы скопировать:\n<code>{$safeUrl}</code>\n3️⃣ В приложении нажмите <b>+ (из буфера)</b> и подключитесь ✅",
+        'zh' => "🎁 <b>您的专属订阅卡片已就绪</b>\n━━━━━━━━━━━━━━━━━━\n👤 <b>账号：</b> <code>{$uname}</code>\n📦 <b>流量：</b> {$volTxt}   |   ⏳ <b>时长：</b> {$daysTxt}\n\n🚀 <b>3步快速连接：</b>\n1️⃣ 安装 <b>Happ</b> 或 <b>Hiddify</b> 客户端。\n2️⃣ 点击复制下方订阅链接：\n<code>{$safeUrl}</code>\n3️⃣ 打开客户端点击 <b>+（从剪贴板导入）</b>并连接 ✅",
+        default => "🎁 <b>Your Ready-to-Use Subscription Card</b>\n━━━━━━━━━━━━━━━━━━\n👤 <b>Service:</b> <code>{$uname}</code>\n📦 <b>Volume:</b> {$volTxt}   |   ⏳ <b>Duration:</b> {$daysTxt}\n\n🚀 <b>3-Step Easy Setup:</b>\n1️⃣ Install <b>Happ</b> or <b>Hiddify</b>.\n2️⃣ Tap to copy your link:\n<code>{$safeUrl}</code>\n3️⃣ Open the app, tap <b>+ (Add from Clipboard)</b> and Connect ✅",
+    };
 
     $kb = [];
     if ($subUrl !== '' && preg_match('#^https?://#i', $subUrl)) {
-        $enc = rawurlencode($subUrl);
         $kb[] = [
             ['text' => '📱 iOS (Happ / Streisand)', 'url' => $subUrl, 'style' => 'primary'],
             ['text' => '🤖 Android (Hiddify)', 'url' => $subUrl, 'style' => 'success'],
@@ -723,7 +724,14 @@ function delight_beginner_delivery_card(array $invoice, string $subUrl, string $
     }
     if ($botUsername !== '') {
         $botU = ltrim($botUsername, '@');
-        $kb[] = [['text' => $l === 'fa' ? '📚 آموزش تصویری اتصال در ربات' : '📚 Visual Setup Guide', 'url' => "https://t.me/{$botU}?start=help", 'style' => 'primary']];
+        $guideLbl = match ($l) {
+            'fa' => '📚 آموزش تصویری اتصال در ربات',
+            'ar' => '📚 دليل الاتصال المصور في البوت',
+            'ru' => '📚 Инструкция по подключению',
+            'zh' => '📚 机器人图文连接教程',
+            default => '📚 Visual Setup Guide',
+        };
+        $kb[] = [['text' => $guideLbl, 'url' => "https://t.me/{$botU}?start=help", 'style' => 'primary']];
     }
 
     return [
