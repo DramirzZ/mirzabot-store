@@ -7108,6 +7108,66 @@ if ($datain == "start" || $text == "start") {
         sendmessage($from_id, $textbotlang['users']['infoFetchErrorRestart'], $keyboard, 'HTML');
         return;
     }
+    // Optional Vision OCR + Real Bank SMS Cross-Verification (anti-fraud: never approves without matching bank SMS)
+    $ocrAdminNote = '';
+    if (($PaymentReport['payment_Status'] ?? '') !== 'paid' && trim((string) config_get('setting', 'receipt_ocr_api_key', '')) !== '' && is_file(__DIR__ . '/core/ReceiptAutoMatcher.php')) {
+        require_once __DIR__ . '/core/ReceiptAutoMatcher.php';
+        $tgImg = receipt_ocr_download_tg_photo((string) ($APIKEY ?? ''), (string) $photoid);
+        if (is_array($tgImg)) {
+            $ocrRes = receipt_ocr_extract($tgImg['base64'], $tgImg['mime']);
+            $ocrCheck = receipt_ocr_cross_verify_sms($pdo, $PaymentReport, $ocrRes, static function (array $paidRow, array $smsRow, array $ocrData) use ($setting, $user, $first_name, $caption, $photoid): void {
+                clearSelectCache('payment_report');
+                $ordId = (string) $paidRow['id_order'];
+                DirectPayment($ordId, __DIR__ . '/images.jpg');
+                if (!empty($setting['Channel_Report'])) {
+                    $chatRep = $setting['Channel_Report'];
+                    $vTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');
+                    $pOrder = paymentOrder($ordId);
+                    $cardCap = formatAdminReceiptCard($paidRow, $user, $pOrder, (string) $first_name, trim((string) $caption . ' | تایید خودکار OCR + پیامک بانکی'));
+                    $infoKb = json_encode(['inline_keyboard' => [[['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $ordId, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
+                    $sentP = telegram('sendphoto', [
+                        'chat_id' => $chatRep,
+                        'message_thread_id' => $vTopic,
+                        'photo' => $photoid,
+                        'caption' => $cardCap,
+                        'reply_markup' => $infoKb,
+                        'parse_mode' => 'HTML',
+                    ]);
+                    $mId = (int) ($sentP['result']['message_id'] ?? 0);
+                    if ($mId > 0) {
+                        telegram('setMessageReaction', [
+                            'chat_id' => $chatRep,
+                            'message_id' => $mId,
+                            'reaction' => json_encode([['type' => 'emoji', 'emoji' => '👍']]),
+                        ]);
+                        telegram('sendmessage', [
+                            'chat_id' => $chatRep,
+                            'message_thread_id' => $vTopic,
+                            'reply_to_message_id' => $mId,
+                            'text' => "👆🏻 پرداخت با کد پیگیری <code>#{$ordId}</code> با تطبیق خودکار <b>OCR + پیامک بانکی</b> تایید گردید.",
+                            'parse_mode' => 'HTML',
+                            'reply_markup' => $infoKb,
+                        ]);
+                    }
+                    $payTopic = config_get('topic', 'paymentreport');
+                    $amtFmt = number_format((int) ($paidRow['price'] ?? 0));
+                    telegram('sendmessage', [
+                        'chat_id' => $chatRep,
+                        'message_thread_id' => $payTopic ?: null,
+                        'text' => "🤖 <b>تایید خودکار OCR + پیامک بانکی</b>\n\n🧾 کد سفارش: <code>#{$ordId}</code>\n👤 کاربر: <code>{$paidRow['id_user']}</code>\n💰 مبلغ واقعی: <b>{$amtFmt} تومان</b>",
+                        'parse_mode' => 'HTML',
+                        'reply_markup' => $infoKb,
+                    ]);
+                }
+            });
+            if (!empty($ocrCheck['matched'])) {
+                return;
+            }
+            if (!empty($ocrCheck['admin_note'])) {
+                $ocrAdminNote = "\n\n" . $ocrCheck['admin_note'];
+            }
+        }
+    }
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
             [
@@ -7187,7 +7247,7 @@ if ($datain == "start" || $text == "start") {
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'] . bot_t('order_tracking_line', $user['lang'] ?? 'fa', ['code' => htmlspecialchars((string) $PaymentReport['id_order'], ENT_QUOTES, 'UTF-8')]), $keyboard, 'HTML');
     }
     $sentToGroup = false;
-    $receiptCaption = formatAdminReceiptCard($PaymentReport, $user, $payment_order, (string) $first_name, (string) $caption);
+    $receiptCaption = formatAdminReceiptCard($PaymentReport, $user, $payment_order, (string) $first_name, (string) $caption) . $ocrAdminNote;
     $textsendrasid = $receiptCaption;
     if (!empty($setting['Channel_Report'])) {
         $verifyTopic = config_get('topic', 'verify_payment') ?: config_get('topic', 'paymentreport');

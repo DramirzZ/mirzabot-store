@@ -216,6 +216,33 @@ function receipt_match_waiting_order(PDO $pdo, array $parsed, string $source, ?c
 }
 
 /**
+ * Download a Telegram photo by file_id and return base64 + mime_type for Vision OCR.
+ */
+function receipt_ocr_download_tg_photo(string $botToken, string $fileId): ?array
+{
+    if ($botToken === '' || $fileId === '') {
+        return null;
+    }
+    $ch = curl_init('https://api.telegram.org/bot' . $botToken . '/getFile?file_id=' . rawurlencode($fileId));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4]);
+    $raw = curl_exec($ch);
+    $info = is_string($raw) ? json_decode($raw, true) : null;
+    $fp = (string) ($info['result']['file_path'] ?? '');
+    if ($fp === '') {
+        return null;
+    }
+    $ch2 = curl_init('https://api.telegram.org/file/bot' . $botToken . '/' . ltrim($fp, '/'));
+    curl_setopt_array($ch2, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 5]);
+    $bytes = curl_exec($ch2);
+    if (!is_string($bytes) || strlen($bytes) < 200 || strlen($bytes) > 6 * 1024 * 1024) {
+        return null;
+    }
+    $ext = strtolower(pathinfo($fp, PATHINFO_EXTENSION));
+    $mime = ($ext === 'png') ? 'image/png' : (($ext === 'webp') ? 'image/webp' : 'image/jpeg');
+    return ['base64' => base64_encode($bytes), 'mime' => $mime];
+}
+
+/**
  * Pluggable Receipt Image OCR adapter (Gemini Vision API or custom OCR endpoint).
  * Gracefully falls back to manual queue when no API key is configured.
  */
@@ -228,13 +255,19 @@ function receipt_ocr_extract(string $imageBase64, string $mimeType = 'image/jpeg
 
     $endpoint = trim((string) (function_exists('config_get') ? config_get('setting', 'receipt_ocr_endpoint', '') : ''));
     if ($endpoint === '') {
-        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' . rawurlencode($apiKey);
+        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . rawurlencode($apiKey);
     }
+
+    $prompt = 'Analyze this Iranian bank transfer receipt screenshot and return STRICT JSON ONLY (no markdown, no explanation): '
+        . '{"is_bank_receipt": true|false, "amount_toman": integer, "tracking_code": string|null, "dest_card_last4": string|null, "bank_name": string|null}. '
+        . 'Rules: If amount is written in Rials (ریال / Rial), divide by 10 to convert to Tomans. If written in Tomans (تومان / تومن), keep as-is. '
+        . 'dest_card_last4 must be the last 4 digits of the DESTINATION card/account if visible, else null.';
 
     $payload = [
         'contents' => [[
+            'role' => 'user',
             'parts' => [
-                ['text' => 'Extract Iranian bank transfer receipt fields as strict JSON: {"amount_toman": int, "tracking_code": string|null, "card_last4": string|null}. Convert Rials to Tomans by dividing by 10. Return ONLY JSON.'],
+                ['text' => $prompt],
                 ['inline_data' => ['mime_type' => $mimeType, 'data' => $imageBase64]],
             ],
         ]],
@@ -244,7 +277,7 @@ function receipt_ocr_extract(string $imageBase64, string $mimeType = 'image/jpeg
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST           => true,
-        CURLOPT_TIMEOUT        => 15,
+        CURLOPT_TIMEOUT        => 18,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
         CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
@@ -259,18 +292,138 @@ function receipt_ocr_extract(string $imageBase64, string $mimeType = 'image/jpeg
     $txt = (string) ($dec['candidates'][0]['content']['parts'][0]['text'] ?? '');
     if (preg_match('/\{[^}]+\}/s', $txt, $jm)) {
         $obj = json_decode($jm[0], true);
-        if (is_array($obj) && !empty($obj['amount_toman'])) {
-            $amt = (int) $obj['amount_toman'];
-            $trk = isset($obj['tracking_code']) ? (string) $obj['tracking_code'] : null;
+        if (is_array($obj)) {
+            $isReceipt = !empty($obj['is_bank_receipt']);
+            $amt = max(0, (int) ($obj['amount_toman'] ?? 0));
+            $trk = isset($obj['tracking_code']) && $obj['tracking_code'] !== '' ? preg_replace('/[^0-9A-Za-z\-]/', '', (string) $obj['tracking_code']) : null;
+            $last4 = isset($obj['dest_card_last4']) && $obj['dest_card_last4'] !== '' ? preg_replace('/\D/', '', (string) $obj['dest_card_last4']) : null;
+            if ($last4 !== null && strlen($last4) > 4) {
+                $last4 = substr($last4, -4);
+            }
             return [
-                'ok'            => true,
-                'amount_toman'  => $amt,
-                'tracking_code' => $trk,
-                'card_last4'    => isset($obj['card_last4']) ? (string) $obj['card_last4'] : null,
-                'receipt_hash'  => hash('sha256', 'ocr:' . ($trk ?? '') . '|' . $amt),
-                'raw_excerpt'   => mb_substr($jm[0], 0, 240),
+                'ok'              => $isReceipt && $amt > 0,
+                'is_bank_receipt' => $isReceipt,
+                'amount_toman'    => $amt,
+                'tracking_code'   => $trk,
+                'dest_card_last4' => $last4,
+                'bank_name'       => isset($obj['bank_name']) ? trim((string) $obj['bank_name']) : null,
+                'receipt_hash'    => hash('sha256', 'ocr:' . ($trk ?? '') . '|' . $amt),
+                'raw_excerpt'     => mb_substr($jm[0], 0, 240),
             ];
         }
     }
     return ['ok' => false, 'reason' => 'ocr_unparseable'];
+}
+
+/**
+ * Anti-fraud cross-verification: matches OCR-extracted receipt against real unmatched bank SMS in receipt_matches.
+ * Never auto-approves from OCR alone; requires a real incoming bank SMS of the exact OCR amount.
+ * Allows auto-approval even if user omitted the micro-offset (tolerance up to 999 Toman below invoice price).
+ */
+function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr, callable $onApproved, int $windowMinutes = 90): array
+{
+    if (empty($ocr['ok']) || empty($ocr['amount_toman'])) {
+        return ['matched' => false, 'status' => 'ocr_failed', 'admin_note' => ''];
+    }
+
+    $ocrAmt = (int) $ocr['amount_toman'];
+    $expected = (int) ($paymentReport['price'] ?? 0);
+    $orderId = (string) ($paymentReport['id_order'] ?? '');
+    $uid = (string) ($paymentReport['id_user'] ?? '');
+    $trk = (string) ($ocr['tracking_code'] ?? '');
+    $last4 = (string) ($ocr['dest_card_last4'] ?? '');
+    $amtFmt = number_format($ocrAmt);
+
+    // Optional destination card last4 check against our configured bank cards
+    if ($last4 !== '' && strlen($last4) === 4) {
+        try {
+            $ourCards = $pdo->query("SELECT cardnumber FROM card_number")->fetchAll(PDO::FETCH_COLUMN);
+            if (!empty($ourCards)) {
+                $cardOk = false;
+                foreach ($ourCards as $cn) {
+                    $digits = preg_replace('/\D/', '', (string) $cn);
+                    if (strlen($digits) >= 4 && substr($digits, -4) === $last4) {
+                        $cardOk = true;
+                        break;
+                    }
+                }
+                if (!$cardOk) {
+                    return [
+                        'matched' => false,
+                        'status' => 'card_mismatch',
+                        'admin_note' => "🤖 <b>OCR:</b> مبلغ {$amtFmt} ت" . ($trk !== '' ? " | پیگیری: {$trk}" : '') . "\n⚠️ <b>هشدار:</b> ۴ رقم آخر کارت مقصد (<code>{$last4}</code>) با کارت‌های ثبت‌شده مطابقت ندارد!",
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+        }
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $stSms = $pdo->prepare("
+            SELECT id, amount_toman, tracking_code, raw_excerpt, created_at
+            FROM receipt_matches
+            WHERE status = 'unmatched'
+              AND source IN ('sms_relay', 'sms_hook')
+              AND amount_toman = ?
+              AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+            ORDER BY id DESC
+            LIMIT 1
+            FOR UPDATE
+        ");
+        $stSms->execute([$ocrAmt, max(15, $windowMinutes)]);
+        $smsRow = $stSms->fetch(PDO::FETCH_ASSOC);
+
+        if (!$smsRow) {
+            $pdo->rollBack();
+            return [
+                'matched' => false,
+                'status' => 'sms_not_found',
+                'admin_note' => "🤖 <b>OCR:</b> مبلغ <b>{$amtFmt} تومان</b>" . ($trk !== '' ? " | پیگیری: <code>{$trk}</code>" : '') . " | ⏳ پیامک بانکی هم‌مبلغ هنوز ثبت نشده",
+            ];
+        }
+
+        // Real bank SMS exists! Check if paid amount covers the invoice (allowing up to 999 Toman micro-offset tolerance)
+        $minAcceptable = max(1000, $expected - 999);
+        if ($ocrAmt < $minAcceptable) {
+            $pdo->rollBack();
+            $diffFmt = number_format(max(0, $expected - $ocrAmt));
+            return [
+                'matched' => false,
+                'status' => 'underpaid',
+                'admin_note' => "🤖 <b>OCR + پیامک بانکی:</b> ✅ واریز واقعی <b>{$amtFmt} تومان</b> تایید شد، اما مبلغ فاکتور " . number_format($expected) . " تومان است (⚠️ کسری: <b>{$diffFmt} تومان</b>)",
+            ];
+        }
+
+        // Atomic claim on both payment_report and receipt_matches
+        $updPay = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid', price = ? WHERE id_order = ? AND payment_Status NOT IN ('paid', 'reject')");
+        $updPay->execute([(string) $ocrAmt, $orderId]);
+        if ($updPay->rowCount() === 0) {
+            $pdo->rollBack();
+            return ['matched' => false, 'status' => 'already_processed', 'admin_note' => ''];
+        }
+
+        $pdo->prepare("UPDATE receipt_matches SET status = 'matched', matched_order_id = ?, matched_user_id = ? WHERE id = ? AND status = 'unmatched'")
+            ->execute([$orderId, $uid, (int) $smsRow['id']]);
+        $pdo->commit();
+
+        $paymentReport['price'] = (string) $ocrAmt;
+        $paymentReport['payment_Status'] = 'paid';
+        $onApproved($paymentReport, $smsRow, $ocr);
+
+        return [
+            'matched' => true,
+            'status' => 'auto_approved',
+            'paid_toman' => $ocrAmt,
+            'sms_row' => $smsRow,
+            'admin_note' => "🤖 <b>تایید خودکار OCR + پیامک بانکی</b> (مبلغ: {$amtFmt} تومان)",
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('OCR cross-verify error: ' . $e->getMessage());
+        return ['matched' => false, 'status' => 'error', 'admin_note' => ''];
+    }
 }
