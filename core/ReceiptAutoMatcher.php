@@ -316,9 +316,103 @@ function receipt_ocr_extract(string $imageBase64, string $mimeType = 'image/jpeg
 }
 
 /**
+ * Ensure lightweight OCR tracking-code history table exists for duplicate-receipt detection.
+ */
+function receipt_ocr_ensure_history_table(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS receipt_ocr_history (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                tracking_code VARCHAR(64) NOT NULL,
+                receipt_hash VARCHAR(64) NOT NULL DEFAULT '',
+                order_id VARCHAR(64) NOT NULL,
+                user_id VARCHAR(64) NOT NULL,
+                amount_toman INT UNSIGNED NOT NULL DEFAULT 0,
+                status VARCHAR(24) NOT NULL DEFAULT 'seen',
+                created_at INT UNSIGNED NOT NULL DEFAULT 0,
+                UNIQUE KEY uniq_ocr_trk_order (tracking_code, order_id),
+                KEY idx_ocr_trk (tracking_code),
+                KEY idx_ocr_hash (receipt_hash)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    } catch (Throwable $e) {
+    }
+    $done = true;
+}
+
+/**
+ * Check whether this OCR tracking code was already submitted for a different order.
+ * Returns previous record if duplicate, else null.
+ */
+function receipt_ocr_find_duplicate(PDO $pdo, string $trackingCode, string $currentOrderId): ?array
+{
+    $clean = preg_replace('/[^0-9A-Za-z]/', '', trim($trackingCode));
+    if (strlen($clean) < 5) {
+        return null;
+    }
+    receipt_ocr_ensure_history_table($pdo);
+
+    try {
+        $st = $pdo->prepare("
+            SELECT order_id, user_id, amount_toman, status, created_at
+            FROM receipt_ocr_history
+            WHERE tracking_code = ? AND order_id != ?
+            ORDER BY id ASC
+            LIMIT 1
+        ");
+        $st->execute([$clean, $currentOrderId]);
+        $prev = $st->fetch(PDO::FETCH_ASSOC);
+        if ($prev) {
+            return $prev;
+        }
+    } catch (Throwable $e) {
+    }
+
+    try {
+        $st2 = $pdo->prepare("
+            SELECT matched_order_id AS order_id, matched_user_id AS user_id, amount_toman, status, UNIX_TIMESTAMP(created_at) AS created_at
+            FROM receipt_matches
+            WHERE tracking_code = ? AND matched_order_id IS NOT NULL AND matched_order_id != '' AND matched_order_id != ?
+            ORDER BY id ASC
+            LIMIT 1
+        ");
+        $st2->execute([$clean, $currentOrderId]);
+        $prev2 = $st2->fetch(PDO::FETCH_ASSOC);
+        if ($prev2) {
+            return $prev2;
+        }
+    } catch (Throwable $e) {
+    }
+
+    return null;
+}
+
+function receipt_ocr_record_history(PDO $pdo, string $trackingCode, string $receiptHash, string $orderId, string $userId, int $amountToman, string $status = 'seen'): void
+{
+    $clean = preg_replace('/[^0-9A-Za-z]/', '', trim($trackingCode));
+    if (strlen($clean) < 5 || $orderId === '') {
+        return;
+    }
+    receipt_ocr_ensure_history_table($pdo);
+    try {
+        $pdo->prepare("
+            INSERT INTO receipt_ocr_history (tracking_code, receipt_hash, order_id, user_id, amount_toman, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE status = VALUES(status), amount_toman = VALUES(amount_toman)
+        ")->execute([$clean, $receiptHash, $orderId, $userId, max(0, $amountToman), $status, time()]);
+    } catch (Throwable $e) {
+    }
+}
+
+/**
  * Anti-fraud cross-verification: matches OCR-extracted receipt against real unmatched bank SMS in receipt_matches.
  * Never auto-approves from OCR alone; requires a real incoming bank SMS of the exact OCR amount.
- * Allows auto-approval even if user omitted the micro-offset (tolerance up to 999 Toman below invoice price).
+ * Detects duplicate receipts by tracking code, blocks auto-approval, and attaches a clear warning for admins.
  */
 function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr, callable $onApproved, int $windowMinutes = 90): array
 {
@@ -330,9 +424,34 @@ function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr
     $expected = (int) ($paymentReport['price'] ?? 0);
     $orderId = (string) ($paymentReport['id_order'] ?? '');
     $uid = (string) ($paymentReport['id_user'] ?? '');
-    $trk = (string) ($ocr['tracking_code'] ?? '');
+    $trk = preg_replace('/[^0-9A-Za-z]/', '', (string) ($ocr['tracking_code'] ?? ''));
+    $rHash = (string) ($ocr['receipt_hash'] ?? '');
     $last4 = (string) ($ocr['dest_card_last4'] ?? '');
     $amtFmt = number_format($ocrAmt);
+
+    // 1. Duplicate tracking code check (anti-reuse / anti-fraud)
+    if (strlen($trk) >= 5) {
+        $dup = receipt_ocr_find_duplicate($pdo, $trk, $orderId);
+        if (is_array($dup)) {
+            $prevOrd = htmlspecialchars((string) ($dup['order_id'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $prevUid = htmlspecialchars((string) ($dup['user_id'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $prevAmt = number_format((int) ($dup['amount_toman'] ?? 0));
+            $prevTs = (int) ($dup['created_at'] ?? 0);
+            $prevDate = $prevTs > 0
+                ? (new DateTimeImmutable('@' . $prevTs))->setTimezone(new DateTimeZone('Asia/Tehran'))->format('Y/m/d H:i')
+                : '—';
+            $sameUserTxt = ($prevUid === $uid) ? 'همین کاربر' : "کاربر <code>{$prevUid}</code>";
+            return [
+                'matched'    => false,
+                'status'     => 'duplicate_receipt',
+                'duplicate'  => $dup,
+                'admin_note' => "🚨 <b>هشدار رسید تکراری (تقلب احتمالی)!</b>\n"
+                    . "🔎 کد پیگیری <code>{$trk}</code> قبلاً برای سفارش <code>#{$prevOrd}</code> توسط {$sameUserTxt} (مبلغ <b>{$prevAmt} تومان</b> · تاریخ <code>{$prevDate}</code>) ارسال شده است!\n"
+                    . "⛔ تایید خودکار مسدود شد — لطفاً با دقت بررسی یا رد کنید.",
+            ];
+        }
+        receipt_ocr_record_history($pdo, $trk, $rHash, $orderId, $uid, $ocrAmt, 'seen');
+    }
 
     // Optional destination card last4 check against our configured bank cards
     if ($last4 !== '' && strlen($last4) === 4) {
@@ -404,9 +523,12 @@ function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr
             return ['matched' => false, 'status' => 'already_processed', 'admin_note' => ''];
         }
 
-        $pdo->prepare("UPDATE receipt_matches SET status = 'matched', matched_order_id = ?, matched_user_id = ? WHERE id = ? AND status = 'unmatched'")
-            ->execute([$orderId, $uid, (int) $smsRow['id']]);
+        $pdo->prepare("UPDATE receipt_matches SET status = 'matched', matched_order_id = ?, matched_user_id = ?, tracking_code = COALESCE(NULLIF(tracking_code, ''), ?) WHERE id = ? AND status = 'unmatched'")
+            ->execute([$orderId, $uid, $trk !== '' ? $trk : null, (int) $smsRow['id']]);
         $pdo->commit();
+        if (strlen($trk) >= 5) {
+            receipt_ocr_record_history($pdo, $trk, $rHash, $orderId, $uid, $ocrAmt, 'approved');
+        }
 
         $paymentReport['price'] = (string) $ocrAmt;
         $paymentReport['payment_Status'] = 'paid';
