@@ -1906,6 +1906,20 @@ function DirectPayment($order_id, $image = 'images.jpg')
                     $cLang = is_array($crRow) ? (string) ($crRow['lang'] ?? 'fa') : 'fa';
                     sendmessage($gbRes['partner_user_id'], delight_t('gb_settled_partner', $pLang, ['cb' => $cbFmt, 'pct' => $pctGb]), null, 'HTML');
                     sendmessage($gbRes['creator_user_id'], delight_t('gb_settled_creator', $cLang, ['cb' => $cbFmt, 'pct' => $pctGb]), null, 'HTML');
+                    if (!empty($setting['Channel_Report'])) {
+                        $rwTopic = config_get('topic', 'rewardreport') ?: ($otherreport ?? null);
+                        $gbRep = "👥 <b>گزارش پاداش کش‌بک خرید دونفره</b>\n\n"
+                            . "🎟 کد گروهی: <code>{$gbRes['token']}</code>\n"
+                            . "👤 دعوت‌کننده: <code>{$gbRes['creator_user_id']}</code>\n"
+                            . "👤 خریدار: <code>{$gbRes['partner_user_id']}</code>\n"
+                            . "💰 کش‌بک هر نفر: <b>{$cbFmt} تومان</b> ({$pctGb}٪)";
+                        telegram('sendmessage', [
+                            'chat_id'           => $setting['Channel_Report'],
+                            'message_thread_id' => $rwTopic ?: null,
+                            'text'              => $gbRep,
+                            'parse_mode'        => 'HTML',
+                        ]);
+                    }
                 }
             }
         } catch (Throwable $e) {

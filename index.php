@@ -860,6 +860,20 @@ if ($datain == "start" || $text == "start") {
     if (!empty($rbRes['ok'])) {
         $msgRb = delight_t('rbox_opened', $uLangRb, ['label' => (string) $rbRes['reward_label']]);
         Editmessagetext($from_id, $message_id, $msgRb, json_encode(['inline_keyboard' => [[['text' => delight_t('btn_view_service', $uLangRb), 'callback_data' => 'product_' . $rbm[1], 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+        if (!empty($setting['Channel_Report'])) {
+            $rwTopic = config_get('topic', 'rewardreport') ?: ($otherreport ?? null);
+            $uTag = !empty($user['username']) ? '@' . htmlspecialchars((string) $user['username'], ENT_QUOTES, 'UTF-8') : '—';
+            $rwMsg = "🎁 <b>گزارش دریافت جایزه جعبه پاداش</b>\n\n"
+                . "👤 کاربر: <code>{$from_id}</code> ({$uTag})\n"
+                . "🧾 سفارش: <code>#{$rbm[1]}</code>\n"
+                . "🏆 جایزه: {$rbRes['reward_label']}";
+            telegram('sendmessage', [
+                'chat_id'           => $setting['Channel_Report'],
+                'message_thread_id' => $rwTopic ?: null,
+                'text'              => $rwMsg,
+                'parse_mode'        => 'HTML',
+            ]);
+        }
     } elseif (($rbRes['error'] ?? '') === 'already_opened') {
         $prevLbl = (string) ($rbRes['box']['reward_label'] ?? '');
         Editmessagetext($from_id, $message_id, delight_t('rbox_already', $uLangRb, ['label' => $prevLbl]), null);
