@@ -3601,7 +3601,7 @@ function mirzaEnsureInstallerRemoved()
 function extend_product_keyboard(array $invoice, array $user, ?string $category, ?string $month, string $backCallback): string
 {
     global $pdo, $textbotlang;
-    $sql = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND one_buy_status = '0'";
+    $sql = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND COALESCE(NULLIF(one_buy_status, ''), '0') = '0'";
     $params = [':loc' => $invoice['Service_location'], ':agent' => $user['agent']];
     if ($category !== null) {
         $sql .= " AND category = :category";
