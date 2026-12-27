@@ -1733,7 +1733,22 @@ function DirectPayment($order_id, $image = 'images.jpg')
     if ($orderType != "topup") {
         $paidAmount = intval($Payment_report['price']);
         $walletPortion = max(0, $orderPrice - $paidAmount);
+        $excessAmount = max(0, $paidAmount - $orderPrice);
         addBalance($Balance_id['id'], $paidAmount - $orderPrice);
+        if ($excessAmount > 0) {
+            $uLangEx = (string) ($Balance_id['lang'] ?? 'fa');
+            $exFmt = number_format($excessAmount);
+            $newBalRow = select("user", "Balance", "id", $Balance_id['id'], "select");
+            $newBalFmt = number_format((int) ($newBalRow['Balance'] ?? ((int) ($Balance_id['Balance'] ?? 0) + $excessAmount)));
+            $exMsg = match ($uLangEx) {
+                'en' => "💰 <b>Overpayment Credited to Wallet</b>\n\nYou paid <b>{$exFmt} Toman</b> more than the invoice price. The excess has been added to your wallet.\n💳 New Balance: <b>{$newBalFmt} Toman</b>",
+                'ar' => "💰 <b>تم إضافة المبلغ الزائد إلى محفظتك</b>\n\nقمت بدفع <b>{$exFmt} تومان</b> إضافي وتمت إضافته إلى رصيد محفظتك.\n💳 الرصيد الجديد: <b>{$newBalFmt} تومان</b>",
+                'ru' => "💰 <b>Переплата зачислена на баланс</b>\n\nСумма переплаты <b>{$exFmt} Toman</b> зачислена в ваш кошелёк.\n💳 Новый баланс: <b>{$newBalFmt} Toman</b>",
+                'zh' => "💰 <b>多付金额已退入钱包</b>\n\n您多支付的 <b>{$exFmt} Toman</b> 已自动存入您的钱包余额。\n💳 当前余额：<b>{$newBalFmt} Toman</b>",
+                default => "💰 <b>واریز مازاد پرداخت به کیف پول</b>\n\nمبلغ <b>{$exFmt} تومان</b> بیشتر از مبلغ سفارش واریز کردید که به‌صورت خودکار به کیف پول شما اضافه شد.\n💳 موجودی جدید کیف پول: <b>{$newBalFmt} تومان</b>",
+            };
+            sendmessage($Balance_id['id'], $exMsg, null, 'HTML');
+        }
         if ($walletPortion > 0 && !deductBalance($Balance_id, $walletPortion)) {
             addBalance($Balance_id['id'], min($paidAmount, $orderPrice));
             if ($orderType != "buy") {
