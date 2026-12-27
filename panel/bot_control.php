@@ -175,6 +175,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             config_set('setting', 'convert_enabled', !empty($_POST['convert_enabled']) ? '1' : '0');
             config_set('setting', 'convert_fee_pct', (string) max(0, min(50, (int) ($_POST['convert_fee_pct'] ?? 5))));
             config_set('setting', 'convert_day_price', (string) max(0, (int) ($_POST['convert_day_price'] ?? 500)));
+            // 9 Creative Customer Features toggles & parameters
+            foreach (['feature_reward_box','feature_volume_forecast','feature_isp_pulse','feature_error_scanner','feature_gift_card','feature_travel_freeze','feature_group_buy','feature_sla_cert','feature_family_pool'] as $fk) {
+                config_set('setting', $fk, !empty($_POST[$fk]) ? '1' : '0');
+            }
+            config_set('setting', 'group_buy_cashback_pct', (string) max(1, min(50, (int) ($_POST['group_buy_cashback_pct'] ?? 10))));
+            config_set('setting', 'group_buy_ttl_hours', (string) max(1, min(72, (int) ($_POST['group_buy_ttl_hours'] ?? 24))));
+            config_set('setting', 'reward_box_gb', (string) max(1, min(50, (int) ($_POST['reward_box_gb'] ?? 2))));
+            config_set('setting', 'reward_box_days', (string) max(1, min(30, (int) ($_POST['reward_box_days'] ?? 3))));
+            config_set('setting', 'reward_box_discount_pct', (string) max(1, min(90, (int) ($_POST['reward_box_discount_pct'] ?? 10))));
+            config_set('setting', 'reward_box_friend_pct', (string) max(1, min(90, (int) ($_POST['reward_box_friend_pct'] ?? 15))));
+            config_set('setting', 'reward_box_wallet_fallback', (string) max(1000, (int) ($_POST['reward_box_wallet_fallback'] ?? 5000)));
+            config_set('setting', 'freeze_monthly_quota_days', (string) max(1, min(30, (int) ($_POST['freeze_monthly_quota_days'] ?? 7))));
+            config_set('setting', 'family_pool_min_gb', (string) max(10, min(1000, (int) ($_POST['family_pool_min_gb'] ?? 50))));
+            config_set('setting', 'family_pool_max_members', (string) max(2, min(15, (int) ($_POST['family_pool_max_members'] ?? 5))));
             $presetsClean = implode(',', array_values(array_filter(array_map(static fn($v) => (int) preg_replace('/\D/', '', (string) $v), explode(',', (string) ($_POST['wallet_preset_amounts'] ?? ''))), static fn($v) => $v > 0)));
             config_set('setting', 'wallet_preset_amounts', $presetsClean);
             config_set('setting', 'auto_pause_fail_threshold', (string) max(1, min(20, (int) ($_POST['auto_pause_fail_threshold'] ?? 3))));
@@ -646,6 +660,46 @@ include __DIR__ . '/inc/layout_head.php';
                         <label><?= $panelLang === 'fa' ? 'هزینه هر روز زمان در تبدیل سرویس (تومان — پیش‌فرض ۵۰۰)' : 'Conversion Price Per Day (Toman)' ?></label>
                         <input type="number" min="0" step="50" name="convert_day_price" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'convert_day_price', '500') ?? 500) ?>">
                     </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '👥 درصد کش‌بک خرید دونفره (۱ تا ۵۰٪)' : '👥 Group Buy Cashback (%)' ?></label>
+                        <input type="number" min="1" max="50" name="group_buy_cashback_pct" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'group_buy_cashback_pct', '10') ?? 10) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '⏳ مهلت لینک خرید دونفره (ساعت)' : '⏳ Group Buy Link TTL (hours)' ?></label>
+                        <input type="number" min="1" max="72" name="group_buy_ttl_hours" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'group_buy_ttl_hours', '24') ?? 24) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '🎁 جایزه حجم جعبه پاداش (گیگ)' : '🎁 Reward Box Bonus GB' ?></label>
+                        <input type="number" min="1" max="50" name="reward_box_gb" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'reward_box_gb', '2') ?? 2) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '🎁 جایزه روز جعبه پاداش (روز)' : '🎁 Reward Box Bonus Days' ?></label>
+                        <input type="number" min="1" max="30" name="reward_box_days" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'reward_box_days', '3') ?? 3) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '🎟 کد تخفیف شخصی جعبه پاداش (٪)' : '🎟 Reward Box Personal Discount (%)' ?></label>
+                        <input type="number" min="1" max="90" name="reward_box_discount_pct" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'reward_box_discount_pct', '10') ?? 10) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '🤝 ووچر دوست جعبه پاداش (٪)' : '🤝 Reward Box Friend Voucher (%)' ?></label>
+                        <input type="number" min="1" max="90" name="reward_box_friend_pct" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'reward_box_friend_pct', '15') ?? 15) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '💰 جایزه کیف‌پول جایگزین جعبه (تومان)' : '💰 Reward Box Wallet Fallback (Toman)' ?></label>
+                        <input type="number" min="1000" step="1000" name="reward_box_wallet_fallback" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'reward_box_wallet_fallback', '5000') ?? 5000) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '❄️ سهمیه فریز ماهانه (روز)' : '❄️ Monthly Freeze Quota (days)' ?></label>
+                        <input type="number" min="1" max="30" name="freeze_monthly_quota_days" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'freeze_monthly_quota_days', '7') ?? 7) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '👨‍👩‍👧‍👦 حداقل حجم اشتراک خانوادگی (گیگ)' : '👨‍👩‍👧‍👦 Family Pool Min Volume (GB)' ?></label>
+                        <input type="number" min="10" max="1000" name="family_pool_min_gb" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'family_pool_min_gb', '50') ?? 50) ?>">
+                    </div>
+                    <div class="field">
+                        <label><?= $panelLang === 'fa' ? '👥 حداکثر اعضای اشتراک خانوادگی' : '👥 Family Pool Max Members' ?></label>
+                        <input type="number" min="2" max="15" name="family_pool_max_members" class="input mono" dir="ltr" value="<?= (int) (config_get('setting', 'family_pool_max_members', '5') ?? 5) ?>">
+                    </div>
                 </div>
                 <div class="bc-grid" style="margin-top:12px">
                     <div class="field">
@@ -670,6 +724,15 @@ include __DIR__ . '/inc/layout_head.php';
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="hide_stop_service_btn" value="1" <?= $mHideStop ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'مخفی‌کردن دکمه حذف/توقف سرویس' : 'Hide stop/delete service button' ?></label>
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="card_protect_content" value="1" <?= ((string) config_get('setting', 'card_protect_content', '0') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? 'محافظت از فوروارد/اسکرین‌شات شماره کارت (protect_content)' : 'Protect card message (protect_content)' ?></label>
                     <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="convert_enabled" value="1" <?= ((string) config_get('setting', 'convert_enabled', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🔄 فعال‌سازی قابلیت تبدیل سرویس‌ها به یکدیگر' : '🔄 Enable Service-to-Service Conversion' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_reward_box" value="1" <?= ((string) config_get('setting', 'feature_reward_box', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🎁 جعبه پاداش بدون بازنده خرید' : '🎁 Post-Purchase Reward Box' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_volume_forecast" value="1" <?= ((string) config_get('setting', 'feature_volume_forecast', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '📉 پیش‌بینی هوشمند پایان حجم' : '📉 Smart Volume Forecast' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_isp_pulse" value="1" <?= ((string) config_get('setting', 'feature_isp_pulse', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '💓 نبض زنده اپراتورها' : '💓 Live ISP Pulse' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_error_scanner" value="1" <?= ((string) config_get('setting', 'feature_error_scanner', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🔎 اسکنر فوری خطا و لینک' : '🔎 Instant Error Scanner' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_gift_card" value="1" <?= ((string) config_get('setting', 'feature_gift_card', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🎁 کارت تحویل هدیه/مبتدی' : '🎁 Ready-to-Forward Gift Card' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_travel_freeze" value="1" <?= ((string) config_get('setting', 'feature_travel_freeze', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '❄️ حالت سفر / فریز موقت' : '❄️ Travel Mode Freeze' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_group_buy" value="1" <?= ((string) config_get('setting', 'feature_group_buy', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '👥 خرید دونفره ۲۴ ساعته' : '👥 24h Group Buy' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_sla_cert" value="1" <?= ((string) config_get('setting', 'feature_sla_cert', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '🛡 گواهی ضمانت SLA' : '🛡 SLA Certificate' ?></label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:.82rem"><input type="checkbox" name="feature_family_pool" value="1" <?= ((string) config_get('setting', 'feature_family_pool', '1') === '1') ? 'checked' : '' ?>> <?= $panelLang === 'fa' ? '👨‍👩‍👧‍👦 اشتراک خانوادگی' : '👨‍👩‍👧‍👦 Family Volume Pool' ?></label>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
                     <button type="submit" class="btn btn-primary btn-sm"><?= icon('check', 14) ?> <?= htmlspecialchars(panelShopT('bc_save'), ENT_QUOTES, 'UTF-8') ?></button>

@@ -211,7 +211,7 @@ if ($adminrulecheck['rule'] == "administrator") {
             [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
             [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
-            [['text' => $textbotlang['bottext']['open_button']], ['text' => '🎁 کمپین تخفیف لینکی']],
+            [['text' => $textbotlang['bottext']['open_button']], ['text' => '🎁 کمپین تخفیف لینکی'], ['text' => '🎛 قابلیت‌های خلاقانه']],
             [['text' => $textbotlang['users']['backbtn']]]
         ],
         'resize_keyboard' => true
@@ -594,8 +594,17 @@ $featureCategories = [
             'auto_renew'    => ['label' => bot_feature_label('auto_renew_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'auto_renew_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
             'device_panic'  => ['label' => bot_feature_label('feature_device_panic', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_device_panic', 'on' => '1', 'off' => '0', 'default' => '1'],
             'account_merge' => ['label' => bot_feature_label('feature_account_merge', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_account_merge', 'on' => '1', 'off' => '0', 'default' => '1'],
-            'gift_sub'      => ['label' => bot_feature_label('feature_gift_sub', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_gift_sub', 'on' => '1', 'off' => '0', 'default' => '1'],
-            'savings_badge' => ['label' => bot_feature_label('savings_badge_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'savings_badge_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'gift_sub'        => ['label' => bot_feature_label('feature_gift_sub', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_gift_sub', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'savings_badge'   => ['label' => bot_feature_label('savings_badge_enabled', (string) ($users['lang'] ?? 'fa')), 'setting' => 'savings_badge_enabled', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'reward_box'      => ['label' => bot_feature_label('feature_reward_box', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_reward_box', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'volume_forecast' => ['label' => bot_feature_label('feature_volume_forecast', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_volume_forecast', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'isp_pulse'       => ['label' => bot_feature_label('feature_isp_pulse', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_isp_pulse', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'error_scanner'   => ['label' => bot_feature_label('feature_error_scanner', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_error_scanner', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'gift_card'       => ['label' => bot_feature_label('feature_gift_card', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_gift_card', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'travel_freeze'   => ['label' => bot_feature_label('feature_travel_freeze', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_travel_freeze', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'group_buy'       => ['label' => bot_feature_label('feature_group_buy', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_group_buy', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'sla_cert'        => ['label' => bot_feature_label('feature_sla_cert', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_sla_cert', 'on' => '1', 'off' => '0', 'default' => '1'],
+            'family_pool'     => ['label' => bot_feature_label('feature_family_pool', (string) ($users['lang'] ?? 'fa')), 'setting' => 'feature_family_pool', 'on' => '1', 'off' => '0', 'default' => '1'],
         ],
     ],
     'automation' => [

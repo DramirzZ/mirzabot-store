@@ -117,12 +117,17 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
 
         $roll = random_int(1, 100);
         $rewardType = 'discount';
-        $rewardValue = '10';
+        $cfgGb = max(1, min(50, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_gb', '2') : '2')));
+        $cfgDays = max(1, min(30, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_days', '3') : '3')));
+        $cfgDiscPct = max(1, min(90, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_discount_pct', '10') : '10')));
+        $cfgFriendPct = max(1, min(90, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_friend_pct', '15') : '15')));
+        $cfgWalletFallback = max(1000, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_wallet_fallback', '5000') : '5000'));
+        $rewardValue = (string) $cfgDiscPct;
         $voucherCode = '';
         $rewardLabel = '';
 
         if ($roll <= 40 && $hasVolume && $addGbFn !== null) {
-            $gb = 2;
+            $gb = $cfgGb;
             $res = $addGbFn($invoice, (float) $gb);
             if (!empty($res['ok'])) {
                 $rewardType = 'gb';
@@ -136,7 +141,7 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
                 };
             }
         } elseif ($roll <= 70 && $hasTime && $addDaysFn !== null) {
-            $days = 3;
+            $days = $cfgDays;
             $res = $addDaysFn($invoice, $days);
             if (!empty($res['ok'])) {
                 $rewardType = 'days';
@@ -151,10 +156,10 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
             }
         }
 
-        // Guaranteed fallback: personal 10% discount code or 15% friend voucher
+        // Guaranteed fallback: personal discount code or friend voucher
         if ($rewardLabel === '') {
             $isFriendVoucher = ($roll > 85);
-            $pct = $isFriendVoucher ? 15 : 10;
+            $pct = $isFriendVoucher ? $cfgFriendPct : $cfgDiscPct;
             $prefix = $isFriendVoucher ? 'FRND' : 'WIN';
             $voucherCode = $prefix . strtoupper(bin2hex(random_bytes(3)));
             try {
@@ -164,7 +169,7 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
                 ")->execute([$voucherCode, (string) $pct]);
             } catch (Throwable $e) {
                 // Even if DiscountSell schema differs, credit small wallet bonus as guaranteed no-lose reward
-                $bonusToman = 5000;
+                $bonusToman = $cfgWalletFallback;
                 $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$bonusToman, $userId]);
                 $rewardType = 'wallet';
                 $rewardValue = (string) $bonusToman;
@@ -182,18 +187,18 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
                 $rewardValue = (string) $pct;
                 $rewardLabel = $isFriendVoucher
                     ? match ($l) {
-                        'en' => "15% Friend Gift Voucher: <code>{$voucherCode}</code> (share with a friend!)",
-                        'ar' => "كود خصم 15% لإهدائه لصديق: <code>{$voucherCode}</code>",
-                        'ru' => "Подарочный промокод 15% для друга: <code>{$voucherCode}</code>",
-                        'zh' => "15% 好友专享优惠码：<code>{$voucherCode}</code>（可分享给好友！）",
-                        default => "کد تخفیف ۱۵٪ هدیه برای دوستان: <code>{$voucherCode}</code> (برای دوستت بفرست!)",
+                        'en' => "{$pct}% Friend Gift Voucher: <code>{$voucherCode}</code> (share with a friend!)",
+                        'ar' => "كود خصم {$pct}% لإهدائه لصديق: <code>{$voucherCode}</code>",
+                        'ru' => "Подарочный промокод {$pct}% для друга: <code>{$voucherCode}</code>",
+                        'zh' => "{$pct}% 好友专享优惠码：<code>{$voucherCode}</code>（可分享给好友！）",
+                        default => "کد تخفیف {$pct}٪ هدیه برای دوستان: <code>{$voucherCode}</code> (برای دوستت بفرست!)",
                     }
                     : match ($l) {
-                        'en' => "10% Discount Code for your next purchase: <code>{$voucherCode}</code>",
-                        'ar' => "كود خصم 10% لشرائك القادم: <code>{$voucherCode}</code>",
-                        'ru' => "Промокод 10% на следующую покупку: <code>{$voucherCode}</code>",
-                        'zh' => "下次购买 10% 优惠码：<code>{$voucherCode}</code>",
-                        default => "کد تخفیف ۱۰٪ برای خرید بعدی شما: <code>{$voucherCode}</code>",
+                        'en' => "{$pct}% Discount Code for your next purchase: <code>{$voucherCode}</code>",
+                        'ar' => "كود خصم {$pct}% لشرائك القادم: <code>{$voucherCode}</code>",
+                        'ru' => "Промокод {$pct}% на следующую покупку: <code>{$voucherCode}</code>",
+                        'zh' => "下次购买 {$pct}% 优惠码：<code>{$voucherCode}</code>",
+                        default => "کد تخفیف {$pct}٪ برای خرید بعدی شما: <code>{$voucherCode}</code>",
                     };
             }
         }
@@ -725,4 +730,170 @@ function delight_beginner_delivery_card(array $invoice, string $subUrl, string $
         'text'     => $text,
         'keyboard' => !empty($kb) ? json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE) : null,
     ];
+}
+
+/* =========================================================================
+ * TELEGRAM ADMIN MENU: TOGGLE & EDIT ALL 9 CREATIVE FEATURES
+ * ========================================================================= */
+
+function delight_admin_param_defs(): array
+{
+    return [
+        'group_buy_cashback_pct'     => ['label' => '👥 درصد کش‌بک خرید دونفره', 'def' => 10,   'min' => 1,    'max' => 50,     'unit' => '٪'],
+        'group_buy_ttl_hours'        => ['label' => '⏳ مهلت لینک خرید دونفره',  'def' => 24,   'min' => 1,    'max' => 72,     'unit' => 'ساعت'],
+        'reward_box_gb'              => ['label' => '🎁 جایزه حجم جعبه پاداش',   'def' => 2,    'min' => 1,    'max' => 50,     'unit' => 'گیگ'],
+        'reward_box_days'            => ['label' => '🎁 جایزه روز جعبه پاداش',   'def' => 3,    'min' => 1,    'max' => 30,     'unit' => 'روز'],
+        'reward_box_discount_pct'    => ['label' => '🎟 تخفیف شخصی جعبه پاداش',  'def' => 10,   'min' => 1,    'max' => 90,     'unit' => '٪'],
+        'reward_box_friend_pct'      => ['label' => '🤝 ووچر دوست جعبه پاداش',   'def' => 15,   'min' => 1,    'max' => 90,     'unit' => '٪'],
+        'reward_box_wallet_fallback' => ['label' => '💰 جایزه کیف‌پول جایگزین', 'def' => 5000, 'min' => 1000, 'max' => 500000, 'unit' => 'تومان'],
+        'freeze_monthly_quota_days'  => ['label' => '❄️ سهمیه فریز ماهانه',      'def' => 7,    'min' => 1,    'max' => 30,     'unit' => 'روز'],
+        'family_pool_min_gb'         => ['label' => '👨‍👩‍👧‍👦 حداقل حجم خانوادگی', 'def' => 50,   'min' => 10,   'max' => 1000,   'unit' => 'گیگ'],
+        'family_pool_max_members'    => ['label' => '👥 حداکثر اعضای خانوادگی',  'def' => 5,    'min' => 2,    'max' => 15,     'unit' => 'نفر'],
+    ];
+}
+
+function delight_admin_toggle_defs(): array
+{
+    return [
+        'feature_reward_box'      => '🎁 جعبه پاداش خرید',
+        'feature_volume_forecast' => '📉 پیش‌بینی پایان حجم',
+        'feature_isp_pulse'       => '💓 نبض زنده اپراتورها',
+        'feature_error_scanner'   => '🔎 اسکنر فوری خطا',
+        'feature_gift_card'       => '🎁 کارت تحویل هدیه',
+        'feature_travel_freeze'   => '❄️ فریز موقت (سفر)',
+        'feature_group_buy'       => '👥 خرید دونفره',
+        'feature_sla_cert'        => '🛡 گواهی ضمانت SLA',
+        'feature_family_pool'     => '👨‍👩‍👧‍👦 اشتراک خانوادگی',
+    ];
+}
+
+function delight_admin_menu_payload(): array
+{
+    $toggles = delight_admin_toggle_defs();
+    $params = delight_admin_param_defs();
+
+    $txt = "🎛 <b>مدیریت قابلیت‌های خلاقانه (۹ قابلیت)</b>\n"
+        . "━━━━━━━━━━━━━━━━━━\n"
+        . "برای خاموش/روشن کردن یا ویرایش هر عدد (جوایز، درصد کش‌بک، سهمیه فریز و...) روی دکمه مربوطه بزنید:\n\n";
+
+    $kb = [];
+    $row = [];
+    foreach ($toggles as $k => $lbl) {
+        $on = !function_exists('bot_feature_enabled') || bot_feature_enabled($k, true);
+        $row[] = [
+            'text'          => ($on ? '✅ ' : '❌ ') . $lbl,
+            'callback_data' => 'dladm_tog_' . $k,
+            'style'         => $on ? 'success' : 'danger',
+        ];
+        if (count($row) === 2) {
+            $kb[] = $row;
+            $row = [];
+        }
+    }
+    if (!empty($row)) {
+        $kb[] = $row;
+    }
+
+    $pRow = [];
+    foreach ($params as $pk => $meta) {
+        $cur = function_exists('config_get') ? (int) config_get('setting', $pk, (string) $meta['def']) : $meta['def'];
+        $txt .= "• {$meta['label']}: <b>" . number_format($cur) . " {$meta['unit']}</b>\n";
+        $pRow[] = [
+            'text'          => "✏️ {$meta['label']} ({$cur})",
+            'callback_data' => 'dladm_edit_' . $pk,
+            'style'         => 'primary',
+        ];
+        if (count($pRow) === 2) {
+            $kb[] = $pRow;
+            $pRow = [];
+        }
+    }
+    if (!empty($pRow)) {
+        $kb[] = $pRow;
+    }
+
+    return [
+        'text'     => $txt,
+        'keyboard' => json_encode(['inline_keyboard' => $kb], JSON_UNESCAPED_UNICODE),
+    ];
+}
+
+function delight_admin_handle(PDO $pdo, $adminrulecheck, array $user, string $fromId, string $text, string $datain, int $messageId, $keyboardadmin): bool
+{
+    $isAdm = is_array($adminrulecheck) && !empty($adminrulecheck);
+    if (!$isAdm) {
+        return false;
+    }
+
+    if ($text === '🎛 قابلیت‌های خلاقانه' || $datain === 'dladm_menu') {
+        step('home', $fromId);
+        $pl = delight_admin_menu_payload();
+        if ($datain === 'dladm_menu' && $messageId > 0) {
+            Editmessagetext($fromId, $messageId, $pl['text'], $pl['keyboard']);
+        } else {
+            sendmessage($fromId, $pl['text'], $pl['keyboard'], 'HTML');
+        }
+        return true;
+    }
+
+    if (preg_match('/^dladm_tog_([a-z0-9_]+)$/', $datain, $m)) {
+        $toggles = delight_admin_toggle_defs();
+        $k = $m[1];
+        if (isset($toggles[$k]) && function_exists('config_set')) {
+            $curOn = !function_exists('bot_feature_enabled') || bot_feature_enabled($k, true);
+            config_set('setting', $k, $curOn ? '0' : '1');
+        }
+        $pl = delight_admin_menu_payload();
+        Editmessagetext($fromId, $messageId, $pl['text'], $pl['keyboard']);
+        return true;
+    }
+
+    if (preg_match('/^dladm_edit_([a-z0-9_]+)$/', $datain, $m)) {
+        $params = delight_admin_param_defs();
+        $pk = $m[1];
+        if (isset($params[$pk])) {
+            $meta = $params[$pk];
+            $cur = function_exists('config_get') ? (int) config_get('setting', $pk, (string) $meta['def']) : $meta['def'];
+            update('user', 'Processing_value', $pk, 'id', $fromId);
+            step('dladm_set_val', $fromId);
+            sendmessage(
+                $fromId,
+                "✏️ <b>ویرایش {$meta['label']}</b>\n\nمقدار فعلی: <b>{$cur} {$meta['unit']}</b>\nبازه مجاز: <code>{$meta['min']}</code> تا <code>{$meta['max']}</code>\n\nعدد جدید را ارسال کنید (یا برای لغو <code>لغو</code> بفرستید):",
+                null,
+                'HTML'
+            );
+        }
+        return true;
+    }
+
+    if (($user['step'] ?? '') === 'dladm_set_val' && $text !== '') {
+        if ($text === 'لغو' || $text === '🔙 بازگشت') {
+            step('home', $fromId);
+            $pl = delight_admin_menu_payload();
+            sendmessage($fromId, $pl['text'], $pl['keyboard'], 'HTML');
+            return true;
+        }
+        $pk = (string) ($user['Processing_value'] ?? '');
+        $params = delight_admin_param_defs();
+        if (!isset($params[$pk])) {
+            step('home', $fromId);
+            return false;
+        }
+        $meta = $params[$pk];
+        $enNum = strtr(trim($text), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+        $val = (int) preg_replace('/\D/', '', $enNum);
+        if ($val < $meta['min'] || $val > $meta['max']) {
+            sendmessage($fromId, "⚠️ مقدار باید بین <b>{$meta['min']}</b> و <b>{$meta['max']}</b> باشد. دوباره ارسال کنید:", null, 'HTML');
+            return true;
+        }
+        if (function_exists('config_set')) {
+            config_set('setting', $pk, (string) $val);
+        }
+        step('home', $fromId);
+        $pl = delight_admin_menu_payload();
+        sendmessage($fromId, "✅ <b>{$meta['label']}</b> روی <b>" . number_format($val) . " {$meta['unit']}</b> ذخیره شد!\n\n" . $pl['text'], $pl['keyboard'], 'HTML');
+        return true;
+    }
+
+    return false;
 }

@@ -212,11 +212,15 @@ function user_hub_menu_payload(string $lang = 'fa'): array
         $rows[] = [['text' => $tx['btn_concierge'], 'callback_data' => 'concierge_start', 'style' => 'success']];
     }
     $scanSlaRow = [];
-    $scanSlaRow[] = ['text' => $lang === 'fa' ? '🔎 اسکنر فوری خطا و لینک' : '🔎 Instant Error Scanner', 'callback_data' => 'error_scan_start', 'style' => 'primary'];
-    if ($on('sla_enabled')) {
+    if ($on('feature_error_scanner')) {
+        $scanSlaRow[] = ['text' => $lang === 'fa' ? '🔎 اسکنر فوری خطا و لینک' : '🔎 Instant Error Scanner', 'callback_data' => 'error_scan_start', 'style' => 'primary'];
+    }
+    if ($on('feature_sla_cert')) {
         $scanSlaRow[] = ['text' => $lang === 'fa' ? '🛡 گواهی ضمانت SLA' : '🛡 SLA Certificate', 'callback_data' => 'user_sla_cert', 'style' => 'success'];
     }
-    $rows[] = $scanSlaRow;
+    if (!empty($scanSlaRow)) {
+        $rows[] = $scanSlaRow;
+    }
     $pair = [];
     if ($on('feature_account_merge')) {
         $pair[] = ['text' => $tx['btn_merge'], 'callback_data' => 'user_merge_otp', 'style' => 'primary'];

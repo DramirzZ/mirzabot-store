@@ -119,6 +119,13 @@ if (is_file(__DIR__ . '/core/PromoCampaign.php')) {
     }
 }
 
+if (is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    require_once __DIR__ . '/core/CustomerDelightService.php';
+    if (delight_admin_handle($pdo, $adminrulecheck, $user, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, $keyboardadmin)) {
+        return;
+    }
+}
+
 // Expandable "ℹ️ اطلاعات بیشتر" detail menu under approved/rejected receipts in group / PV
 if (preg_match('/^auto_(info|close|sms|svc|usr|pay)_([A-Za-z0-9_\-]+)$/', (string) $datain, $am)) {
     $aMode = $am[1];

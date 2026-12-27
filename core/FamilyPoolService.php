@@ -32,6 +32,12 @@ function family_pool_min_gb(): float
     return max(10.0, (float) $raw);
 }
 
+function family_pool_max_members(): int
+{
+    $raw = function_exists('config_get') ? config_get('setting', 'family_pool_max_members', '5') : '5';
+    return max(2, min(15, (int) $raw));
+}
+
 function family_pool_get_or_create(PDO $pdo, array $invoice): array
 {
     family_pool_ensure_schema($pdo);
@@ -47,16 +53,19 @@ function family_pool_get_or_create(PDO $pdo, array $invoice): array
         return ['ok' => false, 'error' => 'volume_too_small', 'min_gb' => family_pool_min_gb()];
     }
 
+    $maxM = family_pool_max_members();
     $stmt = $pdo->prepare("SELECT * FROM family_pools WHERE root_invoice_id = ? LIMIT 1");
     $stmt->execute([$invId]);
     $pool = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$pool) {
         $pdo->prepare("
             INSERT INTO family_pools (owner_user_id, root_invoice_id, panel_location, total_gb, max_members, status, created_at)
-            VALUES (?, ?, ?, ?, 5, 'active', ?)
-        ")->execute([$ownerId, $invId, $loc, $totalGb, time()]);
+            VALUES (?, ?, ?, ?, ?, 'active', ?)
+        ")->execute([$ownerId, $invId, $loc, $totalGb, $maxM, time()]);
         $stmt->execute([$invId]);
         $pool = $stmt->fetch(PDO::FETCH_ASSOC);
+    } else {
+        $pool['max_members'] = $maxM;
     }
     return ['ok' => true, 'pool' => $pool];
 }

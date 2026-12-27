@@ -1008,17 +1008,19 @@ if ($datain == "start" || $text == "start") {
     return;
 } elseif (preg_match('/^gb_create_(.+)$/', (string) $datain, $gbm) && bot_feature_enabled('feature_group_buy', true) && is_file(__DIR__ . '/core/GrowthService.php')) {
     require_once __DIR__ . '/core/GrowthService.php';
-    $gbRes = growth_create_group_buy($pdo, (string) $from_id, $gbm[1], (string) ($user['Processing_value'] ?? ''), 20, 24);
+    $cfgGbPct = max(1, min(50, (int) config_get('setting', 'group_buy_cashback_pct', '10')));
+    $cfgGbTtl = max(1, min(72, (int) config_get('setting', 'group_buy_ttl_hours', '24')));
+    $gbRes = growth_create_group_buy($pdo, (string) $from_id, $gbm[1], (string) ($user['Processing_value'] ?? ''), $cfgGbPct, $cfgGbTtl);
     if (!empty($gbRes['ok'])) {
         $gb = $gbRes['group_buy'];
         $botU = ltrim((string) ($usernamebot ?? ''), '@');
         $link = "https://t.me/{$botU}?start=gb_{$gb['token']}";
-        $pctGb = (int) ($gb['discount_pct'] ?? 20);
+        $pctGb = (int) ($gb['discount_pct'] ?? $cfgGbPct);
         $txtGb = "👥 <b>لینک اختصاصی خرید دونفره شما آماده شد!</b>\n\n"
             . "🔗 <code>{$link}</code>\n\n"
-            . "✨ اگر دوست شما ظرف <b>۲۴ ساعت آینده</b> از طریق این لینک خرید کند، <b>{$pctGb}٪ کش‌بک</b> به‌صورت خودکار به کیف‌پول <b>هر دو نفر</b> واریز می‌شود!";
+            . "✨ اگر دوست شما ظرف <b>{$cfgGbTtl} ساعت آینده</b> از طریق این لینک خرید کند، <b>{$pctGb}٪ کش‌بک</b> به‌صورت خودکار به کیف‌پول <b>هر دو نفر</b> واریز می‌شود!";
         $kbGb = json_encode(['inline_keyboard' => [
-            [['text' => '📤 اشتراک‌گذاری با دوست', 'url' => 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode("با این لینک خرید دونفره انجام بده تا هر دو ۲۰٪ کش‌بک بگیریم!"), 'style' => 'success']],
+            [['text' => '📤 اشتراک‌گذاری با دوست', 'url' => 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode("با این لینک خرید دونفره انجام بده تا هر دو {$pctGb}٪ کش‌بک بگیریم!"), 'style' => 'success']],
             [['text' => '🔙 بازگشت به منو', 'callback_data' => 'backuser', 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE);
         Editmessagetext($from_id, $message_id, $txtGb, $kbGb);
@@ -1852,11 +1854,16 @@ if ($datain == "start" || $text == "start") {
         }
         if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
             $uLangSvc = (string) ($user['lang'] ?? 'fa');
-            $delightRow = [
-                ['text' => $uLangSvc === 'fa' ? '📈 خلاصه ماهانه' : '📈 Monthly Recap', 'callback_data' => 'svc_recap_' . $nameloc['id_invoice'], 'style' => 'primary'],
-                ['text' => $uLangSvc === 'fa' ? '🎁 کارت هدیه/مبتدی' : '🎁 Gift Card', 'callback_data' => 'gift_card_' . $nameloc['id_invoice'], 'style' => 'success'],
-            ];
-            $keyboardsetting['inline_keyboard'][] = $delightRow;
+            $delightRow = [];
+            if (bot_feature_enabled('feature_volume_forecast', true)) {
+                $delightRow[] = ['text' => $uLangSvc === 'fa' ? '📈 خلاصه ماهانه' : '📈 Monthly Recap', 'callback_data' => 'svc_recap_' . $nameloc['id_invoice'], 'style' => 'primary'];
+            }
+            if (bot_feature_enabled('feature_gift_card', true)) {
+                $delightRow[] = ['text' => $uLangSvc === 'fa' ? '🎁 کارت هدیه/مبتدی' : '🎁 Gift Card', 'callback_data' => 'gift_card_' . $nameloc['id_invoice'], 'style' => 'success'];
+            }
+            if (!empty($delightRow)) {
+                $keyboardsetting['inline_keyboard'][] = $delightRow;
+            }
 
             $extraToolsRow = [];
             if (bot_feature_enabled('feature_travel_freeze', true) && (int) ($nameloc['Service_time'] ?? 0) > 0) {
@@ -1865,7 +1872,8 @@ if ($datain == "start" || $text == "start") {
                     ? ['text' => $uLangSvc === 'fa' ? '☀️ خروج از فریز' : '☀️ Unfreeze', 'callback_data' => 'unfreeze_svc_' . $nameloc['id_invoice'], 'style' => 'success']
                     : ['text' => $uLangSvc === 'fa' ? '❄️ فریز موقت (سفر)' : '❄️ Travel Freeze', 'callback_data' => 'freeze_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
             }
-            if (bot_feature_enabled('feature_family_pool', true) && (float) ($nameloc['Volume'] ?? 0) >= 50) {
+            $fpMinGbCfg = max(10.0, (float) config_get('setting', 'family_pool_min_gb', '50'));
+            if (bot_feature_enabled('feature_family_pool', true) && (float) ($nameloc['Volume'] ?? 0) >= $fpMinGbCfg) {
                 $extraToolsRow[] = ['text' => $uLangSvc === 'fa' ? '👨‍👩‍👧‍👦 اشتراک خانوادگی' : '👨‍👩‍👧‍👦 Family Pool', 'callback_data' => 'fp_menu_' . $nameloc['id_invoice'], 'style' => 'primary'];
             }
             if (!empty($extraToolsRow)) {
@@ -1905,7 +1913,7 @@ if ($datain == "start" || $text == "start") {
             require_once __DIR__ . '/core/UserBotHub.php';
             $textinfo .= user_hub_last_device_line($pdo, (string) $username, is_array($DataUserOut) ? $DataUserOut : [], (string) ($user['lang'] ?? 'fa'));
         }
-        if (is_file(__DIR__ . '/core/CustomerDelightService.php') && is_array($DataUserOut)) {
+        if (bot_feature_enabled('feature_volume_forecast', true) && is_file(__DIR__ . '/core/CustomerDelightService.php') && is_array($DataUserOut)) {
             require_once __DIR__ . '/core/CustomerDelightService.php';
             $fc = delight_volume_forecast($pdo, $nameloc, $DataUserOut, (string) ($user['lang'] ?? 'fa'));
             if (is_array($fc) && !empty($fc['line'])) {
@@ -4535,7 +4543,7 @@ if ($datain == "start" || $text == "start") {
     }
 } elseif ($datain == "support") {
     $depKb = json_decode((string) $list_departman, true);
-    if (is_array($depKb) && isset($depKb['inline_keyboard']) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    if (bot_feature_enabled('feature_error_scanner', true) && is_array($depKb) && isset($depKb['inline_keyboard']) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
         $scanLbl = ((string) ($user['lang'] ?? 'fa')) === 'fa' ? '🔎 اسکنر فوری خطا و لینک (تشخیص ۱ ثانیه‌ای)' : '🔎 Instant Error & Link Scanner';
         array_unshift($depKb['inline_keyboard'], [['text' => $scanLbl, 'callback_data' => 'error_scan_start', 'style' => 'success']]);
         $list_departman = json_encode($depKb, JSON_UNESCAPED_UNICODE);
@@ -5459,7 +5467,11 @@ if ($datain == "start" || $text == "start") {
     if (bot_feature_enabled('feature_group_buy', true) && !empty($info_product['code_product']) && is_string($payment)) {
         $payDec = json_decode($payment, true);
         if (is_array($payDec) && isset($payDec['inline_keyboard'])) {
-            $gbLbl = ((string) ($user['lang'] ?? 'fa')) === 'fa' ? '👥 خرید دونفره با ۲۰٪ کش‌بک (لینک ۲۴ ساعته)' : '👥 2-Person Group Buy (20% Cashback)';
+            $gbPctBtn = max(1, min(50, (int) config_get('setting', 'group_buy_cashback_pct', '10')));
+            $gbTtlBtn = max(1, min(72, (int) config_get('setting', 'group_buy_ttl_hours', '24')));
+            $gbLbl = ((string) ($user['lang'] ?? 'fa')) === 'fa'
+                ? "👥 خرید دونفره با {$gbPctBtn}٪ کش‌بک (لینک {$gbTtlBtn} ساعته)"
+                : "👥 2-Person Group Buy ({$gbPctBtn}% Cashback)";
             $payDec['inline_keyboard'][] = [['text' => $gbLbl, 'callback_data' => 'gb_create_' . (string) $info_product['code_product'], 'style' => 'success']];
             $payment = json_encode($payDec, JSON_UNESCAPED_UNICODE);
         }
