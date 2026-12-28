@@ -1742,9 +1742,12 @@ function DirectPayment($order_id, $image = 'images.jpg')
     if ($orderType != "topup") {
         $paidAmount = intval($Payment_report['price']);
         $walletPortion = max(0, $orderPrice - $paidAmount);
-        $excessAmount = max(0, $paidAmount - $orderPrice);
-        addBalance($Balance_id['id'], $paidAmount - $orderPrice);
+        $rawExcess = max(0, $paidAmount - $orderPrice);
+        // Do NOT refund the card-to-card micro-offset (<= 999 Toman) to user wallet; only credit genuine overpayments
+        $isMicroOffsetOnly = ($rawExcess > 0 && $rawExcess <= 999 && (string) ($setting['card_micro_offset'] ?? '1') === '1');
+        $excessAmount = $isMicroOffsetOnly ? 0 : $rawExcess;
         if ($excessAmount > 0) {
+            addBalance($Balance_id['id'], $excessAmount);
             $uLangEx = (string) ($Balance_id['lang'] ?? 'fa');
             $exFmt = number_format($excessAmount);
             $newBalRow = select("user", "Balance", "id", $Balance_id['id'], "select");
@@ -1754,7 +1757,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
                 'ar' => "💰 <b>تم إضافة المبلغ الزائد إلى محفظتك</b>\n\nقمت بدفع <b>{$exFmt} تومان</b> إضافي وتمت إضافته إلى رصيد محفظتك.\n💳 الرصيد الجديد: <b>{$newBalFmt} تومان</b>",
                 'ru' => "💰 <b>Переплата зачислена на баланс</b>\n\nСумма переплаты <b>{$exFmt} Toman</b> зачислена в ваш кошелёк.\n💳 Новый баланс: <b>{$newBalFmt} Toman</b>",
                 'zh' => "💰 <b>多付金额已退入钱包</b>\n\n您多支付的 <b>{$exFmt} Toman</b> 已自动存入您的钱包余额。\n💳 当前余额：<b>{$newBalFmt} Toman</b>",
-                default => "💰 <b>واریز مازاد پرداخت به کیف پول</b>\n\nمبلغ <b>{$exFmt} تومان</b> بیشتر از مبلغ سفارش واریز کردید که به‌صورت خودکار به کیف پول شما اضافه شد.\n💳 موجودی جدید کیف پول: <b>{$newBalFmt} تومان</b>",
+                default => "💰 <b>واریز مازاد پرداخت به کیف پول</b>\n\nمبلغ <b>{$exFmt} تومان</b> بیشتر از مبلغ فاکتور واریز کردید که به‌صورت خودکار به کیف پول شما اضافه شد.\n💳 موجودی جدید کیف پول: <b>{$newBalFmt} تومان</b>",
             };
             sendmessage($Balance_id['id'], $exMsg, null, 'HTML');
         }

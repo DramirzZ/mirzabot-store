@@ -516,11 +516,19 @@ function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr
         }
 
         // Atomic claim on both payment_report and receipt_matches
+        // Keep payment_report.price at $expected (which includes micro-offset) when user overpaid,
+        // and credit ONLY the genuine overpayment ($ocrAmt - $expected) to the user's wallet.
+        $overpayAboveInvoice = max(0, $ocrAmt - $expected);
+        $storedPrice = ($overpayAboveInvoice > 0) ? $expected : $ocrAmt;
         $updPay = $pdo->prepare("UPDATE payment_report SET payment_Status = 'paid', price = ? WHERE id_order = ? AND payment_Status NOT IN ('paid', 'reject')");
-        $updPay->execute([(string) $ocrAmt, $orderId]);
+        $updPay->execute([(string) $storedPrice, $orderId]);
         if ($updPay->rowCount() === 0) {
             $pdo->rollBack();
             return ['matched' => false, 'status' => 'already_processed', 'admin_note' => ''];
+        }
+
+        if ($overpayAboveInvoice > 0 && $uid !== '') {
+            $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$overpayAboveInvoice, $uid]);
         }
 
         $pdo->prepare("UPDATE receipt_matches SET status = 'matched', matched_order_id = ?, matched_user_id = ?, tracking_code = COALESCE(NULLIF(tracking_code, ''), ?) WHERE id = ? AND status = 'unmatched'")
@@ -530,7 +538,22 @@ function receipt_ocr_cross_verify_sms(PDO $pdo, array $paymentReport, array $ocr
             receipt_ocr_record_history($pdo, $trk, $rHash, $orderId, $uid, $ocrAmt, 'approved');
         }
 
-        $paymentReport['price'] = (string) $ocrAmt;
+        if ($overpayAboveInvoice > 0 && $uid !== '' && function_exists('sendmessage')) {
+            $uRowEx = function_exists('select') ? select('user', 'Balance, lang', 'id', $uid, 'select') : null;
+            $uLangEx = is_array($uRowEx) ? (string) ($uRowEx['lang'] ?? 'fa') : 'fa';
+            $exFmt = number_format($overpayAboveInvoice);
+            $newBalFmt = number_format((int) ($uRowEx['Balance'] ?? $overpayAboveInvoice));
+            $exMsg = match ($uLangEx) {
+                'en' => "💰 <b>Overpayment Credited to Wallet</b>\n\nYou paid <b>{$exFmt} Toman</b> more than the invoice amount. The excess has been added to your wallet.\n💳 New Balance: <b>{$newBalFmt} Toman</b>",
+                'ar' => "💰 <b>تم إضافة المبلغ الزائد إلى محفظتك</b>\n\nقمت بدفع <b>{$exFmt} تومان</b> إضافي فوق مبلغ الفاتورة وتمت إضافته لمحفظتك.\n💳 الرصيد الجديد: <b>{$newBalFmt} تومان</b>",
+                'ru' => "💰 <b>Переплата зачислена на баланс</b>\n\nСумма переплаты <b>{$exFmt} Toman</b> зачислена в ваш кошелёк.\n💳 Новый баланс: <b>{$newBalFmt} Toman</b>",
+                'zh' => "💰 <b>多付金额已退入钱包</b>\n\n您超出账单金额的 <b>{$exFmt} Toman</b> 已自动存入钱包。\n💳 当前余额：<b>{$newBalFmt} Toman</b>",
+                default => "💰 <b>واریز مازاد پرداخت به کیف پول</b>\n\nمبلغ <b>{$exFmt} تومان</b> بیشتر از مبلغ فاکتور واریز کردید که به‌صورت خودکار به کیف پول شما اضافه شد.\n💳 موجودی جدید کیف پول: <b>{$newBalFmt} تومان</b>",
+            };
+            sendmessage($uid, $exMsg, null, 'HTML');
+        }
+
+        $paymentReport['price'] = (string) $storedPrice;
         $paymentReport['payment_Status'] = 'paid';
         $onApproved($paymentReport, $smsRow, $ocr);
 

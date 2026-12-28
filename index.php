@@ -4592,10 +4592,13 @@ if ($datain == "start" || $text == "start") {
     $Response = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Responsesupport_' . $randomString],
+                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Responsesupport_' . $randomString, 'style' => 'primary'],
+            ],
+            [
+                ['text' => '👤 مشاهده اطلاعات کاربر', 'callback_data' => 'manageuser_' . $from_id, 'style' => 'success'],
             ],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     sendmessage($departeman['idsupport'], $textsuppoer, $Response, 'HTML');
     sendmessage($from_id, $textbotlang['users']['support']['sentForReview'], $keyboard, 'HTML');
     step("home", $from_id);
@@ -4652,10 +4655,13 @@ if ($datain == "start" || $text == "start") {
     $Response = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Responsesupport_' . $randomString],
+                ['text' => $textbotlang['users']['support']['answermessage'], 'callback_data' => 'Responsesupport_' . $randomString, 'style' => 'primary'],
+            ],
+            [
+                ['text' => '👤 مشاهده اطلاعات کاربر', 'callback_data' => 'manageuser_' . $from_id, 'style' => 'success'],
             ],
         ]
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     if ($photo) {
         sendphoto($trakingdetail['idsupport'], $photoid, null);
     }
