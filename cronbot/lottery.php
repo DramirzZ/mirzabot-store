@@ -18,7 +18,7 @@ if (!$setting || !isset($setting['scorestatus'])) {
 $lotteryDateFile = dirname(__DIR__) . '/storage/lottery_date';
 
 if (intval($setting['scorestatus']) == 1) {
-    $otherreport = config_get('topic', "otherreport");
+    $otherreport = config_get('topic', "rewardreport") ?: config_get('topic', "otherreport");
 
     if (date("H") == "00" && @file_get_contents($lotteryDateFile) !== date("Y-m-d")) {
         file_put_contents($lotteryDateFile, date("Y-m-d"));

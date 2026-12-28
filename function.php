@@ -407,6 +407,8 @@ function syncReportTopics($chatId, $textbotlang)
         'reportnight' => $textbotlang['Admin']['report']['reportNight'],
         'reportcron' => $textbotlang['Admin']['report']['reportCron'],
         'backupfile' => $textbotlang['Admin']['report']['btnBackup'],
+        'newuserreport' => '👤 کاربران جدید',
+        'rewardreport' => '🎁 پاداش‌ها و جوایز',
     ];
     foreach ($topicNames as $report => $name) {
         $topicId = intval(config_get('topic', $report) ?? 0);
@@ -2044,7 +2046,11 @@ function DirectPayment($order_id, $image = 'images.jpg')
         $balanceformatsell = number_format(select("user", "Balance", "id", $Balance_id['id'], "select")['Balance'], 0);
         $usernamepanel = $service_order['username'];
         $codeproduct = $serviceParams['code_product'] ?? null;
-        $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
+        $targetPanelName = !empty($serviceParams['target_panel']) ? (string) $serviceParams['target_panel'] : (string) $nameloc['Service_location'];
+        $marzban_list_get = select("marzban_panel", "*", "name_panel", $targetPanelName, "select");
+        if (!$marzban_list_get) {
+            $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
+        }
         if ($codeproduct == "custom_volume") {
             $prodcut['code_product'] = "custom_volume";
             $prodcut['name_product'] = $nameloc['name_product'];
@@ -2053,15 +2059,20 @@ function DirectPayment($order_id, $image = 'images.jpg')
             $prodcut['Volume_constraint'] = $serviceParams['volumebuy'];
         } else {
             $stmt = $pdo->prepare("SELECT * FROM product WHERE (Location = :mp2 OR Location = '/all') AND agent= :mp3 AND code_product = :mp4");
-            $stmt->execute([':mp2' => $nameloc['Service_location'], ':mp3' => $Balance_id['agent'], ':mp4' => $codeproduct]);
+            $stmt->execute([':mp2' => $marzban_list_get['name_panel'], ':mp3' => $Balance_id['agent'], ':mp4' => $codeproduct]);
             $prodcut = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$prodcut) {
+                $stmt = $pdo->prepare("SELECT * FROM product WHERE code_product = :mp4 LIMIT 1");
+                $stmt->execute([':mp4' => $codeproduct]);
+                $prodcut = $stmt->fetch(PDO::FETCH_ASSOC);
+            }
         }
         if ($nameloc['name_product'] == $textbotlang['common']['labels']['testServiceFn']) {
             update("invoice", "name_product", $prodcut['name_product'], "id_invoice", $nameloc['id_invoice']);
             update("invoice", "price_product", $prodcut['price_product'], "id_invoice", $nameloc['id_invoice']);
         }
-        $extend = $ManagePanel->extend($marzban_list_get['Methodextend'], $prodcut['Volume_constraint'], $prodcut['Service_time'], $nameloc['username'], $prodcut['code_product'], $marzban_list_get['code_panel']);
-        if ($extend['status'] == false) {
+        $extend = execute_service_renewal($pdo, $ManagePanel, $nameloc, $prodcut, $marzban_list_get, $Balance_id);
+        if (empty($extend['status'])) {
             update("service_other", "output", json_encode($extend), "id", $service_order['id']);
             update("service_other", "status", "failed", "id", $service_order['id']);
             addBalance($Balance_id['id'], $orderPrice);
@@ -2070,7 +2081,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
             sendmessage($Balance_id['id'], $textbotlang['users']['sell']['errorConfig'], $keyboard, 'HTML');
             sendmessage($Balance_id['id'], sprintf($textbotlang['users']['Balance']['refundRenewFailed'], number_format($orderPrice)), $keyboard, 'HTML');
-            $extend['msg'] = json_encode($extend['msg']);
+            $extend['msg'] = json_encode($extend['msg'] ?? '');
             $textreports = sprintf($textbotlang['Admin']['reportgroup']['errorRenewServiceFn'], $marzban_list_get['name_panel'], $nameloc['username'], $extend['msg']);
             sendmessage($nameloc['id_user'], $textbotlang['users']['extend']['errorSupport'], null, 'HTML');
             if (strlen($setting['Channel_Report']) > 0) {
@@ -2083,6 +2094,9 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
             return;
         }
+        $usernamepanel = (string) ($extend['username'] ?? $usernamepanel);
+        $migratedPanel = !empty($extend['migrated']);
+        $newSubLink = (string) ($extend['subscription_url'] ?? '');
 
         update("service_other", "output", json_encode($extend), "id", $service_order['id']);
         update("service_other", "status", "paid", "id", $service_order['id']);
@@ -2118,14 +2132,26 @@ function DirectPayment($order_id, $image = 'images.jpg')
         }
         $priceproductformat = number_format($prodcut['price_product']);
         $textextend = sprintf($textbotlang['users']['extend']['successFn'], $usernamepanel, $prodcut['name_product'], $priceproductformat);
+        if ($migratedPanel && $newSubLink !== '') {
+            $textextend .= "\n\n🔄 <b>سرویس شما با موفقیت به پنل جدید منتقل شد.</b>\n"
+                . "🏷 نام کاربری جدید: <code>" . htmlspecialchars($usernamepanel, ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "🔗 لینک اشتراک جدید:\n<code>" . htmlspecialchars($newSubLink, ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "⚠️ لطفاً لینک جدید را در اپلیکیشن خود جایگزین کنید.";
+        }
         sendmessage($Balance_id['id'], $textextend, $keyboardextendfnished, 'HTML');
+        if ($migratedPanel && !empty($extend['wireguard'])) {
+            sendWireguardFiles($Balance_id['id'], $extend['wireguard'], $usernamepanel);
+        }
         if (intval($setting['scorestatus']) == 1 and !in_array($Balance_id['id'], $admin_ids)) {
             sendmessage($Balance_id['id'], $textbotlang['users']['affiliates']['pointsEarned2Alt'], null, 'html');
             $scorenew = $Balance_id['score'] + 2;
             update("user", "score", $scorenew, "id", $Balance_id['id']);
         }
         $timejalali = jdate('Y/m/d H:i:s');
-        $text_report = sprintf($textbotlang['Admin']['reportgroup']['renewedFn'], $Balance_id['id'], $Balance_id['username'], $usernamepanel, $nameloc['Service_location'], $prodcut['name_product'], $prodcut['Volume_constraint'], $prodcut['Service_time'], $priceproductformat, $balanceformatsell, $timejalali);
+        $text_report = sprintf($textbotlang['Admin']['reportgroup']['renewedFn'], $Balance_id['id'], $Balance_id['username'], $usernamepanel, $marzban_list_get['name_panel'], $prodcut['name_product'], $prodcut['Volume_constraint'], $prodcut['Service_time'], $priceproductformat, $balanceformatsell, $timejalali);
+        if ($migratedPanel) {
+            $text_report .= "\n🔄 <b>انتقال پنل:</b> " . htmlspecialchars((string) $nameloc['Service_location'], ENT_QUOTES, 'UTF-8') . " ⬅️ " . htmlspecialchars((string) $marzban_list_get['name_panel'], ENT_QUOTES, 'UTF-8');
+        }
         if (strlen($setting['Channel_Report']) > 0) {
             telegram('sendmessage', [
                 'chat_id' => $setting['Channel_Report'],
@@ -3601,11 +3627,12 @@ function mirzaEnsureInstallerRemoved()
     }
 }
 
-function extend_product_keyboard(array $invoice, array $user, ?string $category, ?string $month, string $backCallback): string
+function extend_product_keyboard(array $invoice, array $user, ?string $category, ?string $month, string $backCallback, ?string $overridePanel = null, string $selectPrefix = 'serviceextendselect_'): string
 {
     global $pdo, $textbotlang;
+    $targetPanel = ($overridePanel !== null && $overridePanel !== '') ? $overridePanel : (string) $invoice['Service_location'];
     $sql = "SELECT * FROM product WHERE (Location = :loc OR Location = '/all') AND agent = :agent AND COALESCE(NULLIF(one_buy_status, ''), '0') = '0'";
-    $params = [':loc' => $invoice['Service_location'], ':agent' => $user['agent']];
+    $params = [':loc' => $targetPanel, ':agent' => $user['agent']];
     if ($category !== null) {
         $sql .= " AND category = :category";
         $params[':category'] = $category;
@@ -3621,19 +3648,277 @@ function extend_product_keyboard(array $invoice, array $user, ?string $category,
     $kb = ['inline_keyboard' => []];
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $hidden = json_decode((string) $row['hide_panel'], true);
-        if (is_array($hidden) && in_array($invoice['Service_location'], $hidden))
+        if (is_array($hidden) && in_array($targetPanel, $hidden))
             continue;
         $price = $row['price_product'];
-        if (intval($user['pricediscount']) != 0)
+        if (intval($user['pricediscount'] ?? 0) != 0)
             $price = $price - ($price * $user['pricediscount']) / 100;
         $label = $row['name_product'];
         if ($showPrice != "offshowprice")
             $label .= " - " . number_format($price) . $textbotlang['common']['labels']['tomanUnit'];
-        $kb['inline_keyboard'][] = [['text' => $label, 'callback_data' => "serviceextendselect_" . $row['code_product']]];
+        $kb['inline_keyboard'][] = [['text' => $label, 'callback_data' => $selectPrefix . $row['code_product']]];
     }
-    if ($invoice['name_product'] == $textbotlang['users']['customSellVolume']['btnVolume'] || $invoice['name_product'] == $textbotlang['users']['customSellVolume']['btnService']) {
+    if ($selectPrefix === 'serviceextendselect_' && $targetPanel === (string) $invoice['Service_location'] && ($invoice['name_product'] == $textbotlang['users']['customSellVolume']['btnVolume'] || $invoice['name_product'] == $textbotlang['users']['customSellVolume']['btnService'])) {
         $kb['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['selectCurrentService'], 'callback_data' => "serviceextendselect_pre"]];
     }
     $kb['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => $backCallback]];
-    return json_encode($kb);
+    return json_encode($kb, JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Build a panel selector keyboard listing all active panels for renewal (user or admin).
+ */
+function extend_panels_keyboard(array $invoice, string $panelPrefix, string $backCallback, bool $isAdmin = false): string
+{
+    global $pdo, $textbotlang;
+    $stmt = $pdo->query("SELECT id, name_panel, code_panel, status_extend FROM marzban_panel WHERE status = 'active' ORDER BY id ASC");
+    $panels = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    $kb = ['inline_keyboard' => []];
+    $curPanel = (string) ($invoice['Service_location'] ?? '');
+    foreach ($panels as $p) {
+        if (!$isAdmin && ($p['status_extend'] ?? '') === 'off_extend') {
+            continue;
+        }
+        $pName = (string) $p['name_panel'];
+        $isCur = ($pName === $curPanel);
+        $label = ($isCur ? '✅ ' : '🌐 ') . $pName . ($isCur ? ' (پنل فعلی)' : ' (انتقال به این پنل)');
+        $kb['inline_keyboard'][] = [[
+            'text' => $label,
+            'callback_data' => $panelPrefix . $p['code_panel'],
+            'style' => $isCur ? 'success' : 'primary',
+        ]];
+    }
+    if ($isAdmin) {
+        $kb['inline_keyboard'][] = [[
+            'text' => '✏️ تمدید با حجم و زمان دلخواه (پنل فعلی)',
+            'callback_data' => 'admextcustom_' . $invoice['id_invoice'],
+            'style' => 'primary',
+        ]];
+    } else {
+        $kb['inline_keyboard'][] = [[
+            'text' => $textbotlang['keyboard']['renewCurrentPlan'],
+            'callback_data' => 'exntedagei',
+            'style' => 'success',
+        ]];
+    }
+    $kb['inline_keyboard'][] = [[
+        'text' => $textbotlang['keyboard']['backToPreviousMenu'],
+        'callback_data' => $backCallback,
+    ]];
+    return json_encode($kb, JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Execute renewal on the same panel OR migrate account to a new panel when targetPanel differs.
+ * Returns ['status' => bool, 'migrated' => bool, 'username' => string, 'subscription_url' => string, ...].
+ */
+function execute_service_renewal(PDO $pdo, $ManagePanel, array $nameloc, array $prodcut, array $targetPanel, ?array $userRow = null): array
+{
+    $oldPanelName = (string) ($nameloc['Service_location'] ?? '');
+    $newPanelName = (string) ($targetPanel['name_panel'] ?? $oldPanelName);
+    $oldUsername = (string) ($nameloc['username'] ?? '');
+    $volGb = (float) ($prodcut['Volume_constraint'] ?? 0);
+    $days = (int) ($prodcut['Service_time'] ?? 0);
+    $codeProduct = (string) ($prodcut['code_product'] ?? 'custom_volume');
+
+    if ($newPanelName === $oldPanelName) {
+        $ext = $ManagePanel->extend($targetPanel['Methodextend'], $volGb, $days, $oldUsername, $codeProduct, $targetPanel['code_panel']);
+        if (!is_array($ext) || empty($ext['status'])) {
+            return ['status' => false, 'migrated' => false, 'msg' => $ext['msg'] ?? 'extend_failed'];
+        }
+        $du = $ManagePanel->DataUser($newPanelName, $oldUsername);
+        $subUrl = is_array($du) ? (string) ($du['subscription_url'] ?? '') : '';
+        return [
+            'status' => true,
+            'migrated' => false,
+            'username' => $oldUsername,
+            'subscription_url' => $subUrl,
+            'extend' => $ext,
+        ];
+    }
+
+    // Cross-panel renewal: create account on destination panel, migrate invoice, remove old account.
+    $dataLimitBytes = $volGb > 0 ? (int) round($volGb * 1073741824) : 0;
+    $expireTs = $days > 0 ? (time() + ($days * 86400)) : 0;
+    $datac = [
+        'expire' => $expireTs,
+        'data_limit' => $dataLimitBytes,
+        'from_id' => (string) ($nameloc['id_user'] ?? ''),
+        'username' => (string) ($userRow['username'] ?? ''),
+        'type' => 'buy',
+    ];
+    $newUsername = $oldUsername;
+    $createCode = $codeProduct === 'custom_volume' ? 'usertest' : $codeProduct;
+    $created = $ManagePanel->createUser($newPanelName, $createCode, $newUsername, $datac);
+    if (!is_array($created) || empty($created['username'])) {
+        $newUsername = $oldUsername . '_' . random_int(10, 99);
+        $created = $ManagePanel->createUser($newPanelName, $createCode, $newUsername, $datac);
+    }
+    if (!is_array($created) || empty($created['username'])) {
+        return ['status' => false, 'migrated' => true, 'msg' => $created['msg'] ?? 'cross_panel_create_failed'];
+    }
+    $finalUsername = (string) $created['username'];
+    try {
+        $ManagePanel->RemoveUser($oldPanelName, $oldUsername);
+    } catch (Throwable $e) {
+    }
+    $upd = $pdo->prepare("UPDATE invoice SET Service_location = ?, username = ?, name_product = ?, Volume = ?, Service_time = ?, price_product = ?, Status = 'active' WHERE id_invoice = ?");
+    $upd->execute([
+        $newPanelName,
+        $finalUsername,
+        (string) ($prodcut['name_product'] ?? $nameloc['name_product']),
+        $volGb,
+        $days,
+        (string) ($prodcut['price_product'] ?? $nameloc['price_product']),
+        (string) $nameloc['id_invoice'],
+    ]);
+    if (!empty($targetPanel['inboundid'])) {
+        update("invoice", "inboundid", $targetPanel['inboundid'], "id_invoice", $nameloc['id_invoice']);
+    }
+    $subUrl = (string) ($created['subscription_url'] ?? '');
+    if ($subUrl === '' && !empty($created['configs']) && is_array($created['configs'])) {
+        $subUrl = implode("\n", $created['configs']);
+    }
+    return [
+        'status' => true,
+        'migrated' => true,
+        'old_panel' => $oldPanelName,
+        'new_panel' => $newPanelName,
+        'username' => $finalUsername,
+        'subscription_url' => $subUrl,
+        'configs' => $created['configs'] ?? [],
+        'wireguard' => $created['wireguard'] ?? [],
+        'extend' => $created,
+    ];
+}
+
+/**
+ * Categorized inline keyboard for admin user management (avoids 24-row clutter).
+ */
+function buildAdminUserManageKeyboard(string $id_user, array $uRow, array $adminrulecheck, array $setting, array $textbotlang, string $tab = 'main'): string
+{
+    $rows = [];
+    if ($tab === 'finance') {
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['addBalanceUser'], 'callback_data' => "addbalanceuser_" . $id_user, 'style' => 'success'],
+            ['text' => $textbotlang['Admin']['manageUser']['lowBalanceUser'], 'callback_data' => "lowbalanceuser_" . $id_user, 'style' => 'danger'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['discountPercent'], 'callback_data' => "Percentlow_" . $id_user, 'style' => 'primary'],
+            ['text' => $textbotlang['Admin']['manageUser']['viewPaymentUser'], 'callback_data' => "viewpaymentuser_" . $id_user, 'style' => 'primary'],
+        ];
+        if (($adminrulecheck['rule'] ?? '') === "administrator") {
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['zeroBalance'], 'callback_data' => "zerobalance-" . $id_user, 'style' => 'danger'],
+            ];
+        }
+        $rows[] = [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => "umcat_main_" . $id_user]];
+    } elseif ($tab === 'service') {
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['viewOrderUser'], 'callback_data' => "vieworderuser_" . $id_user, 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['addOrder'], 'callback_data' => "addordermanualـ" . $id_user, 'style' => 'success'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['testAccountLimit'], 'callback_data' => "limitusertest_" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['deactivateAccount'], 'callback_data' => "disableconfig-" . $id_user, 'style' => 'danger'],
+            ['text' => $textbotlang['keyboard']['activateAccount'], 'callback_data' => "activeconfig-" . $id_user, 'style' => 'success'],
+        ];
+        if (intval($setting['statuslimitchangeloc'] ?? 0) == 1) {
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['changeLocationLimit'], 'callback_data' => "changeloclimitbyuser_" . $id_user, 'style' => 'primary'],
+            ];
+        }
+        $rows[] = [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => "umcat_main_" . $id_user]];
+    } elseif ($tab === 'card') {
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['activateCard'], 'callback_data' => "showcarduser-" . $id_user, 'style' => 'success'],
+            ['text' => $textbotlang['keyboard']['deactivateCard'], 'callback_data' => "carduserhide-" . $id_user, 'style' => 'danger'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['addAutoWhitelist'], 'callback_data' => "autowl_" . $id_user, 'style' => 'success'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['addAutoBlacklist'], 'callback_data' => "autobl_" . $id_user, 'style' => 'danger'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['authenticateUser'], 'callback_data' => "verify_" . $id_user, 'style' => 'success'],
+            ['text' => $textbotlang['keyboard']['unauthUser'], 'callback_data' => "unverify-" . $id_user, 'style' => 'danger'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['confirmNumber'], 'callback_data' => "confirmnumber_" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => "umcat_main_" . $id_user]];
+    } elseif ($tab === 'agent') {
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['addagent'], 'callback_data' => "addagent_" . $id_user, 'style' => 'success'],
+            ['text' => $textbotlang['Admin']['manageUser']['removeagent'], 'callback_data' => "removeagent_" . $id_user, 'style' => 'danger'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['userAffiliates'], 'callback_data' => "affiliates-" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['removeFromAffiliate'], 'callback_data' => "removeaffiliate-" . $id_user, 'style' => 'danger'],
+            ['text' => $textbotlang['keyboard']['deleteUserAffiliates'], 'callback_data' => "removeaffiliateuser-" . $id_user, 'style' => 'danger'],
+        ];
+        if (($uRow['agent'] ?? 'f') === "n2") {
+            $rows[] = [['text' => $textbotlang['keyboard']['agentPurchaseCap'], 'callback_data' => "maxbuyagent_" . $id_user]];
+        }
+        if (($uRow['agent'] ?? 'f') !== "f") {
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['activateSalesBot'], 'callback_data' => "createbot_" . $id_user, 'style' => 'success'],
+                ['text' => $textbotlang['keyboard']['deleteSalesBot'], 'callback_data' => "removebotsell_" . $id_user, 'style' => 'danger'],
+            ];
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['baseVolumePrice'], 'callback_data' => "setvolumesrc_" . $id_user],
+                ['text' => $textbotlang['keyboard']['baseTimePrice'], 'callback_data' => "settimepricesrc_" . $id_user],
+            ];
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['hidePanelForAgent'], 'callback_data' => "hidepanel_" . $id_user],
+                ['text' => $textbotlang['keyboard']['showHiddenPanels'], 'callback_data' => "removehide_" . $id_user],
+            ];
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['agentExpireTime'], 'callback_data' => "expireset_" . $id_user],
+            ];
+        }
+        $rows[] = [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => "umcat_main_" . $id_user]];
+    } elseif ($tab === 'security') {
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['banUserList'], 'callback_data' => "banuserlist_" . $id_user, 'style' => 'danger'],
+            ['text' => $textbotlang['Admin']['manageUser']['unbanUserList'], 'callback_data' => "unbanuserr_" . $id_user, 'style' => 'success'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['verifyChannelMembership'], 'callback_data' => "confirmchannel-" . $id_user, 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['cronMessageStatus'], 'callback_data' => "statuscronuser-" . $id_user, 'style' => 'primary'],
+        ];
+        if (($adminrulecheck['rule'] ?? '') === "administrator") {
+            $rows[] = [
+                ['text' => $textbotlang['keyboard']['transferAccount'], 'callback_data' => "transferaccount_" . $id_user, 'style' => 'primary'],
+            ];
+        }
+        $rows[] = [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => "umcat_main_" . $id_user]];
+    } else {
+        // Main categorized overview
+        $rows[] = [
+            ['text' => $textbotlang['keyboard']['refreshInfoAlt'], 'callback_data' => "updateinfouser_" . $id_user, 'style' => 'primary'],
+            ['text' => $textbotlang['keyboard']['sendMessageToUser'], 'callback_data' => "sendmessageuser_" . $id_user, 'style' => 'success'],
+        ];
+        $rows[] = [
+            ['text' => $textbotlang['Admin']['manageUser']['viewOrderUser'], 'callback_data' => "vieworderuser_" . $id_user, 'style' => 'primary'],
+            ['text' => $textbotlang['Admin']['manageUser']['viewPaymentUser'], 'callback_data' => "viewpaymentuser_" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [
+            ['text' => '💰 مالی و کیف پول', 'callback_data' => "umcat_finance_" . $id_user, 'style' => 'success'],
+            ['text' => '🛍 سرویس و تست', 'callback_data' => "umcat_service_" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [
+            ['text' => '💳 کارت و احراز هویت', 'callback_data' => "umcat_card_" . $id_user, 'style' => 'primary'],
+            ['text' => '👥 نمایندگی و زیرمجموعه', 'callback_data' => "umcat_agent_" . $id_user, 'style' => 'primary'],
+        ];
+        $rows[] = [
+            ['text' => '🔒 دسترسی و امنیت', 'callback_data' => "umcat_security_" . $id_user, 'style' => 'danger'],
+        ];
+    }
+    return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
 }

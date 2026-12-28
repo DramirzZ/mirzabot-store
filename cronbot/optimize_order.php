@@ -38,7 +38,7 @@ $deletedLogs = $stmt->rowCount();
 if (($deletedInvoices > 0 || $deletedLogs > 0) && !isTelegramChatIdEmpty($setting['Channel_Report'] ?? '')) {
     telegram('sendmessage', [
         'chat_id' => $setting['Channel_Report'],
-        'message_thread_id' => config_get('topic', "otherreport"),
+        'message_thread_id' => config_get('topic', "reportcron") ?: config_get('topic', "otherreport"),
         'text' => sprintf($textbotlang['Admin']['report']['autoCleanup'], $deletedInvoices, $deletedLogs),
         'parse_mode' => "HTML",
     ]);

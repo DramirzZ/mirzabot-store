@@ -114,94 +114,142 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
         $invStmt->execute([$invoiceId]);
         $invoice = $invStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-        $hasVolume = !empty($invoice) && (float) ($invoice['Volume'] ?? 0) > 0;
-        $hasTime = !empty($invoice) && (int) ($invoice['Service_time'] ?? 0) > 0;
-
-        $roll = random_int(1, 100);
-        $rewardType = 'discount';
-        $cfgGb = max(1, min(50, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_gb', '2') : '2')));
-        $cfgDays = max(1, min(30, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_days', '3') : '3')));
-        $cfgDiscPct = max(1, min(90, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_discount_pct', '10') : '10')));
-        $cfgFriendPct = max(1, min(90, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_friend_pct', '15') : '15')));
-        $cfgWalletFallback = max(1000, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_wallet_fallback', '5000') : '5000'));
-        $rewardValue = (string) $cfgDiscPct;
-        $voucherCode = '';
-        $rewardLabel = '';
-
-        if ($roll <= 40 && $hasVolume && $addGbFn !== null) {
-            $gb = $cfgGb;
-            $res = $addGbFn($invoice, (float) $gb);
-            if (!empty($res['ok'])) {
-                $rewardType = 'gb';
-                $rewardValue = (string) $gb;
-                $rewardLabel = match ($l) {
-                    'en' => "+{$gb} GB Bonus Volume added to your service!",
-                    'ar' => "+{$gb} جيجابايت حجم إضافي أُضيف لخدمتك!",
-                    'ru' => "+{$gb} ГБ бонусного трафика добавлено к вашему сервису!",
-                    'zh' => "+{$gb} GB 赠送流量已添加到您的订阅！",
-                    default => "+{$gb} گیگابایت حجم هدیه به سرویس شما اضافه شد!",
-                };
-            }
-        } elseif ($roll <= 70 && $hasTime && $addDaysFn !== null) {
-            $days = $cfgDays;
-            $res = $addDaysFn($invoice, $days);
-            if (!empty($res['ok'])) {
-                $rewardType = 'days';
-                $rewardValue = (string) $days;
-                $rewardLabel = match ($l) {
-                    'en' => "+{$days} Bonus Days added to your service!",
-                    'ar' => "+{$days} أيام إضافية أُضيفت لخدمتك!",
-                    'ru' => "+{$days} бонусных дня добавлено к вашему сервису!",
-                    'zh' => "+{$days} 天赠送时长已添加到您的订阅！",
-                    default => "+{$days} روز زمان هدیه به سرویس شما اضافه شد!",
-                };
+        // Economy-only bonus GB target: use purchased invoice if it is an Economy service with finite volume,
+        // otherwise look for the user's latest active Economy service.
+        $econInvoice = null;
+        $isEconPanel = static function (array $inv): bool {
+            $loc = strtolower(trim((string) ($inv['Service_location'] ?? '')));
+            return $loc !== '' && strpos($loc, 'vip') === false && (float) ($inv['Volume'] ?? 0) > 0;
+        };
+        if (!empty($invoice) && $isEconPanel($invoice)) {
+            $econInvoice = $invoice;
+        } else {
+            $eStmt = $pdo->prepare("
+                SELECT * FROM invoice
+                WHERE id_user = ? AND Status = 'active' AND Volume > 0 AND LOWER(Service_location) NOT LIKE '%vip%'
+                ORDER BY time_sell DESC LIMIT 1
+            ");
+            $eStmt->execute([$userId]);
+            $eRow = $eStmt->fetch(PDO::FETCH_ASSOC);
+            if ($eRow) {
+                $econInvoice = $eRow;
             }
         }
 
-        // Guaranteed fallback: personal discount code or friend voucher
+        // Weighted prize pool: higher value = strictly lower probability.
+        // Categories: Discount codes (5%..25%), Economy bonus GB (1..5 GB), Wallet credit (5k..50k Toman).
+        $maxGbCap = max(1, min(5, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_gb_max', '5') : '5')));
+        $maxWalletCap = max(5000, min(50000, (int) (function_exists('config_get') ? config_get('setting', 'reward_box_wallet_max', '50000') : '50000')));
+
+        $pool = [
+            // Discount codes (higher % -> lower weight)
+            ['type' => 'discount', 'val' => 5,  'weight' => 18],
+            ['type' => 'discount', 'val' => 10, 'weight' => 12],
+            ['type' => 'discount', 'val' => 15, 'weight' => 7],
+            ['type' => 'discount', 'val' => 20, 'weight' => 3],
+            ['type' => 'discount', 'val' => 25, 'weight' => 1],
+            // Wallet credits up to 50,000 Toman (higher amount -> lower weight)
+            ['type' => 'wallet', 'val' => 5000,  'weight' => 14],
+            ['type' => 'wallet', 'val' => 10000, 'weight' => 8],
+            ['type' => 'wallet', 'val' => 20000, 'weight' => 4],
+            ['type' => 'wallet', 'val' => 35000, 'weight' => 2],
+            ['type' => 'wallet', 'val' => 50000, 'weight' => 1],
+        ];
+        // Filter wallet tiers by admin cap
+        $pool = array_values(array_filter($pool, static fn($p) => $p['type'] !== 'wallet' || $p['val'] <= $maxWalletCap));
+
+        // Add Economy-only bonus GB tiers (1..5 GB, higher GB -> lower weight) when user has an Economy service
+        if ($econInvoice !== null && $addGbFn !== null) {
+            foreach ([[1, 16], [2, 10], [3, 5], [5, 2]] as [$gbVal, $gbW]) {
+                if ($gbVal <= $maxGbCap) {
+                    $pool[] = ['type' => 'gb', 'val' => $gbVal, 'weight' => $gbW];
+                }
+            }
+        }
+
+        $totalWeight = 0;
+        foreach ($pool as $item) {
+            $totalWeight += (int) $item['weight'];
+        }
+        $pick = random_int(1, max(1, $totalWeight));
+        $chosen = $pool[0];
+        $acc = 0;
+        foreach ($pool as $item) {
+            $acc += (int) $item['weight'];
+            if ($pick <= $acc) {
+                $chosen = $item;
+                break;
+            }
+        }
+
+        $rewardType = (string) $chosen['type'];
+        $rewardValue = (string) $chosen['val'];
+        $voucherCode = '';
+        $rewardLabel = '';
+
+        if ($rewardType === 'gb' && $econInvoice !== null && $addGbFn !== null) {
+            $gb = (int) $chosen['val'];
+            $res = $addGbFn($econInvoice, (float) $gb);
+            if (!empty($res['ok'])) {
+                $svcU = htmlspecialchars((string) ($econInvoice['username'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $rewardLabel = match ($l) {
+                    'en' => "+{$gb} GB Bonus Volume added to your Economy service (<code>{$svcU}</code>)!",
+                    'ar' => "+{$gb} جيجابايت حجم إضافي أُضيف لخدمتك الاقتصادية (<code>{$svcU}</code>)!",
+                    'ru' => "+{$gb} ГБ бонусного трафика добавлено к вашему Economy-сервису (<code>{$svcU}</code>)!",
+                    'zh' => "+{$gb} GB 赠送流量已添加到您的经济型订阅（<code>{$svcU}</code>）！",
+                    default => "+{$gb} گیگابایت حجم هدیه به سرویس اقتصادی شما (<code>{$svcU}</code>) اضافه شد!",
+                };
+            } else {
+                // Fallback to equivalent wallet bonus if panel add-GB fails
+                $rewardType = 'wallet';
+                $chosen['val'] = min($maxWalletCap, $gb * 5000);
+                $rewardValue = (string) $chosen['val'];
+            }
+        }
+
+        if ($rewardType === 'wallet' && $rewardLabel === '') {
+            $bonusToman = (int) $chosen['val'];
+            $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$bonusToman, $userId]);
+            $rewardValue = (string) $bonusToman;
+            $rewardLabel = match ($l) {
+                'en' => number_format($bonusToman) . " Toman wallet credit added to your balance!",
+                'ar' => number_format($bonusToman) . " تومان رصيد هدية أُضيف لمحفظتك!",
+                'ru' => number_format($bonusToman) . " томанов зачислено на ваш баланс!",
+                'zh' => number_format($bonusToman) . " 托曼奖励已充入您的钱包余额！",
+                default => number_format($bonusToman) . " تومان اعتبار هدیه به کیف‌پول شما واریز شد!",
+            };
+        }
+
         if ($rewardLabel === '') {
-            $isFriendVoucher = ($roll > 85);
-            $pct = $isFriendVoucher ? $cfgFriendPct : $cfgDiscPct;
-            $prefix = $isFriendVoucher ? 'FRND' : 'WIN';
-            $voucherCode = $prefix . strtoupper(bin2hex(random_bytes(3)));
+            $pct = max(5, min(25, (int) $chosen['val']));
+            $voucherCode = 'WIN' . strtoupper(bin2hex(random_bytes(3)));
             try {
                 $pdo->prepare("
                     INSERT INTO DiscountSell (codeDiscount, price, limitDiscount, usedDiscount, usefirst)
                     VALUES (?, ?, 1, 0, '0')
                 ")->execute([$voucherCode, (string) $pct]);
+                $rewardType = 'discount';
+                $rewardValue = (string) $pct;
+                $rewardLabel = match ($l) {
+                    'en' => "{$pct}% Discount Code for your next purchase: <code>{$voucherCode}</code>",
+                    'ar' => "كود خصم {$pct}% لشرائك القادم: <code>{$voucherCode}</code>",
+                    'ru' => "Промокод {$pct}% на следующую покупку: <code>{$voucherCode}</code>",
+                    'zh' => "下次购买 {$pct}% 优惠码：<code>{$voucherCode}</code>",
+                    default => "کد تخفیف {$pct}٪ برای خرید بعدی شما: <code>{$voucherCode}</code>",
+                };
             } catch (Throwable $e) {
-                // Even if DiscountSell schema differs, credit small wallet bonus as guaranteed no-lose reward
-                $bonusToman = $cfgWalletFallback;
+                $bonusToman = 5000;
                 $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$bonusToman, $userId]);
                 $rewardType = 'wallet';
                 $rewardValue = (string) $bonusToman;
                 $voucherCode = '';
                 $rewardLabel = match ($l) {
-                    'en' => number_format($bonusToman) . " Toman wallet bonus credited!",
+                    'en' => number_format($bonusToman) . " Toman wallet credit added to your balance!",
                     'ar' => number_format($bonusToman) . " تومان رصيد هدية أُضيف لمحفظتك!",
-                    'ru' => number_format($bonusToman) . " томанов зачислено на баланс!",
-                    'zh' => number_format($bonusToman) . " 托曼奖励已入账钱包！",
-                    default => number_format($bonusToman) . " تومان هدیه به کیف‌پول شما واریز شد!",
+                    'ru' => number_format($bonusToman) . " томанов зачислено на ваш баланс!",
+                    'zh' => number_format($bonusToman) . " 托曼奖励已充入您的钱包余额！",
+                    default => number_format($bonusToman) . " تومان اعتبار هدیه به کیف‌پول شما واریز شد!",
                 };
-            }
-            if ($rewardLabel === '') {
-                $rewardType = $isFriendVoucher ? 'gift_voucher' : 'discount';
-                $rewardValue = (string) $pct;
-                $rewardLabel = $isFriendVoucher
-                    ? match ($l) {
-                        'en' => "{$pct}% Friend Gift Voucher: <code>{$voucherCode}</code> (share with a friend!)",
-                        'ar' => "كود خصم {$pct}% لإهدائه لصديق: <code>{$voucherCode}</code>",
-                        'ru' => "Подарочный промокод {$pct}% для друга: <code>{$voucherCode}</code>",
-                        'zh' => "{$pct}% 好友专享优惠码：<code>{$voucherCode}</code>（可分享给好友！）",
-                        default => "کد تخفیف {$pct}٪ هدیه برای دوستان: <code>{$voucherCode}</code> (برای دوستت بفرست!)",
-                    }
-                    : match ($l) {
-                        'en' => "{$pct}% Discount Code for your next purchase: <code>{$voucherCode}</code>",
-                        'ar' => "كود خصم {$pct}% لشرائك القادم: <code>{$voucherCode}</code>",
-                        'ru' => "Промокод {$pct}% на следующую покупку: <code>{$voucherCode}</code>",
-                        'zh' => "下次购买 {$pct}% 优惠码：<code>{$voucherCode}</code>",
-                        default => "کد تخفیف {$pct}٪ برای خرید بعدی شما: <code>{$voucherCode}</code>",
-                    };
             }
         }
 

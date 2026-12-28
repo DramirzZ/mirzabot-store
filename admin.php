@@ -299,6 +299,7 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
         "removehide_", "sendmessageuser_", "settimepricesrc_", "setvolumesrc_",
         "showcarduser-", "statuscronuser-", "unbanuserr_", "unverify-", "updateinfouser_", "verify_", "vieworderuser_", "viewpaymentuser_",
         "adm_svc_sub_", "adm_svc_toggle_", "adm_svc_revoke_",
+        "umcat_", "admextpanel_", "admextcat_", "admextprod_", "admextcustom_",
     ];
     $limitedRoleSteps = [
         "GetusernameconfigAndOrdedrs", "adddecriptionblock", "get_number_limit",
@@ -2096,6 +2097,21 @@ elseif ($datain == "systemsms") {
 } elseif ($datain == "searchuser") {
     sendmessage($from_id, $textbotlang['Admin']['manageUser']['getIdUserUnblock'], $backadmin, 'HTML');
     step('show_info', $from_id);
+} elseif (preg_match('/^umcat_(main|finance|service|card|agent|security)_(\w+)$/', $datain, $dataget)) {
+    $umTab = $dataget[1];
+    $id_user = $dataget[2];
+    $uRow = select("user", "*", "id", $id_user, "select");
+    if (!$uRow) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => $textbotlang['Admin']['notUser'], 'show_alert' => true]);
+        return;
+    }
+    $kbUm = buildAdminUserManageKeyboard($id_user, $uRow, $adminrulecheck, $setting, $textbotlang, $umTab);
+    telegram('editMessageReplyMarkup', [
+        'chat_id' => $from_id,
+        'message_id' => $message_id,
+        'reply_markup' => $kbUm,
+    ]);
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
 } elseif ($user['step'] == "show_info" || preg_match('/manageuser_(\w+)/', $datain, $dataget) || preg_match('/updateinfouser_(\w+)/', $datain, $dataget) || strpos($text, "/user ") !== false || strpos($text, "/id ") !== false) {
     if ($user['step'] == "show_info") {
         $id_user = $text;
@@ -2140,64 +2156,7 @@ elseif ($datain == "systemsms") {
     ][$user['roll_Status']];
     if ($subbuyuser['SUM(price_product)'] == null)
         $subbuyuser['SUM(price_product)'] = 0;
-    $keyboardmanage = [
-        'inline_keyboard' => [
-            [['text' => $textbotlang['keyboard']['refreshInfoAlt'], 'callback_data' => "updateinfouser_" . $id_user],],
-            [['text' => $textbotlang['Admin']['manageUser']['addBalanceUser'], 'callback_data' => "addbalanceuser_" . $id_user], ['text' => $textbotlang['Admin']['manageUser']['lowBalanceUser'], 'callback_data' => "lowbalanceuser_" . $id_user],],
-            [['text' => $textbotlang['Admin']['manageUser']['banUserList'], 'callback_data' => "banuserlist_" . $id_user], ['text' => $textbotlang['Admin']['manageUser']['unbanUserList'], 'callback_data' => "unbanuserr_" . $id_user]],
-            [['text' => $textbotlang['Admin']['manageUser']['addagent'], 'callback_data' => "addagent_" . $id_user], ['text' => $textbotlang['Admin']['manageUser']['removeagent'], 'callback_data' => "removeagent_" . $id_user]],
-            [['text' => $textbotlang['Admin']['manageUser']['confirmNumber'], 'callback_data' => "confirmnumber_" . $id_user]],
-            [['text' => $textbotlang['keyboard']['discountPercent'], 'callback_data' => "Percentlow_" . $id_user], ['text' => $textbotlang['keyboard']['sendMessageToUser'], 'callback_data' => "sendmessageuser_" . $id_user]],
-            [['text' => $textbotlang['Admin']['manageUser']['viewOrderUser'], 'callback_data' => "vieworderuser_" . $id_user]],
-            [['text' => $textbotlang['keyboard']['userAffiliates'], 'callback_data' => "affiliates-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['removeFromAffiliate'], 'callback_data' => "removeaffiliate-" . $id_user], ['text' => $textbotlang['keyboard']['deleteUserAffiliates'], 'callback_data' => "removeaffiliateuser-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['activateCard'], 'callback_data' => "showcarduser-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['addAutoWhitelist'], 'callback_data' => "autowl_" . $id_user]],
-            [['text' => $textbotlang['keyboard']['addAutoBlacklist'], 'callback_data' => "autobl_" . $id_user]],
-            [['text' => $textbotlang['keyboard']['authenticateUser'], 'callback_data' => "verify_" . $id_user], ['text' => $textbotlang['keyboard']['unauthUser'], 'callback_data' => "unverify-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['deactivateCard'], 'callback_data' => "carduserhide-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['addOrder'], 'callback_data' => "addordermanualـ" . $id_user], ['text' => $textbotlang['keyboard']['testAccountLimit'], 'callback_data' => "limitusertest_" . $id_user]],
-            [['text' => $textbotlang['Admin']['manageUser']['viewPaymentUser'], 'callback_data' => "viewpaymentuser_" . $id_user]],
-            [['text' => $textbotlang['keyboard']['deactivateAccount'], 'callback_data' => "disableconfig-" . $id_user], ['text' => $textbotlang['keyboard']['activateAccount'], 'callback_data' => "activeconfig-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['verifyChannelMembership'], 'callback_data' => "confirmchannel-" . $id_user]],
-            [['text' => $textbotlang['keyboard']['cronMessageStatus'], 'callback_data' => "statuscronuser-" . $id_user]],
-        ]
-    ];
-    if ($adminrulecheck['rule'] == "administrator") {
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['transferAccount'], 'callback_data' => "transferaccount_" . $id_user],
-            ['text' => $textbotlang['keyboard']['zeroBalance'], 'callback_data' => "zerobalance-" . $id_user],
-        ];
-    }
-    if ($user['agent'] == "n2")
-        $keyboardmanage['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['agentPurchaseCap'], 'callback_data' => "maxbuyagent_" . $id_user]];
-    if ($user['agent'] != "f") {
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['activateSalesBot'], 'callback_data' => "createbot_" . $id_user],
-            ['text' => $textbotlang['keyboard']['deleteSalesBot'], 'callback_data' => "removebotsell_" . $id_user]
-        ];
-    }
-    if ($user['agent'] != "f") {
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['baseVolumePrice'], 'callback_data' => "setvolumesrc_" . $id_user],
-            ['text' => $textbotlang['keyboard']['baseTimePrice'], 'callback_data' => "settimepricesrc_" . $id_user]
-        ];
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['hidePanelForAgent'], 'callback_data' => "hidepanel_" . $id_user],
-        ];
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['showHiddenPanels'], 'callback_data' => "removehide_" . $id_user],
-        ];
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['agentExpireTime'], 'callback_data' => "expireset_" . $id_user],
-        ];
-    }
-    if (intval($setting['statuslimitchangeloc']) == 1) {
-        $keyboardmanage['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['changeLocationLimit'], 'callback_data' => "changeloclimitbyuser_" . $id_user]
-        ];
-    }
-    $keyboardmanage = json_encode($keyboardmanage, JSON_UNESCAPED_UNICODE);
+    $keyboardmanage = buildAdminUserManageKeyboard((string) $id_user, $user, $adminrulecheck, $setting, $textbotlang, 'main');
     $user['Balance'] = number_format($user['Balance']);
     if ($user['register'] != "none") {
         if ($user['register'] == null)
@@ -7546,17 +7505,98 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
         sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
         return;
     }
-    $DataUserOut = $ManagePanel->DataUser($nameloc['Service_location'], $nameloc['username']);
-    if ($DataUserOut['status'] == "Unsuccessful") {
-        sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'html');
-        return;
-    }
+    step('home', $from_id);
     update("user", "Processing_value_one", $nameloc['id_invoice'], "id", $from_id);
     savedata("clear", "id_invoice", $nameloc['id_invoice']);
+    $panelKb = extend_panels_keyboard($nameloc, 'admextpanel_', 'manageinvoice_' . $nameloc['id_invoice'], true);
+    $panelPrompt = "🔄 <b>تمدید / انتقال سرویس <code>" . htmlspecialchars((string) $nameloc['username'], ENT_QUOTES, 'UTF-8') . "</code></b>\n"
+        . "🌐 پنل فعلی: <b>" . htmlspecialchars((string) $nameloc['Service_location'], ENT_QUOTES, 'UTF-8') . "</b>\n\n"
+        . "پنل مقصد را انتخاب کنید (در صورت انتخاب پنل جدید، اکانت به پنل جدید منتقل و لینک جدید برای کاربر ارسال می‌شود):";
+    if (!empty($datain)) {
+        Editmessagetext($from_id, $message_id, $panelPrompt, $panelKb);
+    } else {
+        sendmessage($from_id, $panelPrompt, $panelKb, 'HTML');
+    }
+} elseif (preg_match('/^admextcustom_(\w+)$/', $datain, $dataget)) {
+    $nameloc = select("invoice", "*", "id_invoice", $dataget[1], "select");
+    if (!$nameloc) {
+        sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
+        return;
+    }
+    savedata("clear", "id_invoice", $nameloc['id_invoice']);
+    savedata("save", "target_panel", $nameloc['Service_location']);
+    savedata("save", "code_product", "custom_volume");
     $textcustom = $textbotlang['Admin']['order']['askVolume'];
     sendmessage($from_id, $textcustom, $backuser, 'html');
     step('gettimecustomvolomforextendadmin', $from_id);
-} elseif ($user['step'] == "gettimecustomvolomforextendadmin") {
+} elseif (preg_match('/^admextpanel_(.+)$/', $datain, $dataget)) {
+    $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'] ?? '', "select");
+    $targetPanel = select("marzban_panel", "*", "code_panel", $dataget[1], "select");
+    if (!$nameloc || !$targetPanel) {
+        sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
+        return;
+    }
+    savedata("save", "target_panel", $targetPanel['name_panel']);
+    $ownerUser = select("user", "*", "id", $nameloc['id_user'], "select") ?: ['agent' => 'f', 'pricediscount' => 0];
+    $ownerAgent = (string) ($ownerUser['agent'] ?? 'f');
+    $catKbJson = KeyboardCategory($targetPanel['name_panel'], $ownerAgent, 'extendadmin_' . $nameloc['id_invoice'], 'admextcat_');
+    $catKbArr = json_decode($catKbJson, true);
+    if (is_array($catKbArr) && count($catKbArr['inline_keyboard'] ?? []) > 1) {
+        Editmessagetext($from_id, $message_id, "📂 دسته‌بندی پلن در پنل <b>" . htmlspecialchars((string) $targetPanel['name_panel'], ENT_QUOTES, 'UTF-8') . "</b> را انتخاب کنید:", $catKbJson);
+    } else {
+        $prodKb = extend_product_keyboard($nameloc, $ownerUser, null, null, 'extendadmin_' . $nameloc['id_invoice'], $targetPanel['name_panel'], 'admextprod_');
+        Editmessagetext($from_id, $message_id, "📦 پلن مورد نظر در پنل <b>" . htmlspecialchars((string) $targetPanel['name_panel'], ENT_QUOTES, 'UTF-8') . "</b> را انتخاب کنید:", $prodKb);
+    }
+} elseif (preg_match('/^admextcat_(\d+)$/', $datain, $dataget)) {
+    $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'] ?? '', "select");
+    $catRow = select("category", "*", "id", $dataget[1], "select");
+    $targetPanelName = (string) ($userdate['target_panel'] ?? ($nameloc['Service_location'] ?? ''));
+    if (!$nameloc || !$catRow) {
+        sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
+        return;
+    }
+    $ownerUser = select("user", "*", "id", $nameloc['id_user'], "select") ?: ['agent' => 'f', 'pricediscount' => 0];
+    $ownerAgent = (string) ($ownerUser['agent'] ?? 'f');
+    $catId = (int) $dataget[1];
+    $chSt = $pdo->prepare("SELECT COUNT(*) FROM category WHERE parent_id = ?");
+    $chSt->execute([$catId]);
+    $backCb = 'extendadmin_' . $nameloc['id_invoice'];
+    if ((int) $chSt->fetchColumn() > 0) {
+        $subKb = KeyboardCategory($targetPanelName, $ownerAgent, $backCb, 'admextcat_', $catId);
+        Editmessagetext($from_id, $message_id, "📂 زیردسته را انتخاب کنید:", $subKb);
+    } else {
+        $prodKb = extend_product_keyboard($nameloc, $ownerUser, (string) $catRow['remark'], null, $backCb, $targetPanelName, 'admextprod_');
+        Editmessagetext($from_id, $message_id, "📦 پلن تمدید را انتخاب کنید:", $prodKb);
+    }
+} elseif (preg_match('/^admextprod_(.+)$/', $datain, $dataget)) {
+    $userdate = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'] ?? '', "select");
+    $targetPanelName = (string) ($userdate['target_panel'] ?? ($nameloc['Service_location'] ?? ''));
+    $prodRow = select("product", "*", "code_product", $dataget[1], "select");
+    if (!$nameloc || !$prodRow) {
+        sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
+        return;
+    }
+    savedata("save", "code_product", $prodRow['code_product']);
+    savedata("save", "volume", (string) $prodRow['Volume_constraint']);
+    savedata("save", "time", (string) $prodRow['Service_time']);
+    savedata("save", "name_product", (string) $prodRow['name_product']);
+    savedata("save", "price_product", (string) $prodRow['price_product']);
+    $isMigrate = ($targetPanelName !== (string) $nameloc['Service_location']);
+    $migNote = $isMigrate
+        ? "\n🔄 <b>انتقال پنل:</b> " . htmlspecialchars((string) $nameloc['Service_location'], ENT_QUOTES, 'UTF-8') . " ⬅️ <b>" . htmlspecialchars($targetPanelName, ENT_QUOTES, 'UTF-8') . "</b>\n⚠️ اکانت جدید روی پنل مقصد ساخته و لینک جدید به کاربر ارسال می‌شود."
+        : "\n🌐 پنل: <b>" . htmlspecialchars($targetPanelName, ENT_QUOTES, 'UTF-8') . "</b>";
+    $keyboardextend = json_encode([
+        'inline_keyboard' => [
+            [['text' => $textbotlang['users']['extend']['confirm'], 'callback_data' => "confirmserivceadmin-" . $nameloc['id_invoice'], 'style' => 'success']],
+            [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => "extendadmin_" . $nameloc['id_invoice']]],
+        ]
+    ], JSON_UNESCAPED_UNICODE);
+    $textextend = sprintf($textbotlang['users']['extend']['invoiceCreatedByAdmin'], $nameloc['username'], $prodRow['name_product'], $prodRow['Service_time'], $prodRow['Volume_constraint'], (string) ($prodRow['note'] ?? '')) . $migNote;
+    Editmessagetext($from_id, $message_id, $textextend, $keyboardextend);
+} elseif ($user['step'] == "gettimecustomvolomforextendadmin" && empty($datain) && $text !== '') {
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'], "select");
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -7568,7 +7608,7 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
     $textcustom = $textbotlang['Admin']['order']['askTime'];
     sendmessage($from_id, $textcustom, $backuser, 'html');
     step('getvolumecustomuserforextendadmin', $from_id);
-} elseif ($user['step'] == "getvolumecustomuserforextendadmin") {
+} elseif ($user['step'] == "getvolumecustomuserforextendadmin" && empty($datain) && $text !== '') {
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'], "select");
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -7608,10 +7648,14 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
         sendmessage($from_id, $textbotlang['Admin']['order']['renewError'], null, 'HTML');
         return;
     }
-    $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
-    $prodcut['code_product'] = "custom_volume";
-    $prodcut['name_product'] = $nameloc['name_product'];
-    $prodcut['price_product'] = 0;
+    $targetPanelName = (string) ($userdate['target_panel'] ?? $nameloc['Service_location']);
+    $marzban_list_get = select("marzban_panel", "*", "name_panel", $targetPanelName, "select");
+    if (!$marzban_list_get) {
+        $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
+    }
+    $prodcut['code_product'] = (string) ($userdate['code_product'] ?? 'custom_volume');
+    $prodcut['name_product'] = (string) ($userdate['name_product'] ?? $nameloc['name_product']);
+    $prodcut['price_product'] = (string) ($userdate['price_product'] ?? '0');
     $prodcut['Service_time'] = $userdate['time'];
     $prodcut['Volume_constraint'] = $userdate['volume'];
     if ($nameloc == false || !in_array($nameloc['Status'], ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'])) {
@@ -7619,9 +7663,10 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
         return;
     }
     deletemessage($from_id, $message_id);
-    $extend = $ManagePanel->extend($marzban_list_get['Methodextend'], $prodcut['Volume_constraint'], $prodcut['Service_time'], $nameloc['username'], $prodcut['code_product'], $marzban_list_get['code_panel']);
-    if ($extend['status'] == false) {
-        $extend['msg'] = json_encode($extend['msg']);
+    $ownerUser = select("user", "*", "id", $nameloc['id_user'], "select") ?: null;
+    $extend = execute_service_renewal($pdo, $ManagePanel, $nameloc, $prodcut, $marzban_list_get, $ownerUser);
+    if (empty($extend['status'])) {
+        $extend['msg'] = json_encode($extend['msg'] ?? '');
         $textreports = sprintf($textbotlang['Admin']['reportgroup']['errorRenewServiceAdmin'], $marzban_list_get['name_panel'], $nameloc['username'], $extend['msg']);
         sendmessage($from_id, $textbotlang['Admin']['order']['renewErrorSupport'], null, 'HTML');
         if (strlen($setting['Channel_Report']) > 0) {
@@ -7634,12 +7679,15 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
         }
         return;
     }
+    $finalUser = (string) ($extend['username'] ?? $nameloc['username']);
+    $isMigrated = !empty($extend['migrated']);
+    $newSubLink = (string) ($extend['subscription_url'] ?? '');
     $stmt = $pdo->prepare("INSERT IGNORE INTO service_other (id_user, username, value, type, time, price, output) VALUES (:id_user, :username, :value, :type, :time, :price, :output)");
     $dateacc = date('Y/m/d H:i:s');
     $value = $prodcut['Volume_constraint'] . "_" . $prodcut['Service_time'];
     $type = "extend_user_by_admin";
     $stmt->bindParam(':id_user', $from_id, PDO::PARAM_STR);
-    $stmt->bindParam(':username', $nameloc['username'], PDO::PARAM_STR);
+    $stmt->bindParam(':username', $finalUser, PDO::PARAM_STR);
     $stmt->bindParam(':value', $value, PDO::PARAM_STR);
     $stmt->bindParam(':type', $type, PDO::PARAM_STR);
     $stmt->bindParam(':time', $dateacc, PDO::PARAM_STR);
@@ -7648,12 +7696,35 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
     $stmt->bindParam(':output', $output_json, PDO::PARAM_STR);
     $stmt->execute();
     savedata("clear", "id_invoice", null);
-    update("invoice", "price_product", $prodcut['price_product'], "id_invoice", $id_invoice);
-    update("invoice", "Volume", $prodcut['Volume_constraint'], "id_invoice", $id_invoice);
-    update("invoice", "Service_time", $prodcut['Service_time'], "id_invoice", $id_invoice);
-    update("invoice", "Status", "active", "id_invoice", $id_invoice);
-    sendmessage($from_id, $textbotlang['users']['extend']['thanks'], null, 'HTML');
-    $text_report = sprintf($textbotlang['Admin']['reportgroup']['renewedByAdmin'], $from_id, $nameloc['id_user'], $prodcut['name_product'], $nameloc['username'], $nameloc['Service_location']);
+    if (!$isMigrated) {
+        update("invoice", "price_product", $prodcut['price_product'], "id_invoice", $id_invoice);
+        update("invoice", "name_product", $prodcut['name_product'], "id_invoice", $id_invoice);
+        update("invoice", "Volume", $prodcut['Volume_constraint'], "id_invoice", $id_invoice);
+        update("invoice", "Service_time", $prodcut['Service_time'], "id_invoice", $id_invoice);
+        update("invoice", "Status", "active", "id_invoice", $id_invoice);
+    }
+    $adminDoneMsg = $textbotlang['users']['extend']['thanks'];
+    if ($isMigrated) {
+        $adminDoneMsg .= "\n\n🔄 <b>سرویس به پنل " . htmlspecialchars((string) $marzban_list_get['name_panel'], ENT_QUOTES, 'UTF-8') . " منتقل شد.</b>\n"
+            . "🏷 نام کاربری جدید: <code>" . htmlspecialchars($finalUser, ENT_QUOTES, 'UTF-8') . "</code>"
+            . ($newSubLink !== '' ? "\n🔗 لینک جدید:\n<code>" . htmlspecialchars($newSubLink, ENT_QUOTES, 'UTF-8') . "</code>" : '');
+    }
+    sendmessage($from_id, $adminDoneMsg, null, 'HTML');
+    // Notify the customer with their renewed / migrated service & new link
+    if (!empty($nameloc['id_user']) && (string) $nameloc['id_user'] !== (string) $from_id) {
+        $custMsg = "✅ <b>سرویس شما توسط پشتیبانی تمدید شد!</b>\n\n"
+            . "📦 پلن: <b>" . htmlspecialchars($prodcut['name_product'], ENT_QUOTES, 'UTF-8') . "</b>\n"
+            . "🏷 نام کاربری: <code>" . htmlspecialchars($finalUser, ENT_QUOTES, 'UTF-8') . "</code>";
+        if ($isMigrated && $newSubLink !== '') {
+            $custMsg .= "\n\n🔄 سرویس شما به پنل جدید منتقل شد. لطفاً لینک زیر را جایگزین کنید:\n"
+                . "<code>" . htmlspecialchars($newSubLink, ENT_QUOTES, 'UTF-8') . "</code>";
+        }
+        sendmessage($nameloc['id_user'], $custMsg, json_encode(['inline_keyboard' => [[['text' => '⚡ مشاهده سرویس', 'callback_data' => 'product_' . $id_invoice, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE), 'HTML');
+    }
+    $text_report = sprintf($textbotlang['Admin']['reportgroup']['renewedByAdmin'], $from_id, $nameloc['id_user'], $prodcut['name_product'], $finalUser, $marzban_list_get['name_panel']);
+    if ($isMigrated) {
+        $text_report .= "\n🔄 انتقال پنل: " . htmlspecialchars((string) $nameloc['Service_location'], ENT_QUOTES, 'UTF-8') . " ⬅️ " . htmlspecialchars((string) $marzban_list_get['name_panel'], ENT_QUOTES, 'UTF-8');
+    }
     if (strlen($setting['Channel_Report']) > 0) {
         telegram('sendmessage', [
             'chat_id' => $setting['Channel_Report'],
