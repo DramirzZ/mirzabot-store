@@ -2491,7 +2491,7 @@ if ($datain == "start" || $text == "start") {
         $monthkeyboard = keyboardTimeCategory($nameloc['Service_location'], $user['agent'], "productextendmonths_", "product_$id_invoice", false, true);
         Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['selectDuration'], $monthkeyboard);
     }
-} elseif ($user['step'] == "gettimecustomvolomforextend") {
+} elseif ($user['step'] == "gettimecustomvolomforextend" && empty($datain) && $text !== '') {
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'], "select");
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -2562,7 +2562,7 @@ if ($datain == "start" || $text == "start") {
 
     $json_list_product_lists = json_encode($productextend);
     Editmessagetext($from_id, $message_id, $textbotlang['users']['extend']['selectservice'], $json_list_product_lists);
-} elseif (preg_match('/^serviceextendselect_(.*)/', $datain, $dataget) || $user['step'] == "getvolumecustomuserforextend" || $datain == "exntedagei") {
+} elseif (preg_match('/^serviceextendselect_(.*)/', $datain, $dataget) || ($user['step'] == "getvolumecustomuserforextend" && empty($datain) && $text !== '') || $datain == "exntedagei") {
     $userdate = json_decode($user['Processing_value'], true);
     $nameloc = select("invoice", "*", "id_invoice", $userdate['id_invoice'], "select");
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
@@ -3073,7 +3073,7 @@ if ($datain == "start" || $text == "start") {
     ]);
     Editmessagetext($from_id, $message_id, $textextra, $bakinfos);
     step('getvolumeextra', $from_id);
-} elseif ($user['step'] == "getvolumeextra") {
+} elseif ($user['step'] == "getvolumeextra" && empty($datain) && $text !== '') {
     if (!ctype_digit($text)) {
         sendmessage($from_id, $textbotlang['common']['invalidVolume'], $backuser, 'HTML');
         return;
@@ -5242,7 +5242,7 @@ if ($datain == "start" || $text == "start") {
     sendmessage($from_id, $textcustom, $backuser, 'html');
     deletemessage($from_id, $message_id);
     step('gettimecustomvol', $from_id);
-} elseif ($user['step'] == "gettimecustomvol") {
+} elseif ($user['step'] == "gettimecustomvol" && empty($datain) && $text !== '') {
     $userdate = json_decode($user['Processing_value'], true);
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
     $mainvolume = json_decode($marzban_list_get['mainvolume'], true);
@@ -7832,7 +7832,7 @@ if ($datain == "start" || $text == "start") {
     $textextra = sprintf($textbotlang['users']['extraVolume']['enterextravolume'], $extrapricevalue);
     sendmessage($from_id, $textextra, $backuser, 'HTML');
     step('getvolumeextras', $from_id);
-} elseif ($user['step'] == "getvolumeextras") {
+} elseif ($user['step'] == "getvolumeextras" && empty($datain) && $text !== '') {
     if (!ctype_digit($text)) {
         sendmessage($from_id, $textbotlang['common']['invalidVolume'], $backuser, 'HTML');
         return;
