@@ -7644,6 +7644,14 @@ if ($datain == "start" || $text == "start") {
             'parse_mode' => "HTML",
         ]);
         $sentToGroup = is_array($gPhoto) && !empty($gPhoto['ok']);
+        $gMsgId = (int) ($gPhoto['result']['message_id'] ?? 0);
+        if ($sentToGroup && $gMsgId > 0) {
+            try {
+                $pdo->prepare("UPDATE payment_report SET group_message_id = ? WHERE id_order = ?")
+                    ->execute([$gMsgId, $PaymentReport['id_order']]);
+            } catch (Throwable $e) {
+            }
+        }
     }
     if (!$sentToGroup) {
         foreach ($admin_ids as $id_admin) {

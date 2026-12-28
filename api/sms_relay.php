@@ -118,17 +118,33 @@ $result = receipt_match_waiting_order($pdo, $parsed, 'sms_relay', static functio
         $infoBtn = ['text' => 'ℹ️ اطلاعات بیشتر', 'callback_data' => 'auto_info_' . $orderId, 'style' => 'primary'];
         $infoKb = json_encode(['inline_keyboard' => [[$infoBtn]]], JSON_UNESCAPED_UNICODE);
 
-        // 1) Verify-Payment (رسیدها) topic — DDBot-style auto-approved card + thumbs-up + reply
+        // 1) Verify-Payment (رسیدها) topic — if receipt photo was already posted, edit it in-place (remove 4 buttons, no duplicate!)
         $verifyTopic = config_get('topic', 'verify_payment');
         $cardText = formatAdminReceiptCard($payData, is_array($uRow) ? $uRow : null, $linkedOrder, '', 'تایید خودکار پیامکی (SMS Relay)');
-        $sentCard = telegram('sendmessage', [
-            'chat_id' => $chatReport,
-            'message_thread_id' => $verifyTopic ?: null,
-            'text' => $cardText,
-            'parse_mode' => 'HTML',
-            'reply_markup' => $infoKb,
-        ]);
-        $cardMsgId = (int) ($sentCard['result']['message_id'] ?? 0);
+        $existingGroupMsgId = (int) ($payData['group_message_id'] ?? 0);
+        $cardMsgId = 0;
+        if ($existingGroupMsgId > 0) {
+            $editRes = telegram('editMessageCaption', [
+                'chat_id' => $chatReport,
+                'message_id' => $existingGroupMsgId,
+                'caption' => $cardText,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $infoKb,
+            ]);
+            if (is_array($editRes) && !empty($editRes['ok'])) {
+                $cardMsgId = $existingGroupMsgId;
+            }
+        }
+        if ($cardMsgId <= 0) {
+            $sentCard = telegram('sendmessage', [
+                'chat_id' => $chatReport,
+                'message_thread_id' => $verifyTopic ?: null,
+                'text' => $cardText,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $infoKb,
+            ]);
+            $cardMsgId = (int) ($sentCard['result']['message_id'] ?? 0);
+        }
         if ($cardMsgId > 0) {
             telegram('setMessageReaction', [
                 'chat_id' => $chatReport,

@@ -129,4 +129,16 @@ return static function (PDO $pdo): void {
             $pdo->exec($sql);
         }
     }
+
+    // Track group receipt photo message_id so SMS auto-approval edits it in-place (no duplicate card)
+    try {
+        $prCols = [];
+        foreach ($pdo->query("SHOW COLUMNS FROM payment_report")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            $prCols[(string) $c['Field']] = true;
+        }
+        if (!isset($prCols['group_message_id'])) {
+            $pdo->exec("ALTER TABLE payment_report ADD COLUMN group_message_id BIGINT DEFAULT NULL");
+        }
+    } catch (Throwable $e) {
+    }
 };
