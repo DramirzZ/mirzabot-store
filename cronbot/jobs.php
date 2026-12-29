@@ -27,6 +27,7 @@ function mirza_cron_jobs(): array
         ['job' => 'auto_renew', 'schedule' => '*/15 * * * *', 'title' => 'تمدید خودکار، مهلت ارفاقی، آزادسازی پرداخت ترکیبی و یادآور سبد رهاشده'],
         ['job' => 'growth_nudge', 'schedule' => '*/30 * * * *', 'title' => 'اعلان هوشمند راهنمای اتصال (۲ ساعت پس از خرید بدون مصرف)'],
         ['job' => 'conversion_nudge', 'schedule' => '*/20 * * * *', 'title' => 'موتور تبدیل خودکار نخریده‌ها (ساعات طلایی ایران)'],
+        ['job' => 'channel_retention', 'schedule' => '*/15 * * * *', 'title' => 'کد هدیه شبانه کانال (۲۲:۰۰) و قرعه‌کشی هفتگی جمعه ۳×۱۰ گیگ'],
         ['job' => 'status_watchdog', 'schedule' => '*/5 * * * *', 'title' => 'پایش End-to-End سرورها و به‌روزرسانی صفحه وضعیت'],
         ['job' => 'broadcast_worker', 'schedule' => '*/1 * * * *', 'title' => 'پردازشگر صف ارسال همگانی بخش‌بندی‌شده'],
         ['job' => 'calendar_reset', 'schedule' => '0 1 * * *', 'title' => 'ریست تقویمی ماهانه حجم سرویس‌ها'],
