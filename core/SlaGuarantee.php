@@ -280,59 +280,147 @@ function sla_user_certificate_data(PDO $pdo): array
     } catch (Throwable $e) {
     }
 
-    // Coarse 30-day stability grade derived from SLA runs (no raw latency or internal panel names)
-    $grade = $runsApplied === 0 ? 'A+ (پایداری عالی)' : ($runsApplied === 1 ? 'A (پایداری بالا)' : 'B+ (پایش و جبران فعال)');
-    $gradeEn = $runsApplied === 0 ? 'A+ (Excellent Stability)' : ($runsApplied === 1 ? 'A (High Stability)' : 'B+ (Active SLA Protection)');
+    // Live community ISP speed votes (last 7 days) directly influence the SLA certificate
+    $since7d = time() - (7 * 86400);
+    $ispVotes = [];
+    $totalVotes7d = 0;
+    $weightedScoreSum = 0.0;
+    try {
+        $vSt = $pdo->prepare("
+            SELECT isp_key,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN rating = 'good' THEN 1 ELSE 0 END) AS good_cnt,
+                   SUM(CASE WHEN rating = 'slow' THEN 1 ELSE 0 END) AS slow_cnt,
+                   SUM(CASE WHEN rating = 'down' THEN 1 ELSE 0 END) AS down_cnt
+            FROM isp_pulse_votes
+            WHERE created_at >= ?
+            GROUP BY isp_key
+            ORDER BY total DESC
+        ");
+        $vSt->execute([$since7d]);
+        foreach ($vSt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $vr) {
+            $tot = max(1, (int) $vr['total']);
+            $good = (int) $vr['good_cnt'];
+            $slow = (int) $vr['slow_cnt'];
+            $down = (int) $vr['down_cnt'];
+            $ispScore = (($good * 100.0) + ($slow * 55.0) + ($down * 10.0)) / $tot;
+            $totalVotes7d += $tot;
+            $weightedScoreSum += ($ispScore * $tot);
+            $ispVotes[] = [
+                'isp_key'   => (string) $vr['isp_key'],
+                'total'     => $tot,
+                'good'      => $good,
+                'slow'      => $slow,
+                'down'      => $down,
+                'score_pct' => round($ispScore, 1),
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    $techScore = $runsApplied === 0 ? 99.0 : ($runsApplied === 1 ? 94.0 : 88.0);
+    $communityScorePct = $totalVotes7d > 0 ? round($weightedScoreSum / $totalVotes7d, 1) : null;
+    $blendedScore = ($communityScorePct !== null && $totalVotes7d >= 3)
+        ? round(($techScore * 0.65) + ($communityScorePct * 0.35), 1)
+        : $techScore;
+
+    if ($blendedScore >= 92.0) {
+        $grade = "A+ ({$blendedScore}% — پایداری و سرعت عالی)";
+        $gradeEn = "A+ ({$blendedScore}% — Excellent Stability & Speed)";
+    } elseif ($blendedScore >= 82.0) {
+        $grade = "A ({$blendedScore}% — پایداری و سرعت بالا)";
+        $gradeEn = "A ({$blendedScore}% — High Stability & Speed)";
+    } elseif ($blendedScore >= 70.0) {
+        $grade = "B+ ({$blendedScore}% — پایداری خوب / پایش فعال)";
+        $gradeEn = "B+ ({$blendedScore}% — Good Stability / Active Monitoring)";
+    } else {
+        $grade = "B ({$blendedScore}% — اختلال مقطعی / جبران SLA فعال)";
+        $gradeEn = "B ({$blendedScore}% — Active SLA Protection)";
+    }
 
     return [
-        'enabled'          => !empty($cfg['enabled']),
-        'threshold_hours'  => (float) $cfg['threshold_hours'],
-        'bonus_days'       => (int) $cfg['bonus_days'],
-        'bonus_gb'         => (float) $cfg['bonus_gb'],
-        'runs_30d'         => $runsApplied,
-        'total_days_30d'   => $totalBonusDays,
-        'total_gb_30d'     => round($totalBonusGb, 1),
-        'compensated_30d'  => $totalCompensatedUsers,
-        'stability_grade_fa' => $grade,
-        'stability_grade_en' => $gradeEn,
-        'recent_events'    => $recentEvents,
+        'enabled'             => !empty($cfg['enabled']),
+        'threshold_hours'     => (float) $cfg['threshold_hours'],
+        'bonus_days'          => (int) $cfg['bonus_days'],
+        'bonus_gb'            => (float) $cfg['bonus_gb'],
+        'runs_30d'            => $runsApplied,
+        'total_days_30d'      => $totalBonusDays,
+        'total_gb_30d'        => round($totalBonusGb, 1),
+        'compensated_30d'     => $totalCompensatedUsers,
+        'stability_grade_fa'  => $grade,
+        'stability_grade_en'  => $gradeEn,
+        'blended_score_pct'   => $blendedScore,
+        'community_votes_7d'  => $totalVotes7d,
+        'community_score_pct' => $communityScorePct,
+        'isp_breakdown'       => $ispVotes,
+        'recent_events'       => $recentEvents,
     ];
 }
 
 function sla_user_certificate_payload(PDO $pdo, string $lang = 'fa'): array
 {
     require_once __DIR__ . '/DelightI18n.php';
+    if (is_file(__DIR__ . '/CustomerDelightService.php')) {
+        require_once __DIR__ . '/CustomerDelightService.php';
+    }
     $l = in_array(strtolower(trim($lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim($lang)) : 'fa';
     $d = sla_user_certificate_data($pdo);
+
+    $ispBlock = '';
+    if (!empty($d['isp_breakdown'])) {
+        $ispNames = function_exists('delight_isp_list') ? delight_isp_list($l) : [];
+        $hdr = match ($l) {
+            'fa' => "\n📡 <b>شاخص کیفیت واقعی کاربران (۷ روز اخیر — {$d['community_votes_7d']} رأی):</b>\n• رضایت کلی سرعت: <b>{$d['community_score_pct']}%</b>\n",
+            'ar' => "\n📡 <b>مؤشر سرعة المستخدمين الحقيقي (آخر 7 أيام — {$d['community_votes_7d']} صوت):</b> <b>{$d['community_score_pct']}%</b>\n",
+            'ru' => "\n📡 <b>Реальная оценка скорости (7 дн. — {$d['community_votes_7d']} голосов):</b> <b>{$d['community_score_pct']}%</b>\n",
+            'zh' => "\n📡 <b>真实用户测速评分（近7天 — {$d['community_votes_7d']} 票）：</b> <b>{$d['community_score_pct']}%</b>\n",
+            default => "\n📡 <b>Live Community Speed Score (7d — {$d['community_votes_7d']} votes):</b> <b>{$d['community_score_pct']}%</b>\n",
+        };
+        $ispBlock .= $hdr;
+        foreach ($d['isp_breakdown'] as $row) {
+            $k = (string) $row['isp_key'];
+            $nm = $ispNames[$k] ?? $k;
+            $sc = (float) $row['score_pct'];
+            $dot = $sc >= 80 ? '🟢' : ($sc >= 55 ? '🟡' : '🔴');
+            $ispBlock .= "• {$nm}: {$dot} <b>{$sc}%</b> ({$row['total']} رأی)\n";
+        }
+    } elseif ($l === 'fa') {
+        $ispBlock = "\n📡 <b>شاخص سرعت کاربران:</b> هنوز رأی جدیدی در ۷ روز اخیر ثبت نشده — اولین نفر باش که سرعت اینترنتت رو ثبت می‌کنه!\n";
+    }
 
     $text = match ($l) {
         'fa' => "🛡 <b>گواهی شفافیت و ضمانت پایداری سرویس (SLA)</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
-            . "🏆 <b>رتبه پایداری ۳۰ روز اخیر:</b> {$d['stability_grade_fa']}\n"
+            . "🏆 <b>رتبه ترکیبی SLA:</b> {$d['stability_grade_fa']}\n"
             . "📜 <b>تعهد جبران خسارت:</b> در صورت اختلال سراسری بیش از <b>{$d['threshold_hours']} ساعت</b>، جبران خودکار (<b>+{$d['bonus_days']} روز</b> و <b>+{$d['bonus_gb']} گیگ</b>) به اشتراک‌های فعال اضافه می‌شود.\n"
             . "📊 <b>گزارش ۳۰ روز گذشته:</b>\n"
             . "• تعداد جبران خسارت انجام‌شده: <b>{$d['runs_30d']} نوبت</b>\n"
-            . "• مجموع اعتبار هدیه داده‌شده: <b>+{$d['total_days_30d']} روز</b> / <b>+{$d['total_gb_30d']} گیگ</b>\n",
+            . "• مجموع اعتبار هدیه داده‌شده: <b>+{$d['total_days_30d']} روز</b> / <b>+{$d['total_gb_30d']} گیگ</b>\n"
+            . $ispBlock,
         'ar' => "🛡 <b>شهادة شفافية وضمان استقرار الخدمة (SLA)</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
-            . "🏆 <b>تقييم الاستقرار (30 يوماً):</b> {$d['stability_grade_en']}\n"
+            . "🏆 <b>تقييم SLA المركب:</b> {$d['stability_grade_en']}\n"
             . "📜 <b>سياسة التعويض:</b> تعويض تلقائي (+{$d['bonus_days']} يوم / +{$d['bonus_gb']} GB) عند أي انقطاع يتجاوز {$d['threshold_hours']} ساعة.\n"
-            . "📊 <b>آخر 30 يوماً:</b> {$d['runs_30d']} عملية تعويض (+{$d['total_days_30d']} يوم / +{$d['total_gb_30d']} GB).\n",
+            . "📊 <b>آخر 30 يوماً:</b> {$d['runs_30d']} عملية تعويض (+{$d['total_days_30d']} يوم / +{$d['total_gb_30d']} GB).\n"
+            . $ispBlock,
         'ru' => "🛡 <b>Сертификат прозрачности и гарантии SLA</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
-            . "🏆 <b>Оценка стабильности (30 дн.):</b> {$d['stability_grade_en']}\n"
+            . "🏆 <b>Оценка SLA:</b> {$d['stability_grade_en']}\n"
             . "📜 <b>Гарантия компенсации:</b> Автокомпенсация (+{$d['bonus_days']} дн. / +{$d['bonus_gb']} ГБ) при сбое свыше {$d['threshold_hours']} ч.\n"
-            . "📊 <b>За 30 дней:</b> {$d['runs_30d']} компенсаций (+{$d['total_days_30d']} дн. / +{$d['total_gb_30d']} ГБ).\n",
+            . "📊 <b>За 30 дней:</b> {$d['runs_30d']} компенсаций (+{$d['total_days_30d']} дн. / +{$d['total_gb_30d']} ГБ).\n"
+            . $ispBlock,
         'zh' => "🛡 <b>服务稳定性与 SLA 保障证书</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
-            . "🏆 <b>近30天稳定性评级：</b> {$d['stability_grade_en']}\n"
+            . "🏆 <b>综合 SLA 评级：</b> {$d['stability_grade_en']}\n"
             . "📜 <b>补偿承诺：</b> 持续中断超过 {$d['threshold_hours']} 小时自动补偿（+{$d['bonus_days']} 天 / +{$d['bonus_gb']} GB）。\n"
-            . "📊 <b>近30天统计：</b> 已执行 {$d['runs_30d']} 次补偿（+{$d['total_days_30d']} 天 / +{$d['total_gb_30d']} GB）。\n",
+            . "📊 <b>近30天统计：</b> 已执行 {$d['runs_30d']} 次补偿（+{$d['total_days_30d']} 天 / +{$d['total_gb_30d']} GB）。\n"
+            . $ispBlock,
         default => "🛡 <b>Live Service Stability & SLA Guarantee Certificate</b>\n"
             . "━━━━━━━━━━━━━━━━━━\n"
-            . "🏆 <b>30-Day Stability Grade:</b> {$d['stability_grade_en']}\n"
+            . "🏆 <b>Blended SLA Grade:</b> {$d['stability_grade_en']}\n"
             . "📜 <b>Protection Policy:</b> Automatic compensation (+{$d['bonus_days']}d / +{$d['bonus_gb']} GB) when prolonged disruption exceeds {$d['threshold_hours']}h.\n"
-            . "📊 <b>Last 30 Days:</b> {$d['runs_30d']} compensation run(s) (+{$d['total_days_30d']}d / +{$d['total_gb_30d']} GB).\n",
+            . "📊 <b>Last 30 Days:</b> {$d['runs_30d']} compensation run(s) (+{$d['total_days_30d']}d / +{$d['total_gb_30d']} GB).\n"
+            . $ispBlock,
     };
 
     if (!empty($d['recent_events'])) {
@@ -341,7 +429,9 @@ function sla_user_certificate_payload(PDO $pdo, string $lang = 'fa'): array
         }
     }
 
+    $voteBtnLabel = $l === 'fa' ? '📡 ثبت سرعت اینترنت من روی گواهی' : '📡 Submit My ISP Speed';
     $kb = [
+        [['text' => $voteBtnLabel, 'callback_data' => 'isppulse_start', 'style' => 'success']],
         [['text' => delight_t('btn_back_radar', $l), 'callback_data' => 'user_radar_status', 'style' => 'primary']],
         [['text' => delight_t('btn_back_tools', $l), 'callback_data' => 'user_smart_hub', 'style' => 'danger']],
     ];

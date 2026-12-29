@@ -149,6 +149,8 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
             'wallet_remind'  => 0,
             'first_buy_disc' => 0,
             'winback'        => 0,
+            'survey_test'    => 0,
+            'survey_paid'    => 0,
         ],
     ];
 
@@ -377,6 +379,91 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
             if ($sendFn($uid, $msg, $kb)) {
                 $recordNudge->execute([$uid, 'winback', $code, $pctWin, $now]);
                 $stats['stages']['winback']++;
+                $stats['sent_total']++;
+                $remaining--;
+            }
+        }
+    }
+
+    // Helper keyboard for 1-tap ISP speed micro-survey (feeds directly into Live SLA Certificate)
+    $surveyIspKb = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '🔵 همراه اول', 'callback_data' => 'svcsurv_isp_mci', 'style' => 'primary'],
+                ['text' => '🟡 ایرانسل', 'callback_data' => 'svcsurv_isp_irancell', 'style' => 'primary'],
+            ],
+            [
+                ['text' => '🟣 رایتل', 'callback_data' => 'svcsurv_isp_rightel', 'style' => 'primary'],
+                ['text' => '🟠 شاتل', 'callback_data' => 'svcsurv_isp_shatel', 'style' => 'primary'],
+            ],
+            [
+                ['text' => '🟢 مخابرات', 'callback_data' => 'svcsurv_isp_tci', 'style' => 'primary'],
+                ['text' => '🌐 سایر', 'callback_data' => 'svcsurv_isp_other', 'style' => 'primary'],
+            ],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+
+    // STAGE 6: Post-Test Speed & ISP Survey (2h - 72h after test account)
+    if ($remaining > 0) {
+        $st = $pdo->prepare("
+            SELECT DISTINCT i.id_user
+            FROM invoice i
+            INNER JOIN user u ON u.id = i.id_user
+            WHERE u.User_Status = 'Active'
+              AND (i.price_product = 0 OR i.price_product = '0')
+              AND i.time_sell REGEXP '^[0-9]+$'
+              AND CAST(i.time_sell AS UNSIGNED) BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM conversion_nudges n WHERE n.user_id = i.id_user AND n.stage = 'survey_test')
+            ORDER BY CAST(i.time_sell AS UNSIGNED) DESC
+            LIMIT ?
+        ");
+        $st->bindValue(1, $now - (72 * 3600), PDO::PARAM_INT);
+        $st->bindValue(2, $now - 7200, PDO::PARAM_INT);
+        $st->bindValue(3, min($remaining, 3), PDO::PARAM_INT);
+        $st->execute();
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+            $uid = (string) $uid;
+            if ($remaining <= 0 || $recentlyNudged($uid)) {
+                continue;
+            }
+            $msg = "سلام 👋\n\nیه ثانیه وقت بذار بگو سرعت <b>اکانت تست</b> روی اینترنتت چطور بود؟\nرأی تو مستقیم روی <b>گواهی کیفیت SLA</b> و رادار بقیه کاربرا ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
+            if ($sendFn($uid, $msg, $surveyIspKb)) {
+                $recordNudge->execute([$uid, 'survey_test', '', 0, $now]);
+                $stats['stages']['survey_test']++;
+                $stats['sent_total']++;
+                $remaining--;
+            }
+        }
+    }
+
+    // STAGE 7: Post-Purchase Speed & ISP Survey (24h - 14d after paid service)
+    if ($remaining > 0) {
+        $st = $pdo->prepare("
+            SELECT DISTINCT i.id_user
+            FROM invoice i
+            INNER JOIN user u ON u.id = i.id_user
+            WHERE u.User_Status = 'Active'
+              AND i.price_product > 0
+              AND i.Status = 'active'
+              AND i.time_sell REGEXP '^[0-9]+$'
+              AND CAST(i.time_sell AS UNSIGNED) BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM conversion_nudges n WHERE n.user_id = i.id_user AND n.stage = 'survey_paid')
+            ORDER BY CAST(i.time_sell AS UNSIGNED) DESC
+            LIMIT ?
+        ");
+        $st->bindValue(1, $now - (14 * 86400), PDO::PARAM_INT);
+        $st->bindValue(2, $now - 86400, PDO::PARAM_INT);
+        $st->bindValue(3, min($remaining, 3), PDO::PARAM_INT);
+        $st->execute();
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+            $uid = (string) $uid;
+            if ($remaining <= 0 || $recentlyNudged($uid)) {
+                continue;
+            }
+            $msg = "سلام رفیق 👋\n\nالان که با سرویست کار کردی، سرعت و پایداریش روی اینترنتت چطوره؟\nرأی تو مستقیم روی <b>گواهی شفافیت SLA</b> و رادار زنده ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
+            if ($sendFn($uid, $msg, $surveyIspKb)) {
+                $recordNudge->execute([$uid, 'survey_paid', '', 0, $now]);
+                $stats['stages']['survey_paid']++;
                 $stats['sent_total']++;
                 $remaining--;
             }

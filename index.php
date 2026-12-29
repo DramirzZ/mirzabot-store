@@ -907,11 +907,46 @@ if ($datain == "start" || $text == "start") {
     $vRes = delight_record_isp_pulse($pdo, (string) $from_id, $ivm[1], $ivm[2]);
     if (!empty($vRes['ok'])) {
         $ack = delight_t('isp_ack', $uLangIp) . delight_isp_pulse_block($pdo, $uLangIp);
-        Editmessagetext($from_id, $message_id, $ack, json_encode(['inline_keyboard' => [[['text' => delight_t('btn_back_radar', $uLangIp), 'callback_data' => 'user_radar_status', 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE));
+        Editmessagetext($from_id, $message_id, $ack, json_encode(['inline_keyboard' => [
+            [['text' => '🛡 مشاهده گواهی SLA (آپدیت‌شده)', 'callback_data' => 'user_sla_cert', 'style' => 'success']],
+            [['text' => delight_t('btn_back_radar', $uLangIp), 'callback_data' => 'user_radar_status', 'style' => 'primary']],
+        ]], JSON_UNESCAPED_UNICODE));
     } elseif (($vRes['error'] ?? '') === 'cooldown') {
         $wm = (int) ($vRes['wait_minutes'] ?? 60);
         telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => delight_t('isp_cool', $uLangIp, ['m' => $wm]), 'show_alert' => true]);
     }
+    return;
+} elseif (preg_match('/^svcsurv_isp_(irancell|mci|rightel|shatel|tci|other)$/', (string) $datain, $svm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    require_once __DIR__ . '/core/CustomerDelightService.php';
+    $ispKey = $svm[1];
+    $ispNames = delight_isp_list('fa');
+    $ispLbl = $ispNames[$ispKey] ?? $ispKey;
+    $rateKb = json_encode([
+        'inline_keyboard' => [
+            [['text' => '🚀 عالی و پرسرعت', 'callback_data' => "svcsurv_rate_{$ispKey}_good", 'style' => 'success']],
+            [['text' => '🟡 متوسط / کمی کند', 'callback_data' => "svcsurv_rate_{$ispKey}_slow", 'style' => 'primary']],
+            [['text' => '🔴 کند / مشکل اتصال', 'callback_data' => "svcsurv_rate_{$ispKey}_down", 'style' => 'danger']],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    Editmessagetext($from_id, $message_id, "اپراتور انتخاب‌شده: <b>{$ispLbl}</b>\n\nسرعت و کیفیت اتصال الان چطوره؟ 👇", $rateKb);
+    return;
+} elseif (preg_match('/^svcsurv_rate_(irancell|mci|rightel|shatel|tci|other)_(good|slow|down)$/', (string) $datain, $srm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    require_once __DIR__ . '/core/CustomerDelightService.php';
+    $ispKey = $srm[1];
+    $rateKey = $srm[2];
+    $vRes = delight_record_isp_pulse($pdo, (string) $from_id, $ispKey, $rateKey, '');
+    $doneKbRows = [
+        [['text' => '🛡 مشاهده گواهی SLA (آپدیت‌شده)', 'callback_data' => 'user_sla_cert', 'style' => 'success']],
+    ];
+    if ($rateKey === 'good') {
+        $doneKbRows[] = [['text' => '🛒 خرید / تمدید اشتراک', 'callback_data' => 'buy', 'style' => 'primary']];
+        $doneText = "✅ دمت گرم! رأی تو مستقیم روی <b>گواهی شفافیت SLA</b> و رادار زنده ثبت شد ❤️";
+    } else {
+        $doneKbRows[] = [['text' => '🛠 اسکنر خطا و رفع مشکل', 'callback_data' => 'error_scan_start', 'style' => 'danger']];
+        $doneKbRows[] = [['text' => '💬 پیام به پشتیبانی', 'callback_data' => 'support', 'style' => 'primary']];
+        $doneText = "✅ ممنون که اطلاع دادی! گزارشت مستقیم روی <b>گواهی SLA</b> و رادار ثبت شد.\nاگر الان مشکل اتصال داری، از دکمه پایین اسکنر خطا یا پشتیبانی رو بزن سریع برات حلش کنیم 👇";
+    }
+    Editmessagetext($from_id, $message_id, $doneText, json_encode(['inline_keyboard' => $doneKbRows], JSON_UNESCAPED_UNICODE));
     return;
 } elseif ($datain === 'error_scan_start' && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
     require_once __DIR__ . '/core/DelightI18n.php';
