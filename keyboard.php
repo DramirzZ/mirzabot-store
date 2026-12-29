@@ -1693,7 +1693,7 @@ function KeyboardCategory($location, $agent, $backuser = "backuser", $callbackPr
             continue;
         }
         $hasChildren = !empty($childrenMap[(int) $row['id']]);
-        $label = $hasChildren ? ('📂 ' . $row['remark']) : $row['remark'];
+        $label = $row['remark'];
         $cBtn = ['text' => $label, 'callback_data' => $callbackPrefix . $row['id']];
         $cStyle = menuStyleNormalize((string) ($catStyles[(string) $row['id']]['style'] ?? ''));
         if ($cStyle !== '') {

@@ -484,7 +484,7 @@ function sla_panel_services_payload(PDO $pdo, int $panelId, int $parentCatId = 0
             $cb = !empty($item['has_children'])
                 ? "sla_pcat_{$panelId}_{$item['id']}"
                 : "sla_svc_{$panelId}_{$item['id']}";
-            $prefix = !empty($item['has_children']) ? '📂 ' : '🛡 ';
+            $prefix = !empty($item['has_children']) ? '' : '🛡 ';
             $kb[] = [[
                 'text'          => $prefix . $item['remark'],
                 'callback_data' => $cb,
