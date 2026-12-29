@@ -385,28 +385,34 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
         }
     }
 
-    // Helper keyboard for 1-tap ISP speed micro-survey (feeds directly into Live SLA Certificate)
-    $surveyIspKb = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => '🔵 همراه اول', 'callback_data' => 'svcsurv_isp_mci', 'style' => 'primary'],
-                ['text' => '🟡 ایرانسل', 'callback_data' => 'svcsurv_isp_irancell', 'style' => 'primary'],
+    // Helper keyboard builder for service-scoped 1-tap ISP speed micro-survey
+    if (is_file(__DIR__ . '/SlaGuarantee.php')) {
+        require_once __DIR__ . '/SlaGuarantee.php';
+    }
+    $buildSurveyIspKb = static function (int $panelId, int $catId): string {
+        $pfx = ($panelId > 0 && $catId > 0) ? "svcsurv_isp_{$panelId}_{$catId}_" : "svcsurv_isp_0_0_";
+        return json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => '🔵 همراه اول', 'callback_data' => $pfx . 'mci', 'style' => 'primary'],
+                    ['text' => '🟡 ایرانسل', 'callback_data' => $pfx . 'irancell', 'style' => 'primary'],
+                ],
+                [
+                    ['text' => '🟣 رایتل', 'callback_data' => $pfx . 'rightel', 'style' => 'primary'],
+                    ['text' => '🟠 شاتل', 'callback_data' => $pfx . 'shatel', 'style' => 'primary'],
+                ],
+                [
+                    ['text' => '🟢 مخابرات', 'callback_data' => $pfx . 'tci', 'style' => 'primary'],
+                    ['text' => '🌐 سایر', 'callback_data' => $pfx . 'other', 'style' => 'primary'],
+                ],
             ],
-            [
-                ['text' => '🟣 رایتل', 'callback_data' => 'svcsurv_isp_rightel', 'style' => 'primary'],
-                ['text' => '🟠 شاتل', 'callback_data' => 'svcsurv_isp_shatel', 'style' => 'primary'],
-            ],
-            [
-                ['text' => '🟢 مخابرات', 'callback_data' => 'svcsurv_isp_tci', 'style' => 'primary'],
-                ['text' => '🌐 سایر', 'callback_data' => 'svcsurv_isp_other', 'style' => 'primary'],
-            ],
-        ],
-    ], JSON_UNESCAPED_UNICODE);
+        ], JSON_UNESCAPED_UNICODE);
+    };
 
-    // STAGE 6: Post-Test Speed & ISP Survey (2h - 72h after test account)
+    // STAGE 6: Post-Test Speed & ISP Survey (2h - 72h after test account, personalized to user's service)
     if ($remaining > 0) {
         $st = $pdo->prepare("
-            SELECT DISTINCT i.id_user
+            SELECT i.id_user, i.Service_location, i.name_product
             FROM invoice i
             INNER JOIN user u ON u.id = i.id_user
             WHERE u.User_Status = 'Active'
@@ -419,15 +425,19 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
         ");
         $st->bindValue(1, $now - (72 * 3600), PDO::PARAM_INT);
         $st->bindValue(2, $now - 7200, PDO::PARAM_INT);
-        $st->bindValue(3, min($remaining, 3), PDO::PARAM_INT);
+        $st->bindValue(3, min($remaining, 4), PDO::PARAM_INT);
         $st->execute();
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
-            $uid = (string) $uid;
-            if ($remaining <= 0 || $recentlyNudged($uid)) {
+        $seenTestUsers = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $invRow) {
+            $uid = (string) $invRow['id_user'];
+            if (isset($seenTestUsers[$uid]) || $remaining <= 0 || $recentlyNudged($uid)) {
                 continue;
             }
-            $msg = "سلام 👋\n\nیه ثانیه وقت بذار بگو سرعت <b>اکانت تست</b> روی اینترنتت چطور بود؟\nرأی تو مستقیم روی <b>گواهی کیفیت SLA</b> و رادار بقیه کاربرا ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
-            if ($sendFn($uid, $msg, $surveyIspKb)) {
+            $seenTestUsers[$uid] = true;
+            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'اکانت تست'];
+            $svcLbl = htmlspecialchars((string) $scope['service_label'], ENT_QUOTES, 'UTF-8');
+            $msg = "سلام 👋\n\nیه ثانیه وقت بذار بگو سرعت <b>اکانت تست ({$svcLbl})</b> روی اینترنتت چطور بود؟\nرأی تو مستقیم روی <b>گواهی کیفیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
+            if ($sendFn($uid, $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id']))) {
                 $recordNudge->execute([$uid, 'survey_test', '', 0, $now]);
                 $stats['stages']['survey_test']++;
                 $stats['sent_total']++;
@@ -436,10 +446,10 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
         }
     }
 
-    // STAGE 7: Post-Purchase Speed & ISP Survey (24h - 14d after paid service)
+    // STAGE 7: Post-Purchase Speed & ISP Survey (24h - 14d after paid service, personalized to user's service)
     if ($remaining > 0) {
         $st = $pdo->prepare("
-            SELECT DISTINCT i.id_user
+            SELECT i.id_user, i.Service_location, i.name_product
             FROM invoice i
             INNER JOIN user u ON u.id = i.id_user
             WHERE u.User_Status = 'Active'
@@ -453,15 +463,19 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 15, 
         ");
         $st->bindValue(1, $now - (14 * 86400), PDO::PARAM_INT);
         $st->bindValue(2, $now - 86400, PDO::PARAM_INT);
-        $st->bindValue(3, min($remaining, 3), PDO::PARAM_INT);
+        $st->bindValue(3, min($remaining, 4), PDO::PARAM_INT);
         $st->execute();
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
-            $uid = (string) $uid;
-            if ($remaining <= 0 || $recentlyNudged($uid)) {
+        $seenPaidUsers = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $invRow) {
+            $uid = (string) $invRow['id_user'];
+            if (isset($seenPaidUsers[$uid]) || $remaining <= 0 || $recentlyNudged($uid)) {
                 continue;
             }
-            $msg = "سلام رفیق 👋\n\nالان که با سرویست کار کردی، سرعت و پایداریش روی اینترنتت چطوره؟\nرأی تو مستقیم روی <b>گواهی شفافیت SLA</b> و رادار زنده ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
-            if ($sendFn($uid, $msg, $surveyIspKb)) {
+            $seenPaidUsers[$uid] = true;
+            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'سرویس شما'];
+            $svcLbl = htmlspecialchars((string) $scope['service_label'], ENT_QUOTES, 'UTF-8');
+            $msg = "سلام رفیق 👋\n\nالان که با سرویس <b>{$svcLbl}</b> کار کردی، سرعت و پایداریش روی اینترنتت چطوره؟\nرأی تو مستقیم روی <b>گواهی شفافیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
+            if ($sendFn($uid, $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id']))) {
                 $recordNudge->execute([$uid, 'survey_paid', '', 0, $now]);
                 $stats['stages']['survey_paid']++;
                 $stats['sent_total']++;

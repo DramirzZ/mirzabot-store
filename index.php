@@ -820,7 +820,27 @@ if ($datain == "start" || $text == "start") {
     return;
 } elseif ($datain === 'user_sla_cert' && is_file(__DIR__ . '/core/SlaGuarantee.php')) {
     require_once __DIR__ . '/core/SlaGuarantee.php';
-    $pl = sla_user_certificate_payload($pdo, (string) ($user['lang'] ?? 'fa'));
+    $pl = sla_panels_menu_payload($pdo, (string) ($user['lang'] ?? 'fa'));
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif ($datain === 'sla_global' && is_file(__DIR__ . '/core/SlaGuarantee.php')) {
+    require_once __DIR__ . '/core/SlaGuarantee.php';
+    $pl = sla_user_certificate_payload($pdo, (string) ($user['lang'] ?? 'fa'), null, null);
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif (preg_match('/^sla_panel_(\d+)$/', (string) $datain, $spm) && is_file(__DIR__ . '/core/SlaGuarantee.php')) {
+    require_once __DIR__ . '/core/SlaGuarantee.php';
+    $pl = sla_panel_services_payload($pdo, (int) $spm[1], 0, (string) ($user['lang'] ?? 'fa'));
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif (preg_match('/^sla_pcat_(\d+)_(\d+)$/', (string) $datain, $scm) && is_file(__DIR__ . '/core/SlaGuarantee.php')) {
+    require_once __DIR__ . '/core/SlaGuarantee.php';
+    $pl = sla_panel_services_payload($pdo, (int) $scm[1], (int) $scm[2], (string) ($user['lang'] ?? 'fa'));
+    Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
+    return;
+} elseif (preg_match('/^sla_svc_(\d+)_(\d+)$/', (string) $datain, $ssm) && is_file(__DIR__ . '/core/SlaGuarantee.php')) {
+    require_once __DIR__ . '/core/SlaGuarantee.php';
+    $pl = sla_user_certificate_payload($pdo, (string) ($user['lang'] ?? 'fa'), (int) $ssm[1], (int) $ssm[2]);
     Editmessagetext($from_id, $message_id, $pl['text'], $pl['keyboard']);
     return;
 } elseif (preg_match('/^open_rbox_([A-Za-z0-9_\-]+)$/', (string) $datain, $rbm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
@@ -916,35 +936,65 @@ if ($datain == "start" || $text == "start") {
         telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => delight_t('isp_cool', $uLangIp, ['m' => $wm]), 'show_alert' => true]);
     }
     return;
-} elseif (preg_match('/^svcsurv_isp_(irancell|mci|rightel|shatel|tci|other)$/', (string) $datain, $svm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+} elseif (preg_match('/^svcsurv_pick_(\d+)_(\d+)$/', (string) $datain, $spm2) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+    $pId = (int) $spm2[1];
+    $cId = (int) $spm2[2];
+    $pfx = "svcsurv_isp_{$pId}_{$cId}_";
+    $pickKb = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '🔵 همراه اول', 'callback_data' => $pfx . 'mci', 'style' => 'primary'],
+                ['text' => '🟡 ایرانسل', 'callback_data' => $pfx . 'irancell', 'style' => 'primary'],
+            ],
+            [
+                ['text' => '🟣 رایتل', 'callback_data' => $pfx . 'rightel', 'style' => 'primary'],
+                ['text' => '🟠 شاتل', 'callback_data' => $pfx . 'shatel', 'style' => 'primary'],
+            ],
+            [
+                ['text' => '🟢 مخابرات', 'callback_data' => $pfx . 'tci', 'style' => 'primary'],
+                ['text' => '🌐 سایر', 'callback_data' => $pfx . 'other', 'style' => 'primary'],
+            ],
+            [['text' => '🔙 بازگشت به گواهی', 'callback_data' => "sla_svc_{$pId}_{$cId}"]],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    Editmessagetext($from_id, $message_id, "📡 برای ثبت سرعت روی گواهی SLA این سرویس، ابتدا اپراتور اینترنت خود را انتخاب کنید 👇", $pickKb);
+    return;
+} elseif (preg_match('/^svcsurv_isp_(?:(\d+)_(\d+)_)?(irancell|mci|rightel|shatel|tci|other)$/', (string) $datain, $svm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
     require_once __DIR__ . '/core/CustomerDelightService.php';
-    $ispKey = $svm[1];
+    $pId = (int) ($svm[1] !== '' ? $svm[1] : 0);
+    $cId = (int) ($svm[2] !== '' ? $svm[2] : 0);
+    $ispKey = $svm[3];
     $ispNames = delight_isp_list('fa');
     $ispLbl = $ispNames[$ispKey] ?? $ispKey;
+    $rPfx = "svcsurv_rate_{$pId}_{$cId}_{$ispKey}_";
     $rateKb = json_encode([
         'inline_keyboard' => [
-            [['text' => '🚀 عالی و پرسرعت', 'callback_data' => "svcsurv_rate_{$ispKey}_good", 'style' => 'success']],
-            [['text' => '🟡 متوسط / کمی کند', 'callback_data' => "svcsurv_rate_{$ispKey}_slow", 'style' => 'primary']],
-            [['text' => '🔴 کند / مشکل اتصال', 'callback_data' => "svcsurv_rate_{$ispKey}_down", 'style' => 'danger']],
+            [['text' => '🚀 عالی و پرسرعت', 'callback_data' => $rPfx . 'good', 'style' => 'success']],
+            [['text' => '🟡 متوسط / کمی کند', 'callback_data' => $rPfx . 'slow', 'style' => 'primary']],
+            [['text' => '🔴 کند / مشکل اتصال', 'callback_data' => $rPfx . 'down', 'style' => 'danger']],
         ],
     ], JSON_UNESCAPED_UNICODE);
     Editmessagetext($from_id, $message_id, "اپراتور انتخاب‌شده: <b>{$ispLbl}</b>\n\nسرعت و کیفیت اتصال الان چطوره؟ 👇", $rateKb);
     return;
-} elseif (preg_match('/^svcsurv_rate_(irancell|mci|rightel|shatel|tci|other)_(good|slow|down)$/', (string) $datain, $srm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
+} elseif (preg_match('/^svcsurv_rate_(?:(\d+)_(\d+)_)?(irancell|mci|rightel|shatel|tci|other)_(good|slow|down)$/', (string) $datain, $srm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
     require_once __DIR__ . '/core/CustomerDelightService.php';
-    $ispKey = $srm[1];
-    $rateKey = $srm[2];
-    $vRes = delight_record_isp_pulse($pdo, (string) $from_id, $ispKey, $rateKey, '');
+    $pId = (int) ($srm[1] !== '' ? $srm[1] : 0);
+    $cId = (int) ($srm[2] !== '' ? $srm[2] : 0);
+    $ispKey = $srm[3];
+    $rateKey = $srm[4];
+    $locTag = ($pId > 0 && $cId > 0) ? "svc:{$pId}:{$cId}" : '';
+    $vRes = delight_record_isp_pulse($pdo, (string) $from_id, $ispKey, $rateKey, $locTag);
+    $certCb = ($pId > 0 && $cId > 0) ? "sla_svc_{$pId}_{$cId}" : 'user_sla_cert';
     $doneKbRows = [
-        [['text' => '🛡 مشاهده گواهی SLA (آپدیت‌شده)', 'callback_data' => 'user_sla_cert', 'style' => 'success']],
+        [['text' => '🛡 مشاهده گواهی SLA همین سرویس', 'callback_data' => $certCb, 'style' => 'success']],
     ];
     if ($rateKey === 'good') {
         $doneKbRows[] = [['text' => '🛒 خرید / تمدید اشتراک', 'callback_data' => 'buy', 'style' => 'primary']];
-        $doneText = "✅ دمت گرم! رأی تو مستقیم روی <b>گواهی شفافیت SLA</b> و رادار زنده ثبت شد ❤️";
+        $doneText = "✅ دمت گرم! رأی تو مستقیم روی <b>گواهی شفافیت SLA همین سرویس</b> و رادار زنده ثبت شد ❤️";
     } else {
         $doneKbRows[] = [['text' => '🛠 اسکنر خطا و رفع مشکل', 'callback_data' => 'error_scan_start', 'style' => 'danger']];
         $doneKbRows[] = [['text' => '💬 پیام به پشتیبانی', 'callback_data' => 'support', 'style' => 'primary']];
-        $doneText = "✅ ممنون که اطلاع دادی! گزارشت مستقیم روی <b>گواهی SLA</b> و رادار ثبت شد.\nاگر الان مشکل اتصال داری، از دکمه پایین اسکنر خطا یا پشتیبانی رو بزن سریع برات حلش کنیم 👇";
+        $doneText = "✅ ممنون که اطلاع دادی! گزارشت مستقیم روی <b>گواهی SLA همین سرویس</b> ثبت شد.\nاگر الان مشکل اتصال داری، از دکمه پایین اسکنر خطا یا پشتیبانی رو بزن سریع برات حلش کنیم 👇";
     }
     Editmessagetext($from_id, $message_id, $doneText, json_encode(['inline_keyboard' => $doneKbRows], JSON_UNESCAPED_UNICODE));
     return;
