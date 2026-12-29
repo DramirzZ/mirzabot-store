@@ -196,5 +196,24 @@ if (!empty($setting['Channel_Report'])) {
             'parse_mode' => "HTML"
         ]);
     }
+
+    // Daily Campaigns & Conversion Engine report -> dedicated campaignreport topic
+    if (is_file(__DIR__ . '/../core/ConversionEngine.php')) {
+        require_once __DIR__ . '/../core/ConversionEngine.php';
+        if (function_exists('conversion_build_daily_campaign_report')) {
+            try {
+                $campTopic = config_get('topic', 'campaignreport') ?: $reportnight;
+                $campReportText = conversion_build_daily_campaign_report($pdo, 86400);
+                telegram('sendmessage', [
+                    'chat_id' => $setting['Channel_Report'],
+                    'message_thread_id' => $campTopic,
+                    'text' => $campReportText,
+                    'parse_mode' => "HTML",
+                ]);
+            } catch (Throwable $e) {
+                error_log('statusday campaignreport error: ' . $e->getMessage());
+            }
+        }
+    }
 }
 }

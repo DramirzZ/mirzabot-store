@@ -409,6 +409,7 @@ function syncReportTopics($chatId, $textbotlang)
         'backupfile' => $textbotlang['Admin']['report']['btnBackup'],
         'newuserreport' => '👤 کاربران جدید',
         'rewardreport' => '🎁 پاداش‌ها و جوایز',
+        'campaignreport' => '📈 گزارش کمپین‌ها و تبدیل',
     ];
     foreach ($topicNames as $report => $name) {
         $topicId = intval(config_get('topic', $report) ?? 0);
