@@ -187,6 +187,13 @@ function links_guard(string $location, string $username_account, string $sub_url
     return [];
 }
 
+function used_traffic_guard(array $sub): int
+{
+    $totalUsage = (int) ($sub['total_usage'] ?? 0);
+    $resetUsage = (int) ($sub['reset_usage'] ?? 0);
+    return max(0, $totalUsage - $resetUsage);
+}
+
 function status_guard(array $sub): string
 {
     if (isset($sub['enabled']) && !$sub['enabled']) {
@@ -207,8 +214,8 @@ function status_guard(array $sub): string
         return 'limited';
     }
     $limitUsage = (int) ($sub['limit_usage'] ?? 0);
-    $totalUsage = (int) ($sub['total_usage'] ?? 0);
-    if ($limitUsage > 0 && $totalUsage >= $limitUsage) {
+    $usedUsage = used_traffic_guard($sub);
+    if ($limitUsage > 0 && $usedUsage >= $limitUsage) {
         return 'limited';
     }
     return 'active';

@@ -119,7 +119,8 @@ class GuardPanelDriver extends BasePanelDriver
             'data_limit' => (int) ($sub['limit_usage'] ?? 0),
             'expire' => $expireTs,
             'online_at' => $onlineAt,
-            'used_traffic' => (int) ($sub['total_usage'] ?? 0),
+            'used_traffic' => used_traffic_guard($sub),
+            'lifetime_used_traffic' => (int) ($sub['total_usage'] ?? 0),
             'links' => links_guard($Get_Data_Panel['name_panel'], $sub['username'], $rawSubUrl),
             'subscription_url' => $invoice != false
                 ? "https://$domainhosts/sub/" . $invoice['id_invoice']
