@@ -179,7 +179,15 @@ if ($from_id != 0) {
         clearSelectCache('user');
         if ($welcomeGift > 0) {
             $giftFmt = number_format($welcomeGift);
-            sendmessage($from_id, "🎁 <b>هدیه عضویت!</b>\n\nبه ربات خوش آمدید 🎉\nمبلغ <b>{$giftFmt} تومان</b> هدیه عضویت به کیف پول شما واریز شد.", null, 'HTML');
+            $tgLangCode = strtolower(substr((string) ($update['message']['from']['language_code'] ?? $update['callback_query']['from']['language_code'] ?? ($setting['lang'] ?? 'fa')), 0, 2));
+            $welcomeGiftMsg = match ($tgLangCode) {
+                'en' => "🎁 <b>Welcome Gift!</b>\n\nWelcome to the bot 🎉\n<b>{$giftFmt}</b> welcome credit has been added to your wallet.",
+                'ar' => "🎁 <b>هدية الترحيب!</b>\n\nأهلاً بك في البوت 🎉\nتمت إضافة رصيد ترحيبي بقيمة <b>{$giftFmt}</b> إلى محفظتك.",
+                'ru' => "🎁 <b>Приветственный бонус!</b>\n\nДобро пожаловать 🎉\nНа ваш баланс зачислено <b>{$giftFmt}</b> в качестве подарка.",
+                'zh' => "🎁 <b>新用户见面礼！</b>\n\n欢迎加入 🎉\n已为您钱包充入 <b>{$giftFmt}</b> 欢迎赠送余额。",
+                default => "🎁 <b>هدیه عضویت!</b>\n\nبه ربات خوش آمدید 🎉\nمبلغ <b>{$giftFmt} تومان</b> هدیه عضویت به کیف پول شما واریز شد.",
+            };
+            sendmessage($from_id, $welcomeGiftMsg, null, 'HTML');
         }
     }
 }
@@ -4225,9 +4233,24 @@ if ($datain == "start" || $text == "start") {
     if (!in_array($from_id, $admin_ids)) {
         $qCheck = test_quota_check_user($pdo, (string) $from_id, (string) $marzban_list_get['name_panel'], (string) $marzban_list_get['code_panel'], $catRow);
         if (!$qCheck['allowed']) {
-            $limMsg = ($qCheck['limit'] === 0)
-                ? '⛔ دریافت اکانت تست برای این دسته‌بندی غیرفعال است.'
-                : "⚠️ سقف دریافت اکانت تست شما برای این بخش ({$qCheck['used']}/{$qCheck['limit']}) تکمیل شده است.";
+            $uLangQ = (string) ($user['lang'] ?? 'fa');
+            if ($qCheck['limit'] === 0) {
+                $limMsg = match ($uLangQ) {
+                    'en' => '⛔ Free test accounts are disabled for this category.',
+                    'ar' => '⛔ حسابات التجربة معطّلة لهذه الفئة.',
+                    'ru' => '⛔ Бесплатные тесты для этой категории отключены.',
+                    'zh' => '⛔ 该分类暂未开放免费测试账号。',
+                    default => '⛔ دریافت اکانت تست برای این دسته‌بندی غیرفعال است.',
+                };
+            } else {
+                $limMsg = match ($uLangQ) {
+                    'en' => "⚠️ You have reached your test account limit for this section ({$qCheck['used']}/{$qCheck['limit']}).",
+                    'ar' => "⚠️ لقد وصلت إلى الحد الأقصى لحسابات التجربة لهذا القسم ({$qCheck['used']}/{$qCheck['limit']}).",
+                    'ru' => "⚠️ Вы исчерпали лимит тестовых аккаунтов для этого раздела ({$qCheck['used']}/{$qCheck['limit']}).",
+                    'zh' => "⚠️ 您在此分类下的测试账号额度已用完（{$qCheck['used']}/{$qCheck['limit']}）。",
+                    default => "⚠️ سقف دریافت اکانت تست شما برای این بخش ({$qCheck['used']}/{$qCheck['limit']}) تکمیل شده است.",
+                };
+            }
             sendmessage($from_id, $limMsg, $keyboard_buy, 'HTML');
             return;
         }
@@ -4260,16 +4283,20 @@ if ($datain == "start" || $text == "start") {
         return;
     }
     $subLink = (string) ($dataoutput['subscription_url'] ?? '');
-    $text_test = "✅ <b>اکانت تست با موفقیت ایجاد شد</b>\n\n"
-        . "👤 نام کاربری: <code>{$username_ac}</code>\n"
-        . "📂 دسته‌بندی: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n"
-        . "⏳ مدت زمان: <b>{$testHours} ساعت</b>\n"
-        . "📊 حجم سرویس: <b>{$testMb} مگابایت</b>\n\n"
-        . "🔗 لینک اتصال:\n<code>" . htmlspecialchars($subLink, ENT_QUOTES, 'UTF-8') . "</code>";
+    $uLangC = (string) ($user['lang'] ?? 'fa');
+    $catRemarkSafe = htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8');
+    $subLinkSafe = htmlspecialchars($subLink, ENT_QUOTES, 'UTF-8');
+    $text_test = match ($uLangC) {
+        'en' => "✅ <b>Test Account Created Successfully</b>\n\n👤 Username: <code>{$username_ac}</code>\n📂 Category: <b>{$catRemarkSafe}</b>\n⏳ Duration: <b>{$testHours}h</b>\n📊 Volume: <b>{$testMb} MB</b>\n\n🔗 Subscription Link:\n<code>{$subLinkSafe}</code>",
+        'ar' => "✅ <b>تم إنشاء حساب التجربة بنجاح</b>\n\n👤 اسم المستخدم: <code>{$username_ac}</code>\n📂 الفئة: <b>{$catRemarkSafe}</b>\n⏳ المدة: <b>{$testHours} ساعة</b>\n📊 الحجم: <b>{$testMb} ميجابايت</b>\n\n🔗 رابط الاتصال:\n<code>{$subLinkSafe}</code>",
+        'ru' => "✅ <b>Тестовый аккаунт успешно создан</b>\n\n👤 Имя: <code>{$username_ac}</code>\n📂 Категория: <b>{$catRemarkSafe}</b>\n⏳ Срок: <b>{$testHours} ч.</b>\n📊 Трафик: <b>{$testMb} МБ</b>\n\n🔗 Ссылка подписки:\n<code>{$subLinkSafe}</code>",
+        'zh' => "✅ <b>免费测试账号创建成功</b>\n\n👤 用户名：<code>{$username_ac}</code>\n📂 分类：<b>{$catRemarkSafe}</b>\n⏳ 时长：<b>{$testHours} 小时</b>\n📊 流量：<b>{$testMb} MB</b>\n\n🔗 订阅链接：\n<code>{$subLinkSafe}</code>",
+        default => "✅ <b>اکانت تست با موفقیت ایجاد شد</b>\n\n👤 نام کاربری: <code>{$username_ac}</code>\n📂 دسته‌بندی: <b>{$catRemarkSafe}</b>\n⏳ مدت زمان: <b>{$testHours} ساعت</b>\n📊 حجم سرویس: <b>{$testMb} مگابایت</b>\n\n🔗 لینک اتصال:\n<code>{$subLinkSafe}</code>",
+    };
     $kbDone = json_encode([
         'inline_keyboard' => [
-            [['text' => '📚 مشاهده آموزش استفاده', 'callback_data' => 'helpbtn', 'style' => 'primary']],
-            [['text' => '🛍 خرید اشتراک اصلی', 'callback_data' => 'buy', 'style' => 'success']],
+            [['text' => match ($uLangC) { 'en' => '📚 View Setup Guide', 'ar' => '📚 عرض دليل الاستخدام', 'ru' => '📚 Инструкция по подключению', 'zh' => '📚 查看使用教程', default => '📚 مشاهده آموزش استفاده' }, 'callback_data' => 'helpbtn', 'style' => 'primary']],
+            [['text' => match ($uLangC) { 'en' => '🛍 Buy Full Subscription', 'ar' => '🛍 شراء اشتراك كامل', 'ru' => '🛍 Купить полную подписку', 'zh' => '🛍 购买正式套餐', default => '🛍 خرید اشتراک اصلی' }, 'callback_data' => 'buy', 'style' => 'success']],
         ],
     ], JSON_UNESCAPED_UNICODE);
     if ($subLink !== '' && function_exists('generateQRCode')) {
@@ -4414,9 +4441,24 @@ if ($datain == "start" || $text == "start") {
     if (!in_array($from_id, $admin_ids)) {
         $qPanelCheck = test_quota_check_user($pdo, (string) $from_id, (string) $marzban_list_get['name_panel'], (string) $marzban_list_get['code_panel'], null);
         if (!$qPanelCheck['allowed']) {
-            $limMsg = ($qPanelCheck['limit'] === 0)
-                ? '⛔ دریافت اکانت تست برای این سرویس غیرفعال است.'
-                : "⚠️ سقف دریافت اکانت تست شما برای این سرویس ({$qPanelCheck['used']}/{$qPanelCheck['limit']}) تکمیل شده است.";
+            $uLangQ = (string) ($user['lang'] ?? 'fa');
+            if ($qPanelCheck['limit'] === 0) {
+                $limMsg = match ($uLangQ) {
+                    'en' => '⛔ Free test accounts are disabled for this service.',
+                    'ar' => '⛔ حسابات التجربة معطّلة لهذه الخدمة.',
+                    'ru' => '⛔ Бесплатные тесты для этого сервиса отключены.',
+                    'zh' => '⛔ 该服务暂未开放免费测试账号。',
+                    default => '⛔ دریافت اکانت تست برای این سرویس غیرفعال است.',
+                };
+            } else {
+                $limMsg = match ($uLangQ) {
+                    'en' => "⚠️ You have reached your test account limit for this service ({$qPanelCheck['used']}/{$qPanelCheck['limit']}).",
+                    'ar' => "⚠️ لقد وصلت إلى الحد الأقصى لحسابات التجربة لهذه الخدمة ({$qPanelCheck['used']}/{$qPanelCheck['limit']}).",
+                    'ru' => "⚠️ Вы исчерпали лимит тестовых аккаунтов для этого сервиса ({$qPanelCheck['used']}/{$qPanelCheck['limit']}).",
+                    'zh' => "⚠️ 您在该服务下的测试账号额度已用完（{$qPanelCheck['used']}/{$qPanelCheck['limit']}）。",
+                    default => "⚠️ سقف دریافت اکانت تست شما برای این سرویس ({$qPanelCheck['used']}/{$qPanelCheck['limit']}) تکمیل شده است.",
+                };
+            }
             sendmessage($from_id, $limMsg, $keyboard_buy, 'HTML');
             return;
         }

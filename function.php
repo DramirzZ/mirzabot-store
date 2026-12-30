@@ -1715,12 +1715,17 @@ function refundQueuedOrder(string $order_id): bool
     if ($refundAmount > 0 && $uid !== '') {
         addBalance($uid, $refundAmount);
         $fmt = number_format($refundAmount);
-        sendmessage(
-            $uid,
-            "⚠️ <b>بازگشت خودکار مبلغ سفارش معوق</b>\n\nمتأسفانه سرور مقصد به مدت طولانی در دسترس نبود. مبلغ <b>{$fmt} تومان</b> بابت سفارش <code>" . htmlspecialchars($order_id, ENT_QUOTES, 'UTF-8') . "</code> به‌صورت کامل به کیف پول شما برگشت داده شد.",
-            null,
-            'HTML'
-        );
+        $safeOrderId = htmlspecialchars($order_id, ENT_QUOTES, 'UTF-8');
+        $uRowR = select("user", "lang", "id", $uid, "select");
+        $uLangR = is_array($uRowR) && !empty($uRowR['lang']) ? (string) $uRowR['lang'] : 'fa';
+        $refMsg = match ($uLangR) {
+            'en' => "⚠️ <b>Automatic Refund for Queued Order</b>\n\nUnfortunately, the target server remained unreachable for an extended period. The full amount of <b>{$fmt}</b> for order <code>{$safeOrderId}</code> has been refunded to your wallet.",
+            'ar' => "⚠️ <b>استرداد تلقائي للطلب المعلّق</b>\n\nللأسف تعذّر الوصول إلى الخادم لفترة طويلة. تم إرجاع كامل مبلغ <b>{$fmt}</b> للطلب <code>{$safeOrderId}</code> إلى محفظتك.",
+            'ru' => "⚠️ <b>Автовозврат по отложенному заказу</b>\n\nК сожалению, сервер оставался недоступен слишком долго. Полная сумма <b>{$fmt}</b> по заказу <code>{$safeOrderId}</code> возвращена на ваш баланс.",
+            'zh' => "⚠️ <b>排队订单自动退款通知</b>\n\n抱歉，目标服务器长时间无法连接。订单 <code>{$safeOrderId}</code> 的全额款项 <b>{$fmt}</b> 已自动退回至您的钱包余额。",
+            default => "⚠️ <b>بازگشت خودکار مبلغ سفارش معوق</b>\n\nمتأسفانه سرور مقصد به مدت طولانی در دسترس نبود. مبلغ <b>{$fmt} تومان</b> بابت سفارش <code>{$safeOrderId}</code> به‌صورت کامل به کیف پول شما برگشت داده شد.",
+        };
+        sendmessage($uid, $refMsg, null, 'HTML');
     }
     markPaymentDeliveryStatus($order_id, 'refunded', true);
     return true;

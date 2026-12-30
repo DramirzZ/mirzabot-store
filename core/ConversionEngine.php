@@ -77,6 +77,248 @@ function conversion_min_plan_price(PDO $pdo): int
     return $cached;
 }
 
+/**
+ * 5-language dictionary (fa, en, ar, ru, zh) for automated conversion, win-back & survey nudges.
+ */
+function conversion_t(string $key, ?string $lang = 'fa', array $vars = []): string
+{
+    $l = strtolower(trim((string) $lang));
+    if (!in_array($l, ['fa', 'en', 'ar', 'ru', 'zh'], true)) {
+        $l = 'fa';
+    }
+    static $dict = [
+        'abandoned_msg' => [
+            'fa' => "سلام رفیق 👋\n\nدیدم سفارشت تا مرحله پرداخت رفته ولی کامل نشده. اگر وسط پرداخت یا کارت‌به‌کارت به مشکلی خوردی بگو سریع برات حلش کنم، یا از دکمه پایین راحت ادامه بده 👇",
+            'en' => "Hi there 👋\n\nIt looks like your order reached checkout but wasn't completed. If you ran into any issue during payment, tap Support and we'll help right away — or continue directly below 👇",
+            'ar' => "مرحباً 👋\n\nلاحظنا أن طلبك وصل لمرحلة الدفع ولم يكتمل. إذا واجهت أي مشكلة أثناء الدفع تواصل معنا وسنساعدك فوراً، أو أكمل الشراء من الزر بالأسفل 👇",
+            'ru' => "Привет 👋\n\nПохоже, ваш заказ дошёл до оплаты, но не был завершён. Если возникла проблема — напишите в поддержку, мы быстро поможем, или продолжите оформление ниже 👇",
+            'zh' => "你好 👋\n\n看到您的订单已进入支付步骤但尚未完成。如在支付过程中遇到问题，可点击下方客服按钮获得帮助，或直接继续完成购买 👇",
+        ],
+        'btn_continue_buy' => [
+            'fa' => '🛒 ادامه خرید اشتراک',
+            'en' => '🛒 Continue Purchase',
+            'ar' => '🛒 متابعة الشراء',
+            'ru' => '🛒 Продолжить покупку',
+            'zh' => '🛒 继续购买订阅',
+        ],
+        'btn_support' => [
+            'fa' => '💬 پیام به پشتیبانی',
+            'en' => '💬 Contact Support',
+            'ar' => '💬 تواصل مع الدعم',
+            'ru' => '💬 Написать в поддержку',
+            'zh' => '💬 联系客服',
+        ],
+        'test1_bal' => [
+            'fa' => "\nتازه <b>{bal} تومان</b> هم هنوز توی کیف‌پولت داری که خودش از مبلغ کم میشه!",
+            'en' => "\nPlus you still have <b>{bal}</b> in your wallet balance that will be deducted automatically!",
+            'ar' => "\nولديك أيضاً رصيد <b>{bal}</b> في محفظتك يُخصم تلقائياً عند الشراء!",
+            'ru' => "\nК тому же у вас на балансе есть <b>{bal}</b> — они спишутся автоматически!",
+            'zh' => "\n此外您钱包里还有 <b>{bal}</b> 余额，下单时会自动抵扣！",
+        ],
+        'test1_code' => [
+            'fa' => "\n\n🎁 کد تخفیف اختصاصی <b>{pct}٪</b> (اعتبار ۲۴ ساعته):\n<code>{code}</code>",
+            'en' => "\n\n🎁 Personal <b>{pct}%</b> discount code (valid 24h):\n<code>{code}</code>",
+            'ar' => "\n\n🎁 كود خصم خاص <b>{pct}%</b> (صالح لـ 24 ساعة):\n<code>{code}</code>",
+            'ru' => "\n\n🎁 Персональный промокод <b>{pct}%</b> (действует 24ч):\n<code>{code}</code>",
+            'zh' => "\n\n🎁 专属 <b>{pct}%</b> 优惠码（24小时有效）：\n<code>{code}</code>",
+        ],
+        'test1_msg' => [
+            'fa' => "سلام 👋\n\nاکانت تستت روی نتت چطور بود؟ اگر سرعت و وصل‌شدنش اوکی بود، همین الان می‌تونی سرویس اصلی بگیری.{balLine}{codeLine}\n\nبعد از خرید هم یک <b>جعبه پاداش بدون باخت</b> (حجم اضافه، کد تخفیف یا اعتبار) برات باز میشه 🎁\nاگر هم هر مشکلی توی اتصال داشتی دکمه پایین رو بزن سریع کمکت کنیم 👇",
+            'en' => "Hi 👋\n\nHow did your free test account perform? If you liked the speed and stability, you can upgrade to a full plan right now.{balLine}{codeLine}\n\nEvery purchase also unlocks a <b>no-lose reward box</b> (bonus GB, discount code, or wallet credit) 🎁\nNeed help connecting? Tap Support below 👇",
+            'ar' => "مرحباً 👋\n\nكيف كانت تجربة الحساب المجاني؟ إذا أعجبتك السرعة والاستقرار، يمكنك تفعيل الاشتراك الكامل الآن.{balLine}{codeLine}\n\nمع كل عملية شراء يُفتح لك <b>صندوق مكافأة مضمون</b> 🎁\nوإذا واجهت مشكلة بالاتصال اضغط الدعم بالأسفل 👇",
+            'ru' => "Привет 👋\n\nКак показал себя тестовый аккаунт? Если скорость и стабильность понравились, можно оформить полную подписку прямо сейчас.{balLine}{codeLine}\n\nПосле каждой покупки открывается <b>беспроигрышная бонус-коробка</b> 🎁\nЕсли возникли трудности с подключением — нажмите кнопку ниже 👇",
+            'zh' => "你好 👋\n\n免费测试账号体验如何？如果速度和稳定性满意，现在即可升级正式套餐。{balLine}{codeLine}\n\n每次购买后还将解锁一个<b>必中奖励盲盒</b> 🎁\n如连接遇到问题，点击下方按钮即可获得帮助 👇",
+        ],
+        'btn_buy_disc' => [
+            'fa' => '🛒 خرید با {pct}٪ تخفیف',
+            'en' => '🛒 Buy with {pct}% Off',
+            'ar' => '🛒 شراء بخصم {pct}%',
+            'ru' => '🛒 Купить со скидкой {pct}%',
+            'zh' => '🛒 享 {pct}% 折扣购买',
+        ],
+        'btn_conn_help' => [
+            'fa' => '🛠 مشکل اتصال داشتم',
+            'en' => '🛠 Connection Issue',
+            'ar' => '🛠 واجهت مشكلة بالاتصال',
+            'ru' => '🛠 Проблема с подключением',
+            'zh' => '🛠 连接遇到问题',
+        ],
+        'test2_price_bal' => [
+            'fa' => "\nبا <b>{bal} تومان</b> موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>{eff} تومان</b> درمیاد!",
+            'en' => "\nWith your <b>{bal}</b> wallet balance + this discount, the entry plan comes down to around <b>{eff}</b>!",
+            'ar' => "\nمع رصيد محفظتك <b>{bal}</b> + هذا الخصم، ستصل تكلفة أرخص باقة إلى حوالي <b>{eff}</b>!",
+            'ru' => "\nС вашим балансом <b>{bal}</b> и этой скидкой стартовый тариф обойдётся примерно в <b>{eff}</b>!",
+            'zh' => "\n叠加您的钱包余额 <b>{bal}</b> 和本次折扣，入门套餐最低仅需约 <b>{eff}</b>！",
+        ],
+        'test2_price_min' => [
+            'fa' => "\nپلن‌ها از <b>{min} تومان</b> شروع میشن و با این کد خیلی ارزون‌تر برات درمیاد!",
+            'en' => "\nPlans start from <b>{min}</b> and get even cheaper with this code!",
+            'ar' => "\nتبدأ الباقات من <b>{min}</b> وتصبح أوفر بكثير مع هذا الكود!",
+            'ru' => "\nТарифы начинаются от <b>{min}</b>, а с этим промокодом выйдет ещё выгоднее!",
+            'zh' => "\n套餐低至 <b>{min}</b> 起，使用此优惠码更划算！",
+        ],
+        'test2_bal_only' => [
+            'fa' => "\nتازه <b>{bal} تومان</b> هم توی کیف‌پولت داری که از مبلغ کم میشه!",
+            'en' => "\nYou also have <b>{bal}</b> in your wallet that reduces your total!",
+            'ar' => "\nلديك أيضاً <b>{bal}</b> في محفظتك يُخصم من المبلغ!",
+            'ru' => "\nУ вас также есть <b>{bal}</b> на балансе кошелька!",
+            'zh' => "\n您钱包里还有 <b>{bal}</b> 余额可直接抵扣！",
+        ],
+        'test2_code' => [
+            'fa' => "\n\n🔥 کد تخفیف ویژه <b>{pct}٪</b> (آخرین فرصت — ۲۴ ساعته):\n<code>{code}</code>",
+            'en' => "\n\n🔥 Special <b>{pct}%</b> discount code (last chance — 24h):\n<code>{code}</code>",
+            'ar' => "\n\n🔥 كود خصم خاص <b>{pct}%</b> (الفرصة الأخيرة — 24 ساعة):\n<code>{code}</code>",
+            'ru' => "\n\n🔥 Спецпромокод <b>{pct}%</b> (последний шанс — 24ч):\n<code>{code}</code>",
+            'zh' => "\n\n🔥 限时专属 <b>{pct}%</b> 优惠码（最后机会 · 24小时有效）：\n<code>{code}</code>",
+        ],
+        'test2_msg' => [
+            'fa' => "سلام رفیق 👋\n\nمهلت اکانت تستت تموم شد! اگر سرعتش به دلت نشست، برات یه پیشنهاد بهتر گذاشتم تا اولین سرویست رو خیلی ارزون‌تر بگیری:{priceLine}{codeLine}\n\nفقط کافیه روی دکمه پایین بزنی 👇",
+            'en' => "Hi again 👋\n\nYour free test has ended! If you enjoyed the speed, here's an even better deal for your first subscription:{priceLine}{codeLine}\n\nTap below to get started 👇",
+            'ar' => "مرحباً مجدداً 👋\n\nانتهت صلاحية حساب التجربة! إذا أعجبتك السرعة، جهّزنا لك عرضاً أفضل لاشتراكك الأول:{priceLine}{codeLine}\n\nاضغط بالأسفل للبدء 👇",
+            'ru' => "Привет снова 👋\n\nСрок тестового аккаунта истёк! Если скорость понравилась, вот ещё более выгодное предложение на первую покупку:{priceLine}{codeLine}\n\nПросто нажмите кнопку ниже 👇",
+            'zh' => "你好 👋\n\n您的免费测试账号已到期！如果对速度满意，为您准备了更优惠的首单专属福利：{priceLine}{codeLine}\n\n点击下方按钮立即开通 👇",
+        ],
+        'btn_buy_special' => [
+            'fa' => '⚡ خرید با {pct}٪ تخفیف ویژه',
+            'en' => '⚡ Buy with {pct}% Special Off',
+            'ar' => '⚡ شراء بخصم خاص {pct}%',
+            'ru' => '⚡ Купить со скидкой {pct}%',
+            'zh' => '⚡ 享 {pct}% 特惠购买',
+        ],
+        'btn_question' => [
+            'fa' => '💬 سوال یا مشکل دارم',
+            'en' => '💬 Question / Support',
+            'ar' => '💬 لدي سؤال أو مشكلة',
+            'ru' => '💬 Есть вопрос / Поддержка',
+            'zh' => '💬 咨询客服',
+        ],
+        'win1_bal' => [
+            'fa' => "\n💰 ضمناً <b>{bal} تومان</b> اعتبار هم توی کیف‌پولت داری.",
+            'en' => "\n💰 You also have <b>{bal}</b> available in your wallet balance.",
+            'ar' => "\n💰 ولديك أيضاً رصيد <b>{bal}</b> في محفظتك.",
+            'ru' => "\n💰 Также на вашем балансе есть <b>{bal}</b>.",
+            'zh' => "\n💰 另外您的钱包里还有 <b>{bal}</b> 余额可用。",
+        ],
+        'win1_code' => [
+            'fa' => "\n\n🎁 کد تخفیف اختصاصی <b>{pct}٪</b> تمدید/خرید (تا ۴۸ ساعت):\n<code>{code}</code>",
+            'en' => "\n\n🎁 Personal <b>{pct}%</b> renewal/purchase code (valid 48h):\n<code>{code}</code>",
+            'ar' => "\n\n🎁 كود خصم خاص <b>{pct}%</b> للتجديد أو الشراء (48 ساعة):\n<code>{code}</code>",
+            'ru' => "\n\n🎁 Персональный промокод <b>{pct}%</b> на продление/покупку (48ч):\n<code>{code}</code>",
+            'zh' => "\n\n🎁 专属 <b>{pct}%</b> 续费/购买优惠码（48小时有效）：\n<code>{code}</code>",
+        ],
+        'win1_msg' => [
+            'fa' => "سلام رفیق 👋\n\nدیدم سرویست تموم شده و هنوز تمدیدش نکردی! توی این مدت سرورها و سرعت سرویس‌ها بهتر شده و بعد از هر خرید هم جعبه پاداش بدون باخت برات باز میشه.{balLine}{codeLine}\n\nهم می‌تونی همون سرویس قبلیت رو تمدید کنی و هم سرویس جدید بگیری 👇",
+            'en' => "Hi 👋\n\nWe noticed your subscription ended and hasn't been renewed yet! Servers and speeds have been upgraded, and every order unlocks a no-lose reward box.{balLine}{codeLine}\n\nRenew your existing service or pick a new plan below 👇",
+            'ar' => "مرحباً 👋\n\nلاحظنا أن اشتراكك انتهى ولم يتم تجديده بعد! قمنا بتحسين الخوادم والسرعة ومع كل طلب تحصل على صندوق مكافأة مضمون.{balLine}{codeLine}\n\nيمكنك تجديد خدمتك السابقة أو شراء باقة جديدة من الأسفل 👇",
+            'ru' => "Привет 👋\n\nЗаметили, что ваша подписка закончилась и ещё не продлена! Мы улучшили серверы и скорость, а после каждого заказа открывается беспроигрышная бонус-коробка.{balLine}{codeLine}\n\nПродлите прошлый сервис или выберите новый ниже 👇",
+            'zh' => "你好 👋\n\n看到您的订阅已到期尚未续费！近期服务器和速度均已优化，且每笔订单都会解锁必中奖励盲盒。{balLine}{codeLine}\n\n点击下方即可直接续费或选购新套餐 👇",
+        ],
+        'btn_renew_disc' => [
+            'fa' => '🔄 تمدید با {pct}٪ تخفیف',
+            'en' => '🔄 Renew with {pct}% Off',
+            'ar' => '🔄 تجديد بخصم {pct}%',
+            'ru' => '🔄 Продлить со скидкой {pct}%',
+            'zh' => '🔄 享 {pct}% 折扣续费',
+        ],
+        'btn_buy_new' => [
+            'fa' => '🛒 خرید سرویس جدید',
+            'en' => '🛒 Buy New Plan',
+            'ar' => '🛒 شراء باقة جديدة',
+            'ru' => '🛒 Купить новый тариф',
+            'zh' => '🛒 购买新套餐',
+        ],
+        'win2_code' => [
+            'fa' => "\n\n🔥 کد تخفیف ویژه بازگشت <b>{pct}٪</b> (تا ۴۸ ساعت):\n<code>{code}</code>",
+            'en' => "\n\n🔥 Special <b>{pct}%</b> welcome-back code (valid 48h):\n<code>{code}</code>",
+            'ar' => "\n\n🔥 كود خصم العودة الخاص <b>{pct}%</b> (48 ساعة):\n<code>{code}</code>",
+            'ru' => "\n\n🔥 Промокод возвращения <b>{pct}%</b> (48ч):\n<code>{code}</code>",
+            'zh' => "\n\n🔥 回归专属 <b>{pct}%</b> 优惠码（48小时有效）：\n<code>{code}</code>",
+        ],
+        'win2_msg' => [
+            'fa' => "دلمون برات تنگ شده رفیق 👋\n\nبه عنوان مشتری قبلی ما، یه کد تخفیف <b>{pct}٪</b> مخصوص بازگشت برات فعال کردیم که هم روی تمدید سرویس قبلی و هم روی خرید سرویس جدید کار می‌کنه!{codeLine}\n\nبعد از خرید هم جعبه پاداش هدیه برات باز میشه 🎁👇",
+            'en' => "We miss you 👋\n\nAs a returning customer, we've activated a special <b>{pct}%</b> comeback code valid on both renewals and new plans!{codeLine}\n\nPlus you'll unlock a reward box right after purchase 🎁👇",
+            'ar' => "اشتقنا لك 👋\n\nبصفتك عميلنا السابق، فعّلنا لك كود خصم عودة خاص بنسبة <b>{pct}%</b> صالح للتجديد أو الشراء الجديد!{codeLine}\n\nوستحصل بعد الشراء على صندوق مكافأة هدية 🎁👇",
+            'ru' => "Мы скучали 👋\n\nКак нашему клиенту, мы активировали для вас спецкод <b>{pct}%</b> на возвращение — действует и на продление, и на новый тариф!{codeLine}\n\nПосле покупки вас ждёт бонус-коробка 🎁👇",
+            'zh' => "好久不见 👋\n\n作为老客户，我们为您激活了专属 <b>{pct}%</b> 回归优惠码，续费与新购均可使用！{codeLine}\n\n下单后还将解锁惊喜奖励盲盒 🎁👇",
+        ],
+        'btn_view_plans' => [
+            'fa' => '🛒 مشاهده پلن‌ها و خرید',
+            'en' => '🛒 View Plans',
+            'ar' => '🛒 عرض الباقات',
+            'ru' => '🛒 Смотреть тарифы',
+            'zh' => '🛒 查看套餐',
+        ],
+        'btn_view_plans_from' => [
+            'fa' => '🛒 مشاهده پلن‌ها (از {min} ت)',
+            'en' => '🛒 View Plans (from {min})',
+            'ar' => '🛒 عرض الباقات (من {min})',
+            'ru' => '🛒 Тарифы (от {min})',
+            'zh' => '🛒 查看套餐（{min} 起）',
+        ],
+        'btn_free_test' => [
+            'fa' => '🎁 دریافت تست رایگان',
+            'en' => '🎁 Get Free Test',
+            'ar' => '🎁 احصل على تجربة مجانية',
+            'ru' => '🎁 Получить бесплатный тест',
+            'zh' => '🎁 领取免费测试',
+        ],
+        'wallet_msg' => [
+            'fa' => "سلام 👋\n\nخواستم یادآوری کنم <b>{bal} تومان</b> اعتبار هدیه توی کیف‌پولت مونده و هنوز ازش استفاده نکردی!\n\nاول می‌تونی رایگان تست بگیری سرعتش رو روی نتت ببینی، اگر خوشت اومد با همین اعتبار کیف‌پولت سرویس برات خیلی ارزون‌تر درمیاد 👇",
+            'en' => "Hi 👋\n\nQuick reminder: you still have <b>{bal}</b> unused credit sitting in your wallet!\n\nYou can try a free test first to check the speed, and then use your wallet credit to get a plan for much less 👇",
+            'ar' => "مرحباً 👋\n\nتذكير سريع: لا يزال لديك رصيد هدية بقيمة <b>{bal}</b> في محفظتك لم تستخدمه بعد!\n\nيمكنك تجربة الخدمة مجاناً أولاً، ثم استخدام رصيدك للحصول على اشتراك بسعر أقل 👇",
+            'ru' => "Привет 👋\n\nНапоминаем: у вас на балансе всё ещё лежит неиспользованный бонус <b>{bal}</b>!\n\nСначала можно бесплатно протестировать скорость, а затем оплатить подписку намного выгоднее 👇",
+            'zh' => "你好 👋\n\n温馨提醒：您的钱包里还有 <b>{bal}</b> 赠送余额尚未使用！\n\n您可以先领取免费测试体验速度，满意后直接用钱包余额抵扣购买 👇",
+        ],
+        'first_code' => [
+            'fa' => "\n\n🎁 کد تخفیف <b>{pct}٪</b> خرید اول (اعتبار ۲۴ ساعته):\n<code>{code}</code>",
+            'en' => "\n\n🎁 First-order <b>{pct}%</b> discount code (valid 24h):\n<code>{code}</code>",
+            'ar' => "\n\n🎁 كود خصم <b>{pct}%</b> لأول شراء (صالح لـ 24 ساعة):\n<code>{code}</code>",
+            'ru' => "\n\n🎁 Промокод <b>{pct}%</b> на первую покупку (24ч):\n<code>{code}</code>",
+            'zh' => "\n\n🎁 首单专属 <b>{pct}%</b> 优惠码（24小时有效）：\n<code>{code}</code>",
+        ],
+        'first_price_hint' => [
+            'fa' => "\nبا موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>{eff} تومان</b> درمیاد!",
+            'en' => "\nWith your wallet balance + this code, the starter plan is only around <b>{eff}</b>!",
+            'ar' => "\nمع رصيد محفظتك + هذا الكود، ستكون أرخص باقة بحوالي <b>{eff}</b> فقط!",
+            'ru' => "\nС балансом кошелька и этим кодом стартовый тариф выйдет около <b>{eff}</b>!",
+            'zh' => "\n叠加钱包余额与优惠码，入门套餐仅需约 <b>{eff}</b>！",
+        ],
+        'first_msg' => [
+            'fa' => "یه هدیه کوچیک برای اولین خریدت گذاشتم 👇{codeLine}{priceHint}\n\nبعد از خرید هم یه جعبه پاداش بدون باخت برات باز میشه 🎁",
+            'en' => "Here's a little gift for your first order 👇{codeLine}{priceHint}\n\nEvery purchase also unlocks a no-lose reward box 🎁",
+            'ar' => "هدية صغيرة لأول عملية شراء لك 👇{codeLine}{priceHint}\n\nوبعد الشراء يُفتح لك صندوق مكافأة مضمون 🎁",
+            'ru' => "Небольшой подарок на вашу первую покупку 👇{codeLine}{priceHint}\n\nПосле покупки откроется беспроигрышная бонус-коробка 🎁",
+            'zh' => "送您一份首单小礼物 👇{codeLine}{priceHint}\n\n购买后还可开启必中奖励盲盒 🎁",
+        ],
+        'survey_test_msg' => [
+            'fa' => "سلام 👋\n\nیه ثانیه وقت بذار بگو سرعت <b>اکانت تست ({svc})</b> روی اینترنتت چطور بود؟\nرأی تو مستقیم روی <b>گواهی کیفیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:",
+            'en' => "Hi 👋\n\nTake 1 second to rate the speed of your <b>test account ({svc})</b> on your network!\nYour vote updates the live <b>SLA Quality Certificate</b> 👇\n\nFirst, choose your ISP:",
+            'ar' => "مرحباً 👋\n\nقيّم في ثانية واحدة سرعة <b>حساب التجربة ({svc})</b> على شبكتك!\nتصويتك يُسجَّل مباشرة في <b>شهادة جودة SLA</b> 👇\n\nاختر مزود الإنترنت أولاً:",
+            'ru' => "Привет 👋\n\nОцените за 1 секунду скорость <b>тестового аккаунта ({svc})</b> на вашей сети!\nВаш голос сразу попадёт в <b>сертификат качества SLA</b> 👇\n\nСначала выберите оператора:",
+            'zh' => "你好 👋\n\n花 1 秒评价一下<b>测试账号（{svc}）</b>在您网络下的速度吧！\n您的评分将直接计入实时 <b>SLA 质量证书</b> 👇\n\n请先选择您的运营商：",
+        ],
+        'survey_paid_msg' => [
+            'fa' => "سلام رفیق 👋\n\nالان که با سرویس <b>{svc}</b> کار کردی، سرعت و پایداریش روی اینترنتت چطوره؟\nرأی تو مستقیم روی <b>گواهی شفافیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:",
+            'en' => "Hi 👋\n\nNow that you've used <b>{svc}</b>, how is its speed and stability on your connection?\nYour vote directly updates the live <b>SLA Transparency Certificate</b> 👇\n\nFirst, select your ISP:",
+            'ar' => "مرحباً 👋\n\nبعد استخدامك لخدمة <b>{svc}</b>، كيف ترى سرعتها واستقرارها؟\nتصويتك يُحدّث مباشرة <b>شهادة شفافية SLA</b> 👇\n\nاختر مزود الإنترنت أولاً:",
+            'ru' => "Привет 👋\n\nВы уже попользовались сервисом <b>{svc}</b> — как вам скорость и стабильность?\nВаш голос сразу обновит <b>сертификат прозрачности SLA</b> 👇\n\nСначала выберите оператора:",
+            'zh' => "你好 👋\n\n使用 <b>{svc}</b> 一段时间后，速度和稳定性如何？\n您的评分将直接更新实时 <b>SLA 透明证书</b> 👇\n\n请先选择您的运营商：",
+        ],
+        'isp_other' => [
+            'fa' => '🌐 سایر',
+            'en' => '🌐 Other',
+            'ar' => '🌐 أخرى',
+            'ru' => '🌐 Другой',
+            'zh' => '🌐 其他',
+        ],
+    ];
+    $text = $dict[$key][$l] ?? $dict[$key]['fa'] ?? $key;
+    foreach ($vars as $k => $v) {
+        $text = str_replace('{' . $k . '}', (string) $v, $text);
+    }
+    return $text;
+}
+
 function conversion_create_personal_code(PDO $pdo, string $prefix, int $pct, int $ttlHours): string
 {
     $pct = max(5, min(50, $pct));
@@ -280,7 +522,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 6);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT DISTINCT p.id_user
+            SELECT p.id_user, MAX(u.lang) AS u_lang
             FROM payment_report p
             INNER JOIN user u ON u.id = p.id_user
             WHERE u.User_Status = 'Active'
@@ -289,24 +531,26 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
               AND CAST(p.time AS UNSIGNED) BETWEEN ? AND ?
               AND NOT EXISTS (SELECT 1 FROM invoice i WHERE i.id_user = p.id_user AND i.price_product > 0 AND CAST(i.time_sell AS UNSIGNED) >= CAST(p.time AS UNSIGNED))
               AND NOT EXISTS (SELECT 1 FROM conversion_nudges n WHERE n.user_id = p.id_user AND n.stage = 'abandoned_pay')
-            ORDER BY CAST(p.time AS UNSIGNED) DESC
+            GROUP BY p.id_user
+            ORDER BY MAX(CAST(p.time AS UNSIGNED)) DESC
             LIMIT 40
         ");
         $st->bindValue(1, $now - (48 * 3600), PDO::PARAM_INT);
         $st->bindValue(2, $now - 1800, PDO::PARAM_INT);
         $st->execute();
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
             if ($remaining <= 0 || $stageSent >= $stageCap) {
                 break;
             }
-            $uid = (string) $uid;
+            $uid = (string) $row['id_user'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
-            $msg = "سلام رفیق 👋\n\nدیدم سفارشت تا مرحله پرداخت رفته ولی کامل نشده. اگر وسط پرداخت یا کارت‌به‌کارت به مشکلی خوردی بگو سریع برات حلش کنم، یا از دکمه پایین راحت ادامه بده 👇";
+            $msg = conversion_t('abandoned_msg', $uLang);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => '🛒 ادامه خرید اشتراک', 'callback_data' => 'buy', 'style' => 'success']],
-                [['text' => '💬 پیام به پشتیبانی', 'callback_data' => 'support', 'style' => 'primary']],
+                [['text' => conversion_t('btn_continue_buy', $uLang), 'callback_data' => 'buy', 'style' => 'success']],
+                [['text' => conversion_t('btn_support', $uLang), 'callback_data' => 'support', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'abandoned_pay', $msg, $kb)) {
                 $stageSent++;
@@ -319,7 +563,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 8);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT t.id_user, MAX(CAST(t.time_sell AS UNSIGNED)) AS last_test, u.Balance
+            SELECT t.id_user, MAX(CAST(t.time_sell AS UNSIGNED)) AS last_test, u.Balance, u.lang AS u_lang
             FROM invoice t
             INNER JOIN user u ON u.id = t.id_user
             WHERE u.User_Status = 'Active'
@@ -329,7 +573,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
               AND CAST(t.time_sell AS UNSIGNED) <= ?
               AND NOT EXISTS (SELECT 1 FROM invoice p WHERE p.id_user = t.id_user AND p.price_product > 0 AND p.Status NOT IN ('unpaid','Unsuccessful'))
               AND NOT EXISTS (SELECT 1 FROM conversion_nudges n WHERE n.user_id = t.id_user AND n.stage = 'test_to_paid')
-            GROUP BY t.id_user, u.Balance
+            GROUP BY t.id_user, u.Balance, u.lang
             ORDER BY last_test DESC
             LIMIT 45
         ");
@@ -340,17 +584,18 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['id_user'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
             $code = conversion_create_personal_code($pdo, 'CVT', $pctTest, 24);
             $bal = (int) ($row['Balance'] ?? 0);
-            $balLine = $bal >= 5000 ? "\nتازه <b>" . number_format($bal) . " تومان</b> هم هنوز توی کیف‌پولت داری که خودش از مبلغ کم میشه!" : '';
-            $codeLine = $code !== '' ? "\n\n🎁 کد تخفیف اختصاصی <b>{$pctTest}٪</b> (اعتبار ۲۴ ساعته):\n<code>{$code}</code>" : '';
-            $msg = "سلام 👋\n\nاکانت تستت روی نتت چطور بود؟ اگر سرعت و وصل‌شدنش اوکی بود، همین الان می‌تونی سرویس اصلی بگیری.{$balLine}{$codeLine}\n\nبعد از خرید هم یک <b>جعبه پاداش بدون باخت</b> (حجم اضافه، کد تخفیف یا اعتبار) برات باز میشه 🎁\nاگر هم هر مشکلی توی اتصال داشتی دکمه پایین رو بزن سریع کمکت کنیم 👇";
+            $balLine = $bal >= 5000 ? conversion_t('test1_bal', $uLang, ['bal' => number_format($bal)]) : '';
+            $codeLine = $code !== '' ? conversion_t('test1_code', $uLang, ['pct' => $pctTest, 'code' => $code]) : '';
+            $msg = conversion_t('test1_msg', $uLang, ['balLine' => $balLine, 'codeLine' => $codeLine]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => "🛒 خرید با {$pctTest}٪ تخفیف", 'callback_data' => 'buy', 'style' => 'success']],
-                [['text' => '🛠 مشکل اتصال داشتم', 'callback_data' => 'support', 'style' => 'primary']],
+                [['text' => conversion_t('btn_buy_disc', $uLang, ['pct' => $pctTest]), 'callback_data' => 'buy', 'style' => 'success']],
+                [['text' => conversion_t('btn_conn_help', $uLang), 'callback_data' => 'support', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'test_to_paid', $msg, $kb, $code, $pctTest)) {
                 $stageSent++;
@@ -363,7 +608,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 6);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT n.user_id, u.Balance
+            SELECT n.user_id, u.Balance, u.lang AS u_lang
             FROM conversion_nudges n
             INNER JOIN user u ON u.id = n.user_id
             WHERE n.stage = 'test_to_paid'
@@ -383,6 +628,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['user_id'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
@@ -391,17 +637,17 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             $minPlan = conversion_min_plan_price($pdo);
             if ($minPlan > 0 && $bal >= 5000) {
                 $eff = max(0, (int) round($minPlan * (100 - $pctTest2) / 100) - $bal);
-                $priceLine = "\nبا <b>" . number_format($bal) . " تومان</b> موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>" . number_format($eff) . " تومان</b> درمیاد!";
+                $priceLine = conversion_t('test2_price_bal', $uLang, ['bal' => number_format($bal), 'eff' => number_format($eff)]);
             } elseif ($minPlan > 0) {
-                $priceLine = "\nپلن‌ها از <b>" . number_format($minPlan) . " تومان</b> شروع میشن و با این کد خیلی ارزون‌تر برات درمیاد!";
+                $priceLine = conversion_t('test2_price_min', $uLang, ['min' => number_format($minPlan)]);
             } else {
-                $priceLine = $bal >= 5000 ? "\nتازه <b>" . number_format($bal) . " تومان</b> هم توی کیف‌پولت داری که از مبلغ کم میشه!" : '';
+                $priceLine = $bal >= 5000 ? conversion_t('test2_bal_only', $uLang, ['bal' => number_format($bal)]) : '';
             }
-            $codeLine = $code !== '' ? "\n\n🔥 کد تخفیف ویژه <b>{$pctTest2}٪</b> (آخرین فرصت — ۲۴ ساعته):\n<code>{$code}</code>" : '';
-            $msg = "سلام رفیق 👋\n\nمهلت اکانت تستت تموم شد! اگر سرعتش به دلت نشست، برات یه پیشنهاد بهتر گذاشتم تا اولین سرویست رو خیلی ارزون‌تر بگیری:{$priceLine}{$codeLine}\n\nفقط کافیه روی دکمه پایین بزنی 👇";
+            $codeLine = $code !== '' ? conversion_t('test2_code', $uLang, ['pct' => $pctTest2, 'code' => $code]) : '';
+            $msg = conversion_t('test2_msg', $uLang, ['priceLine' => $priceLine, 'codeLine' => $codeLine]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => "⚡ خرید با {$pctTest2}٪ تخفیف ویژه", 'callback_data' => 'buy', 'style' => 'success']],
-                [['text' => '💬 سوال یا مشکل دارم', 'callback_data' => 'support', 'style' => 'primary']],
+                [['text' => conversion_t('btn_buy_special', $uLang, ['pct' => $pctTest2]), 'callback_data' => 'buy', 'style' => 'success']],
+                [['text' => conversion_t('btn_question', $uLang), 'callback_data' => 'support', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'test_to_paid_2', $msg, $kb, $code, $pctTest2)) {
                 $stageSent++;
@@ -417,7 +663,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             SELECT i.id_user, i.id_invoice, i.username, i.Service_location, i.Status,
                    CAST(i.time_sell AS UNSIGNED) AS last_buy,
                    CAST(i.Service_time AS UNSIGNED) AS svc_days,
-                   u.Balance
+                   u.Balance, u.lang AS u_lang
             FROM invoice i
             INNER JOIN user u ON u.id = i.id_user
             WHERE u.User_Status = 'Active'
@@ -455,6 +701,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['id_user'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if (isset($seenWinUsers[$uid]) || $recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
@@ -471,7 +718,6 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 } elseif ($vState === 'expired_volume') {
                     $updInvStatus->execute(['end_of_volume', (string) $row['id_invoice']]);
                 } elseif ($vState === 'unknown') {
-                    // Only proceed without live confirmation if expired > 5 days ago
                     $expTs = (int) $row['last_buy'] + ((int) $row['svc_days'] * 86400);
                     if ($expTs > $now - (5 * 86400)) {
                         continue;
@@ -481,12 +727,12 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
 
             $code = conversion_create_personal_code($pdo, 'CVW', $pctWin, 48);
             $bal = (int) ($row['Balance'] ?? 0);
-            $balLine = $bal >= 5000 ? "\n💰 ضمناً <b>" . number_format($bal) . " تومان</b> اعتبار هم توی کیف‌پولت داری." : '';
-            $codeLine = $code !== '' ? "\n\n🎁 کد تخفیف اختصاصی <b>{$pctWin}٪</b> تمدید/خرید (تا ۴۸ ساعت):\n<code>{$code}</code>" : '';
-            $msg = "سلام رفیق 👋\n\nدیدم سرویست تموم شده و هنوز تمدیدش نکردی! توی این مدت سرورها و سرعت سرویس‌ها بهتر شده و بعد از هر خرید هم جعبه پاداش بدون باخت برات باز میشه.{$balLine}{$codeLine}\n\nهم می‌تونی همون سرویس قبلیت رو تمدید کنی و هم سرویس جدید بگیری 👇";
+            $balLine = $bal >= 5000 ? conversion_t('win1_bal', $uLang, ['bal' => number_format($bal)]) : '';
+            $codeLine = $code !== '' ? conversion_t('win1_code', $uLang, ['pct' => $pctWin, 'code' => $code]) : '';
+            $msg = conversion_t('win1_msg', $uLang, ['balLine' => $balLine, 'codeLine' => $codeLine]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => "🔄 تمدید با {$pctWin}٪ تخفیف", 'callback_data' => 'extendbtn', 'style' => 'success']],
-                [['text' => '🛒 خرید سرویس جدید', 'callback_data' => 'buy', 'style' => 'primary']],
+                [['text' => conversion_t('btn_renew_disc', $uLang, ['pct' => $pctWin]), 'callback_data' => 'extendbtn', 'style' => 'success']],
+                [['text' => conversion_t('btn_buy_new', $uLang), 'callback_data' => 'buy', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'winback', $msg, $kb, $code, $pctWin)) {
                 $stageSent++;
@@ -499,7 +745,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 5);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT n.user_id, u.Balance
+            SELECT n.user_id, u.Balance, u.lang AS u_lang
             FROM conversion_nudges n
             INNER JOIN user u ON u.id = n.user_id
             WHERE n.stage = 'winback'
@@ -529,15 +775,16 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['user_id'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
             $code = conversion_create_personal_code($pdo, 'CVR', $pctWin2, 48);
-            $codeLine = $code !== '' ? "\n\n🔥 کد تخفیف ویژه بازگشت <b>{$pctWin2}٪</b> (تا ۴۸ ساعت):\n<code>{$code}</code>" : '';
-            $msg = "دلمون برات تنگ شده رفیق 👋\n\nبه عنوان مشتری قبلی ما، یه کد تخفیف <b>{$pctWin2}٪</b> مخصوص بازگشت برات فعال کردیم که هم روی تمدید سرویس قبلی و هم روی خرید سرویس جدید کار می‌کنه!{$codeLine}\n\nبعد از خرید هم جعبه پاداش هدیه برات باز میشه 🎁👇";
+            $codeLine = $code !== '' ? conversion_t('win2_code', $uLang, ['pct' => $pctWin2, 'code' => $code]) : '';
+            $msg = conversion_t('win2_msg', $uLang, ['pct' => $pctWin2, 'codeLine' => $codeLine]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => "🔄 تمدید با {$pctWin2}٪ تخفیف", 'callback_data' => 'extendbtn', 'style' => 'success']],
-                [['text' => '🛒 مشاهده پلن‌ها', 'callback_data' => 'buy', 'style' => 'primary']],
+                [['text' => conversion_t('btn_renew_disc', $uLang, ['pct' => $pctWin2]), 'callback_data' => 'extendbtn', 'style' => 'success']],
+                [['text' => conversion_t('btn_view_plans', $uLang), 'callback_data' => 'buy', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'winback_2', $msg, $kb, $code, $pctWin2)) {
                 $stageSent++;
@@ -550,7 +797,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 8);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT u.id, u.Balance
+            SELECT u.id, u.Balance, u.lang AS u_lang
             FROM user u
             WHERE u.User_Status = 'Active'
               AND u.Balance >= 5000
@@ -568,17 +815,18 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['id'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
             $balFmt = number_format((int) $row['Balance']);
             $minPlan = conversion_min_plan_price($pdo);
             $plansBtn = $minPlan > 0
-                ? '🛒 مشاهده پلن‌ها (از ' . number_format($minPlan) . ' ت)'
-                : '🛒 مشاهده پلن‌ها و خرید';
-            $msg = "سلام 👋\n\nخواستم یادآوری کنم <b>{$balFmt} تومان</b> اعتبار هدیه توی کیف‌پولت مونده و هنوز ازش استفاده نکردی!\n\nاول می‌تونی رایگان تست بگیری سرعتش رو روی نتت ببینی، اگر خوشت اومد با همین اعتبار کیف‌پولت سرویس برات خیلی ارزون‌تر درمیاد 👇";
+                ? conversion_t('btn_view_plans_from', $uLang, ['min' => number_format($minPlan)])
+                : conversion_t('btn_view_plans', $uLang);
+            $msg = conversion_t('wallet_msg', $uLang, ['bal' => $balFmt]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => '🎁 دریافت تست رایگان', 'callback_data' => 'usertestbtn', 'style' => 'success']],
+                [['text' => conversion_t('btn_free_test', $uLang), 'callback_data' => 'usertestbtn', 'style' => 'success']],
                 [['text' => $plansBtn, 'callback_data' => 'buy', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'wallet_remind', $msg, $kb)) {
@@ -592,7 +840,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 6);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT n.user_id, u.Balance
+            SELECT n.user_id, u.Balance, u.lang AS u_lang
             FROM conversion_nudges n
             INNER JOIN user u ON u.id = n.user_id
             WHERE n.stage = 'wallet_remind'
@@ -612,6 +860,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $row['user_id'];
+            $uLang = (string) ($row['u_lang'] ?? 'fa');
             if ($recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
@@ -621,12 +870,12 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             $priceHint = '';
             if ($minPlan > 0 && $bal >= 5000) {
                 $eff = max(0, (int) round($minPlan * (100 - $pctFirst) / 100) - $bal);
-                $priceHint = "\nبا موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>" . number_format($eff) . " تومان</b> درمیاد!";
+                $priceHint = conversion_t('first_price_hint', $uLang, ['eff' => number_format($eff)]);
             }
-            $codeLine = $code !== '' ? "\n\n🎁 کد تخفیف <b>{$pctFirst}٪</b> خرید اول (اعتبار ۲۴ ساعته):\n<code>{$code}</code>" : '';
-            $msg = "یه هدیه کوچیک برای اولین خریدت گذاشتم 👇{$codeLine}{$priceHint}\n\nبعد از خرید هم یه جعبه پاداش بدون باخت برات باز میشه 🎁";
+            $codeLine = $code !== '' ? conversion_t('first_code', $uLang, ['pct' => $pctFirst, 'code' => $code]) : '';
+            $msg = conversion_t('first_msg', $uLang, ['codeLine' => $codeLine, 'priceHint' => $priceHint]);
             $kb = json_encode(['inline_keyboard' => [
-                [['text' => "⚡ خرید با {$pctFirst}٪ تخفیف", 'callback_data' => 'buy', 'style' => 'success']],
+                [['text' => conversion_t('btn_buy_disc', $uLang, ['pct' => $pctFirst]), 'callback_data' => 'buy', 'style' => 'success']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'first_buy_disc', $msg, $kb, $code, $pctFirst)) {
                 $stageSent++;
@@ -638,7 +887,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
     if (is_file(__DIR__ . '/SlaGuarantee.php')) {
         require_once __DIR__ . '/SlaGuarantee.php';
     }
-    $buildSurveyIspKb = static function (int $panelId, int $catId): string {
+    $buildSurveyIspKb = static function (int $panelId, int $catId, string $uLang = 'fa'): string {
         $pfx = ($panelId > 0 && $catId > 0) ? "svcsurv_isp_{$panelId}_{$catId}_" : "svcsurv_isp_0_0_";
         return json_encode([
             'inline_keyboard' => [
@@ -652,7 +901,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 ],
                 [
                     ['text' => '🟢 مخابرات', 'callback_data' => $pfx . 'tci', 'style' => 'primary'],
-                    ['text' => '🌐 سایر', 'callback_data' => $pfx . 'other', 'style' => 'primary'],
+                    ['text' => conversion_t('isp_other', $uLang), 'callback_data' => $pfx . 'other', 'style' => 'primary'],
                 ],
             ],
         ], JSON_UNESCAPED_UNICODE);
@@ -663,7 +912,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 2);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT i.id_user, i.Service_location, i.name_product
+            SELECT i.id_user, i.Service_location, i.name_product, u.lang AS u_lang
             FROM invoice i
             INNER JOIN user u ON u.id = i.id_user
             WHERE u.User_Status = 'Active'
@@ -683,14 +932,15 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $invRow['id_user'];
+            $uLang = (string) ($invRow['u_lang'] ?? 'fa');
             if (isset($seenTestUsers[$uid]) || $recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
             $seenTestUsers[$uid] = true;
-            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'اکانت تست'];
+            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'Test'];
             $svcLbl = htmlspecialchars((string) $scope['service_label'], ENT_QUOTES, 'UTF-8');
-            $msg = "سلام 👋\n\nیه ثانیه وقت بذار بگو سرعت <b>اکانت تست ({$svcLbl})</b> روی اینترنتت چطور بود؟\nرأی تو مستقیم روی <b>گواهی کیفیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
-            if ($dispatch($uid, 'survey_test', $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id']))) {
+            $msg = conversion_t('survey_test_msg', $uLang, ['svc' => $svcLbl]);
+            if ($dispatch($uid, 'survey_test', $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id'], $uLang))) {
                 $stageSent++;
             }
         }
@@ -701,7 +951,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
         $stageCap = min($remaining, 2);
         $stageSent = 0;
         $st = $pdo->prepare("
-            SELECT i.id_user, i.Service_location, i.name_product
+            SELECT i.id_user, i.Service_location, i.name_product, u.lang AS u_lang
             FROM invoice i
             INNER JOIN user u ON u.id = i.id_user
             WHERE u.User_Status = 'Active'
@@ -722,14 +972,15 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 break;
             }
             $uid = (string) $invRow['id_user'];
+            $uLang = (string) ($invRow['u_lang'] ?? 'fa');
             if (isset($seenPaidUsers[$uid]) || $recentlyNudgedOrBlocked($uid)) {
                 continue;
             }
             $seenPaidUsers[$uid] = true;
-            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'سرویس شما'];
+            $scope = function_exists('sla_resolve_invoice_scope') ? sla_resolve_invoice_scope($pdo, $invRow) : ['panel_id' => 0, 'cat_id' => 0, 'service_label' => 'Service'];
             $svcLbl = htmlspecialchars((string) $scope['service_label'], ENT_QUOTES, 'UTF-8');
-            $msg = "سلام رفیق 👋\n\nالان که با سرویس <b>{$svcLbl}</b> کار کردی، سرعت و پایداریش روی اینترنتت چطوره؟\nرأی تو مستقیم روی <b>گواهی شفافیت SLA همین سرویس</b> ثبت میشه 👇\n\nاول اپراتورت رو انتخاب کن:";
-            if ($dispatch($uid, 'survey_paid', $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id']))) {
+            $msg = conversion_t('survey_paid_msg', $uLang, ['svc' => $svcLbl]);
+            if ($dispatch($uid, 'survey_paid', $msg, $buildSurveyIspKb((int) $scope['panel_id'], (int) $scope['cat_id'], $uLang))) {
                 $stageSent++;
             }
         }

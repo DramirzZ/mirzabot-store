@@ -30,7 +30,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/DramirzZ/mirzabot-store/main
 ### 交互式向导自动完成以下步骤：
 1. **自动端口冲突检测：** 自动检测 `80` / `443` 是否被占用（如 Xray 节点），智能推荐 **Cloudflare 回源端口 `9443`**（仅放行 Cloudflare IP）或直接 **Let's Encrypt (`443`)**。
 2. **实时验证机器人 Token：** 直接通过 Telegram `getMe` 接口校验 `@BotFather` Token 并获取机器人用户名。
-3. **全栈环境与数据库初始化：** 自动安装 Apache2、MariaDB、PHP 8.4/8.5、`php-apcu`、`OPcache` 调优（`pcre.jit=0`）与 Composer，执行全部迁移（`001`–`031`），生成独立加密密钥 `$panel_enc_key`（`AES-256-GCM`）及 `Argon2id` 强密码管理员账号。
+3. **全栈环境与数据库初始化：** 自动安装 Apache2、MariaDB、PHP 8.4/8.5、`php-apcu`、`OPcache` 调优（`pcre.jit=0`）与 Composer，执行全部迁移（`001`–`037`），生成独立加密密钥 `$panel_enc_key`（`AES-256-GCM`）及 `Argon2id` 强密码管理员账号。
 4. **安全 Webhook 与定时任务：** 使用官方 `X-Telegram-Bot-Api-Secret-Token` 请求头注册 Webhook，配置分钟级定时任务，并安装全局命令 `mirzastore`。
 
 ---
@@ -54,11 +54,13 @@ mirzastore
 
 ## 🌟 3. 核心功能一览
 
-- **14 种 VPN 面板驱动：** `PasarGuard`、`Guard (Erfjab)`、`Marzban`、`Marzneshin`、`3x-ui`、`Hiddify`、`Rebecca`、`Nexora`、`WGDashboard`、`WG-Mate`、`MikroTik`、`IBSng`、`Mirza Agent`、手动发货。支持二级分类、小数流量（`0.125 GB`）、自定义按 GB 计费套餐及独立测试账号分区。
+- **14 种 VPN 面板驱动：** `PasarGuard`、`Guard (Erfjab)`、`Marzban`、`Marzneshin`、`3x-ui`、`Hiddify`、`Rebecca`、`Nexora`、`WGDashboard`、`WG-Mate`、`MikroTik`、`IBSng`、`Mirza Agent`、手动发货。支持二级分类、跨面板续费、套餐互转（`core/ServiceConverter.php`）、小数流量（`0.125 GB`）、自定义按 GB 计费套餐、多分类面板自动测试子菜单及分面板/分分类测试配额管理（`core/TestQuotaManager.php`）。
+- **9 大创意客户体验功能（全 5 语言）：** 购后必中加权奖励盲盒（`discountsell` 折扣码、赠送 GB 或钱包余额）、智能流量耗尽预测与月度总结、按面板/服务细分的实时 SLA 保障证书与运营商测速投票、1 秒故障与链接诊断、一键转发新手/礼品卡、旅行临时冻结（Travel Freeze）、双人拼团返现（Group Buy）及家庭共享池（`Family Pool`）。
+- **多阶段 5 语言转化与老客召回引擎（`core/ConversionEngine.php`）：** 白天时段（`10:00–23:30`）每 10 分钟按用户语言自动触达 — 未完成订单提醒、测试用户 2 阶段转化跟进（`1.5h` + `24h`）、过期老客 2 阶段召回（`1天` + `5天`，含面板实时状态核验防误发）、钱包余额提醒及拉黑用户（`403`）自动防阻塞。支持可复用深链优惠活动（`?start=promo_<CODE>`）、频道每晚礼品码与每周抽奖、新用户欢迎礼及固定/比例邀请返佣。
 - **数字商品商店与供应商 API 同步：** 与 VPN 共用统一钱包，支持原子锁自动发卡（`SELECT ... FOR UPDATE`）、实时汇率同步、百分比/固定利润加价、隐藏上游供应商名称及失败自动退款。
-- **用户智能工具中心与隐私隔离状态页：** 国家断网雷达（IODA + OONI）、3 步智能套餐推荐、最近连接设备与「非本人设备一键重置」（`Revoke_sub`）、自动续费、OTP 账号合并，以及独立状态域名（仅展示定性状态，不暴露面板名称、在线人数或延迟）。
+- **用户智能工具中心与隐私隔离状态页：** 国家断网雷达（IODA v2）、3 步智能套餐推荐、带彩色按钮的频道发帖编辑器、最近连接设备与「非本人设备一键重置」（`Revoke_sub`）、自动续费、OTP 账号合并，以及独立状态域名（仅展示定性状态，不暴露面板名称、在线人数或延迟）。
 - **5 语言 Web 管理面板 + 13 项 GPU 微交互动画：** 完整支持中/英/波斯/阿/俄 5 种语言，无刷新可视化树状流程图编辑器（`panel/flow.php`），Telegram 5 页统一功能开关与 Web 面板及定时任务 1:1 同步。
-- **12 种支付网关与原子交付：** 通过 `payment_report.delivery_status` 彻底杜绝重复发货并支持异常安全重试。
+- **12 种支付网关、断网自动补发队列与 AI 反欺诈 OCR：** 通过 `payment_report.delivery_status` 杜绝重复发货，面板临时离线时自动进入补发队列（最多 30 次智能退避重试，超时自动全额退回钱包）；支持 Gemini Vision 凭据 OCR 与重复流水号防欺诈、Automagen SMS Relay 银行短信自动核销及 TetraPay v1 限额自动同步。
 
 ---
 
