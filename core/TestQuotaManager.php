@@ -33,10 +33,98 @@ function test_quota_save_config(array $cfg): void
     }
 }
 
+/**
+ * Generic helper: return top-level categories (parent_id = 0) that have child subcategories
+ * containing active products on the given panel. Works for any panel & category hierarchy
+ * without hardcoding store-specific category or panel names.
+ */
+function test_quota_panel_parent_categories(PDO $pdo, string $panelName): array
+{
+    if ($panelName === '') {
+        return [];
+    }
+    try {
+        $st = $pdo->prepare("
+            SELECT DISTINCT parent.id, parent.remark, parent.display_order, parent.sales_status
+            FROM category parent
+            INNER JOIN category child ON child.parent_id = parent.id
+            INNER JOIN product p ON p.category = child.remark
+            WHERE parent.parent_id = 0
+              AND COALESCE(parent.sales_status, 'active') != 'paused'
+              AND COALESCE(child.sales_status, 'active') != 'paused'
+              AND p.status_product != 'disable'
+              AND (p.Location = ? OR p.Location = '/all')
+            ORDER BY parent.display_order ASC, parent.id ASC
+        ");
+        $st->execute([$panelName]);
+        return $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Generic helper: return child subcategories under a parent category that have at least one
+ * active product (optionally filtered to a specific panel).
+ */
+function test_quota_category_children(PDO $pdo, int $parentId, string $panelName = ''): array
+{
+    if ($parentId <= 0) {
+        return [];
+    }
+    try {
+        if ($panelName !== '') {
+            $st = $pdo->prepare("
+                SELECT c.id, c.remark, c.parent_id, c.sales_status,
+                       (SELECT p.code_product FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' AND (p.Location = ? OR p.Location = '/all') ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS sample_code,
+                       (SELECT p.Location FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' AND (p.Location = ? OR p.Location = '/all') ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS panel_name
+                FROM category c
+                WHERE c.parent_id = ?
+                  AND COALESCE(c.sales_status, 'active') != 'paused'
+                ORDER BY c.display_order ASC, c.id ASC
+            ");
+            $st->execute([$panelName, $panelName, $parentId]);
+        } else {
+            $st = $pdo->prepare("
+                SELECT c.id, c.remark, c.parent_id, c.sales_status,
+                       (SELECT p.code_product FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS sample_code,
+                       (SELECT p.Location FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS panel_name
+                FROM category c
+                WHERE c.parent_id = ?
+                  AND COALESCE(c.sales_status, 'active') != 'paused'
+                ORDER BY c.display_order ASC, c.id ASC
+            ");
+            $st->execute([$parentId]);
+        }
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (!empty($r['sample_code']) && !empty($r['panel_name'])) {
+                $out[] = $r;
+            }
+        }
+        return $out;
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
 function test_quota_singleloc_parent(PDO $pdo): ?array
 {
     try {
-        $st = $pdo->query("SELECT * FROM category WHERE remark LIKE '%تک لوکیشن%' OR remark LIKE '%تک‌لوکیشن%' ORDER BY id ASC LIMIT 1");
+        $st = $pdo->query("
+            SELECT parent.*
+            FROM category parent
+            WHERE parent.parent_id = 0
+              AND COALESCE(parent.sales_status, 'active') != 'paused'
+              AND EXISTS (
+                  SELECT 1 FROM category child
+                  INNER JOIN product p ON p.category = child.remark AND p.status_product != 'disable'
+                  WHERE child.parent_id = parent.id
+                    AND COALESCE(child.sales_status, 'active') != 'paused'
+              )
+            ORDER BY parent.display_order ASC, parent.id ASC
+            LIMIT 1
+        ");
         $row = $st->fetch(PDO::FETCH_ASSOC);
         return is_array($row) ? $row : null;
     } catch (Throwable $e) {
@@ -50,26 +138,7 @@ function test_quota_singleloc_countries(PDO $pdo): array
     if (!$parent) {
         return [];
     }
-    try {
-        $st = $pdo->prepare("
-            SELECT c.id, c.remark, c.parent_id, c.sales_status,
-                   (SELECT p.code_product FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS sample_code,
-                   (SELECT p.Location FROM product p WHERE p.category = c.remark AND p.status_product != 'disable' ORDER BY p.is_custom_volume ASC, p.id ASC LIMIT 1) AS panel_name
-            FROM category c
-            WHERE c.parent_id = ?
-            ORDER BY c.display_order ASC, c.id ASC
-        ");
-        $st->execute([(int) $parent['id']]);
-        $out = [];
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            if (!empty($r['sample_code']) && !empty($r['panel_name'])) {
-                $out[] = $r;
-            }
-        }
-        return $out;
-    } catch (Throwable $e) {
-        return [];
-    }
+    return test_quota_category_children($pdo, (int) $parent['id']);
 }
 
 /**
@@ -107,7 +176,7 @@ function test_quota_check_user(PDO $pdo, string $userId, string $panelName, stri
                 return ['allowed' => false, 'scope' => 'category', 'used' => $usedC, 'limit' => $catLim];
             }
         }
-        // Check parent category aggregate cap (e.g. total single-location tests across all countries)
+        // Check parent category aggregate cap across all child subcategories of this parent
         $pid = (int) ($catRow['parent_id'] ?? 0);
         if ($pid > 0 && array_key_exists((string) $pid, $cfg['categories'])) {
             $pLim = (int) $cfg['categories'][(string) $pid];
@@ -115,11 +184,22 @@ function test_quota_check_user(PDO $pdo, string $userId, string $panelName, stri
                 return ['allowed' => false, 'scope' => 'category_disabled', 'used' => 0, 'limit' => 0];
             }
             if ($pLim > 0) {
-                $stP = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND CAST(price_product AS UNSIGNED) = 0 AND Status != 'Unsuccessful' AND name_product LIKE ?");
-                $stP->execute([$userId, '%تک‌لوکیشن%']);
-                $usedP = (int) $stP->fetchColumn();
-                if ($usedP >= $pLim) {
-                    return ['allowed' => false, 'scope' => 'parent_category', 'used' => $usedP, 'limit' => $pLim];
+                $childStmt = $pdo->prepare("SELECT remark FROM category WHERE parent_id = ?");
+                $childStmt->execute([$pid]);
+                $childRemarks = array_values(array_filter(array_map('strval', $childStmt->fetchAll(PDO::FETCH_COLUMN))));
+                $likeParts = [];
+                $likeParams = [$userId];
+                foreach ($childRemarks as $cr) {
+                    $likeParts[] = "name_product LIKE ?";
+                    $likeParams[] = '%' . $cr . '%';
+                }
+                if (!empty($likeParts)) {
+                    $stP = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND CAST(price_product AS UNSIGNED) = 0 AND Status != 'Unsuccessful' AND (" . implode(' OR ', $likeParts) . ")");
+                    $stP->execute($likeParams);
+                    $usedP = (int) $stP->fetchColumn();
+                    if ($usedP >= $pLim) {
+                        return ['allowed' => false, 'scope' => 'parent_category', 'used' => $usedP, 'limit' => $pLim];
+                    }
                 }
             }
         }
@@ -133,7 +213,7 @@ function test_quota_check_user(PDO $pdo, string $userId, string $panelName, stri
             return ['allowed' => false, 'scope' => 'panel_disabled', 'used' => 0, 'limit' => 0];
         }
         if ($pLim > 0) {
-            $stPn = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND CAST(price_product AS UNSIGNED) = 0 AND Status != 'Unsuccessful' AND Service_location = ? AND name_product NOT LIKE '%تک‌لوکیشن%'");
+            $stPn = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = ? AND CAST(price_product AS UNSIGNED) = 0 AND Status != 'Unsuccessful' AND Service_location = ? AND name_product NOT LIKE 'تست • %' AND name_product NOT LIKE '%تک‌لوکیشن%'");
             $stPn->execute([$userId, $panelName]);
             $usedPn = (int) $stPn->fetchColumn();
             if ($usedPn >= $pLim) {

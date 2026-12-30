@@ -4143,18 +4143,30 @@ if ($datain == "start" || $text == "start") {
     $type = "transfertouser";
     $price = "0";
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $price]);
-} elseif (preg_match('/^usertest_singleloc(?:_(.+))?$/', (string) $datain, $slPanelM)) {
+} elseif (preg_match('/^usertest_catgroup_(\d+)(?:_(.+))?$/', (string) $datain, $cgM) || preg_match('/^usertest_singleloc(?:_(.+))?$/', (string) $datain, $slPanelM)) {
     require_once __DIR__ . '/core/TestQuotaManager.php';
-    $countries = test_quota_singleloc_countries($pdo);
     $tqCfg = test_quota_get_config();
     $uLangT = (string) ($user['lang'] ?? 'fa');
-    $slPanelCode = trim((string) ($slPanelM[1] ?? ''));
+    $parentCatId = 0;
+    $slPanelCode = '';
+    if (!empty($cgM)) {
+        $parentCatId = (int) $cgM[1];
+        $slPanelCode = trim((string) ($cgM[2] ?? ''));
+    } else {
+        $slPanelCode = trim((string) ($slPanelM[1] ?? ''));
+        $defParent = test_quota_singleloc_parent($pdo);
+        $parentCatId = is_array($defParent) ? (int) ($defParent['id'] ?? 0) : 0;
+    }
+    $parentCatRow = $parentCatId > 0 ? select('category', '*', 'id', $parentCatId, 'select') : null;
+    $slPanelName = '';
     if ($slPanelCode !== '') {
         $slPanelRow = select('marzban_panel', '*', 'code_panel', $slPanelCode, 'select');
         if (is_array($slPanelRow) && !empty($slPanelRow['name_panel'])) {
-            $countries = array_values(array_filter($countries, fn($c) => (string) ($c['panel_name'] ?? '') === (string) $slPanelRow['name_panel']));
+            $slPanelName = (string) $slPanelRow['name_panel'];
         }
-    } elseif (!empty($countries[0]['panel_name'])) {
+    }
+    $countries = $parentCatId > 0 ? test_quota_category_children($pdo, $parentCatId, $slPanelName) : [];
+    if ($slPanelCode === '' && !empty($countries[0]['panel_name'])) {
         $slPanelRow = select('marzban_panel', '*', 'name_panel', (string) $countries[0]['panel_name'], 'select');
         if (is_array($slPanelRow) && !empty($slPanelRow['code_panel'])) {
             $slPanelCode = (string) $slPanelRow['code_panel'];
@@ -4180,12 +4192,13 @@ if ($datain == "start" || $text == "start") {
     $rows[] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'] ?? $textbotlang['users']['backbtn'], 'callback_data' => $slBackCb, 'style' => 'danger']];
     $slHrs = (int) $tqCfg['singleloc_hours'];
     $slDurFa = ($slHrs % 24 === 0) ? ((int) ($slHrs / 24) . ' روزه') : ($slHrs . ' ساعته');
+    $parentLabelSafe = htmlspecialchars((string) ($parentCatRow['remark'] ?? ''), ENT_QUOTES, 'UTF-8');
     $title = match ($uLangT) {
-        'en' => "📍 <b>Select a country for your free test ({$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
-        'ar' => "📍 <b>اختر الدولة لحساب التجربة ({$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
-        'ru' => "📍 <b>Выберите страну для теста ({$tqCfg['singleloc_mb']}MB • {$slHrs}ч):</b>",
-        'zh' => "📍 <b>选择单地区测试节点（{$tqCfg['singleloc_mb']}MB • {$slHrs}h）：</b>",
-        default => "📍 <b>کشور مورد نظر برای دریافت اکانت تست تک‌لوکیشن ({$tqCfg['singleloc_mb']} مگابایت • {$slDurFa}) را انتخاب کنید:</b>",
+        'en' => "📌 <b>Select a subcategory for {$parentLabelSafe} test ({$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
+        'ar' => "📌 <b>اختر القسم الفرعي لحساب التجربة ({$parentLabelSafe} • {$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
+        'ru' => "📌 <b>Выберите подкатегорию для теста {$parentLabelSafe} ({$tqCfg['singleloc_mb']}MB • {$slHrs}ч):</b>",
+        'zh' => "📌 <b>选择 {$parentLabelSafe} 测试子分类（{$tqCfg['singleloc_mb']}MB • {$slHrs}h）：</b>",
+        default => "📌 <b>گزینه مورد نظر در بخش {$parentLabelSafe} ({$tqCfg['singleloc_mb']} مگابایت • {$slDurFa}) را انتخاب کنید:</b>",
     };
     Editmessagetext($from_id, $message_id, $title, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE));
     return;
@@ -4236,7 +4249,7 @@ if ($datain == "start" || $text == "start") {
         'username' => $username,
         'type' => 'usertest',
     ];
-    $invProdName = 'تست تک‌لوکیشن • ' . (string) $catRow['remark'];
+    $invProdName = 'تست • ' . (string) $catRow['remark'];
     $notifctions = json_encode(['volume' => false, 'time' => false]);
     $insInv = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, notifctions) VALUES (?, ?, ?, ?, ?, ?, '0', ?, ?, 'active', ?)");
     $insInv->execute([$from_id, $randomString, $username_ac, time(), $marzban_list_get['name_panel'], $invProdName, $testMb, $testHours, $notifctions]);
@@ -4247,10 +4260,10 @@ if ($datain == "start" || $text == "start") {
         return;
     }
     $subLink = (string) ($dataoutput['subscription_url'] ?? '');
-    $text_test = "✅ <b>اکانت تست تک‌لوکیشن با موفقیت ایجاد شد</b>\n\n"
+    $text_test = "✅ <b>اکانت تست با موفقیت ایجاد شد</b>\n\n"
         . "👤 نام کاربری: <code>{$username_ac}</code>\n"
-        . "📍 لوکیشن: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n"
-        . "⏳ مدت زمان: <b>{$testHours} ساعت (۱ روز)</b>\n"
+        . "📂 دسته‌بندی: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n"
+        . "⏳ مدت زمان: <b>{$testHours} ساعت</b>\n"
         . "📊 حجم سرویس: <b>{$testMb} مگابایت</b>\n\n"
         . "🔗 لینک اتصال:\n<code>" . htmlspecialchars($subLink, ENT_QUOTES, 'UTF-8') . "</code>";
     $kbDone = json_encode([
@@ -4280,7 +4293,7 @@ if ($datain == "start" || $text == "start") {
         telegram('sendmessage', [
             'chat_id' => $setting['Channel_Report'],
             'message_thread_id' => $reporttest ?: null,
-            'text' => "🧪 <b>اکانت تست تک‌لوکیشن ساخته شد</b>\n👤 کاربر: <code>{$from_id}</code> (@{$username})\n📍 کشور: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n🏷 نام کاربری: <code>{$username_ac}</code>\n📊 {$testMb}MB / {$testHours}h",
+            'text' => "🧪 <b>اکانت تست دسته‌بندی ساخته شد</b>\n👤 کاربر: <code>{$from_id}</code> (@{$username})\n📂 دسته‌بندی: <b>" . htmlspecialchars((string) $catRow['remark'], ENT_QUOTES, 'UTF-8') . "</b>\n🏷 نام کاربری: <code>{$username_ac}</code>\n📊 {$testMb}MB / {$testHours}h",
             'parse_mode' => 'HTML',
         ]);
     }
@@ -4350,11 +4363,8 @@ if ($datain == "start" || $text == "start") {
         return;
     }
     if (!$isDirectTest && $user['step'] != "createusertest") {
-        $panelSlCountries = array_values(array_filter(
-            test_quota_singleloc_countries($pdo),
-            fn($c) => (string) ($c['panel_name'] ?? '') === (string) $marzban_list_get['name_panel']
-        ));
-        if (!empty($panelSlCountries)) {
+        $panelParentCats = test_quota_panel_parent_categories($pdo, (string) $marzban_list_get['name_panel']);
+        if (!empty($panelParentCats)) {
             $uLangT = (string) ($user['lang'] ?? 'fa');
             $pTestHours = max(1, (int) ($marzban_list_get['time_usertest'] ?: ($setting['time_usertest'] ?? 24)));
             $pTestMb = max(50, (int) ($marzban_list_get['val_usertest'] ?: ($setting['val_usertest'] ?? 200)));
@@ -4367,29 +4377,32 @@ if ($datain == "start" || $text == "start") {
                 'ar' => "⚡ تجربة {$marzban_list_get['name_panel']} العادية ({$pTestMb}MB • {$pTestHours}h)",
                 'ru' => "⚡ Обычный тест {$marzban_list_get['name_panel']} ({$pTestMb}MB • {$pTestHours}ч)",
                 'zh' => "⚡ 标准 {$marzban_list_get['name_panel']} 测试（{$pTestMb}MB • {$pTestHours}h）",
-                default => "⚡ سرویس حجمی / عادی ({$pTestMb} مگابایت • {$pDurFa})",
-            };
-            $slTestLbl = match ($uLangT) {
-                'en' => "📍 Single-Location Service ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}h)",
-                'ar' => "📍 خدمة موقع واحد ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}h)",
-                'ru' => "📍 Одна локация ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}ч)",
-                'zh' => "📍 单地区节点（{$tqCfgMain['singleloc_mb']}MB • {$slHrs}h）",
-                default => "📍 سرویس تک‌لوکیشن ({$tqCfgMain['singleloc_mb']} مگابایت • {$slDurFa})",
+                default => "⚡ تست عادی {$marzban_list_get['name_panel']} ({$pTestMb} مگابایت • {$pDurFa})",
             };
             $subTitle = match ($uLangT) {
-                'en' => "📌 <b>Select test service type for {$pNameSafe}:</b>",
-                'ar' => "📌 <b>اختر نوع خدمة التجربة لـ {$pNameSafe}:</b>",
-                'ru' => "📌 <b>Выберите тип тестового сервиса {$pNameSafe}:</b>",
-                'zh' => "📌 <b>选择 {$pNameSafe} 测试服务类型：</b>",
+                'en' => "📌 <b>Select test category for {$pNameSafe}:</b>",
+                'ar' => "📌 <b>اختر فئة التجربة لـ {$pNameSafe}:</b>",
+                'ru' => "📌 <b>Выберите категорию теста {$pNameSafe}:</b>",
+                'zh' => "📌 <b>选择 {$pNameSafe} 测试分类：</b>",
                 default => "📌 <b>نوع سرویس تست {$pNameSafe} را انتخاب نمایید:</b>",
             };
-            $subKb = json_encode([
-                'inline_keyboard' => [
-                    [['text' => $normalTestLbl, 'callback_data' => 'locationtest_direct_' . $marzban_list_get['code_panel'], 'style' => 'success']],
-                    [['text' => $slTestLbl, 'callback_data' => 'usertest_singleloc_' . $marzban_list_get['code_panel'], 'style' => 'primary']],
-                    [['text' => ($locationproduct > 1 ? ($textbotlang['keyboard']['backToPreviousMenu'] ?? $textbotlang['users']['backbtn']) : $textbotlang['users']['backbtn']), 'callback_data' => ($locationproduct > 1 ? 'usertestback' : 'backuser'), 'style' => 'danger']],
-                ],
-            ], JSON_UNESCAPED_UNICODE);
+            $subRows = [
+                [['text' => $normalTestLbl, 'callback_data' => 'locationtest_direct_' . $marzban_list_get['code_panel'], 'style' => 'success']],
+            ];
+            foreach ($panelParentCats as $pCat) {
+                $catLbl = match ($uLangT) {
+                    'en', 'ar', 'zh' => (string) $pCat['remark'] . " ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}h)",
+                    'ru' => (string) $pCat['remark'] . " ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}ч)",
+                    default => (string) $pCat['remark'] . " ({$tqCfgMain['singleloc_mb']} مگابایت • {$slDurFa})",
+                };
+                $subRows[] = [
+                    ['text' => $catLbl, 'callback_data' => 'usertest_catgroup_' . (int) $pCat['id'] . '_' . $marzban_list_get['code_panel'], 'style' => 'primary'],
+                ];
+            }
+            $subRows[] = [
+                ['text' => ($locationproduct > 1 ? ($textbotlang['keyboard']['backToPreviousMenu'] ?? $textbotlang['users']['backbtn']) : $textbotlang['users']['backbtn']), 'callback_data' => ($locationproduct > 1 ? 'usertestback' : 'backuser'), 'style' => 'danger'],
+            ];
+            $subKb = json_encode(['inline_keyboard' => $subRows], JSON_UNESCAPED_UNICODE);
             if (is_string($datain) && (str_starts_with($datain, 'locationtest_') || str_starts_with($datain, 'usertest_'))) {
                 Editmessagetext($from_id, $message_id, $subTitle, $subKb);
             } else {

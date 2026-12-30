@@ -55,6 +55,27 @@ function conversion_enabled(): bool
     return config_get('setting', 'conversion_engine_enabled', '1') !== '0';
 }
 
+function conversion_min_plan_price(PDO $pdo): int
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    try {
+        $p = (int) $pdo->query("
+            SELECT MIN(CAST(price_product AS UNSIGNED))
+            FROM product
+            WHERE status_product != 'disable'
+              AND CAST(price_product AS UNSIGNED) > 0
+              AND CAST(Volume_constraint AS UNSIGNED) > 0
+        ")->fetchColumn();
+        $cached = $p > 0 ? $p : 0;
+    } catch (Throwable $e) {
+        $cached = 0;
+    }
+    return $cached;
+}
+
 function conversion_create_personal_code(PDO $pdo, string $prefix, int $pct, int $ttlHours): string
 {
     $pct = max(5, min(50, $pct));
@@ -366,10 +387,15 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             }
             $code = conversion_create_personal_code($pdo, 'CV2', $pctTest2, 24);
             $bal = (int) ($row['Balance'] ?? 0);
-            $eff10 = max(0, (int) round(31900 * (100 - $pctTest2) / 100) - $bal);
-            $priceLine = $bal >= 5000
-                ? "\nبا <b>" . number_format($bal) . " تومان</b> موجودی کیف‌پولت + این تخفیف، سرویس ۱۰ گیگ اقتصادی برات حدود <b>" . number_format($eff10) . " تومان</b> درمیاد!"
-                : "\nسرویس‌های اقتصادی از <b>۳۱,۹۰۰ تومان</b> شروع میشن و با این کد خیلی ارزون‌تر برات درمیاد!";
+            $minPlan = conversion_min_plan_price($pdo);
+            if ($minPlan > 0 && $bal >= 5000) {
+                $eff = max(0, (int) round($minPlan * (100 - $pctTest2) / 100) - $bal);
+                $priceLine = "\nبا <b>" . number_format($bal) . " تومان</b> موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>" . number_format($eff) . " تومان</b> درمیاد!";
+            } elseif ($minPlan > 0) {
+                $priceLine = "\nپلن‌ها از <b>" . number_format($minPlan) . " تومان</b> شروع میشن و با این کد خیلی ارزون‌تر برات درمیاد!";
+            } else {
+                $priceLine = $bal >= 5000 ? "\nتازه <b>" . number_format($bal) . " تومان</b> هم توی کیف‌پولت داری که از مبلغ کم میشه!" : '';
+            }
             $codeLine = $code !== '' ? "\n\n🔥 کد تخفیف ویژه <b>{$pctTest2}٪</b> (آخرین فرصت — ۲۴ ساعته):\n<code>{$code}</code>" : '';
             $msg = "سلام رفیق 👋\n\nمهلت اکانت تستت تموم شد! اگر سرعتش به دلت نشست، برات یه پیشنهاد بهتر گذاشتم تا اولین سرویست رو خیلی ارزون‌تر بگیری:{$priceLine}{$codeLine}\n\nفقط کافیه روی دکمه پایین بزنی 👇";
             $kb = json_encode(['inline_keyboard' => [
@@ -456,7 +482,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             $bal = (int) ($row['Balance'] ?? 0);
             $balLine = $bal >= 5000 ? "\n💰 ضمناً <b>" . number_format($bal) . " تومان</b> اعتبار هم توی کیف‌پولت داری." : '';
             $codeLine = $code !== '' ? "\n\n🎁 کد تخفیف اختصاصی <b>{$pctWin}٪</b> تمدید/خرید (تا ۴۸ ساعت):\n<code>{$code}</code>" : '';
-            $msg = "سلام رفیق 👋\n\nدیدم سرویست تموم شده و هنوز تمدیدش نکردی! توی این مدت سرورهای جدید تک‌لوکیشن و کلی بهبود سرعت و جعبه پاداش بدون باخت هم اضافه شده.{$balLine}{$codeLine}\n\nهم می‌تونی همون سرویس قبلیت رو تمدید کنی و هم سرویس جدید بگیری 👇";
+            $msg = "سلام رفیق 👋\n\nدیدم سرویست تموم شده و هنوز تمدیدش نکردی! توی این مدت سرورها و سرعت سرویس‌ها بهتر شده و بعد از هر خرید هم جعبه پاداش بدون باخت برات باز میشه.{$balLine}{$codeLine}\n\nهم می‌تونی همون سرویس قبلیت رو تمدید کنی و هم سرویس جدید بگیری 👇";
             $kb = json_encode(['inline_keyboard' => [
                 [['text' => "🔄 تمدید با {$pctWin}٪ تخفیف", 'callback_data' => 'extendbtn', 'style' => 'success']],
                 [['text' => '🛒 خرید سرویس جدید', 'callback_data' => 'buy', 'style' => 'primary']],
@@ -507,7 +533,7 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             }
             $code = conversion_create_personal_code($pdo, 'CVR', $pctWin2, 48);
             $codeLine = $code !== '' ? "\n\n🔥 کد تخفیف ویژه بازگشت <b>{$pctWin2}٪</b> (تا ۴۸ ساعت):\n<code>{$code}</code>" : '';
-            $msg = "دلمون برات تنگ شده رفیق 👋\n\nبه عنوان مشتری قبلی ما، یه کد تخفیف <b>{$pctWin2}٪</b> مخصوص بازگشت برات فعال کردیم که هم روی تمدید سرویس قبلی و هم روی پلن‌های جدید تک‌لوکیشن و VIP کار می‌کنه!{$codeLine}\n\nبعد از خرید هم جعبه پاداش هدیه برات باز میشه 🎁👇";
+            $msg = "دلمون برات تنگ شده رفیق 👋\n\nبه عنوان مشتری قبلی ما، یه کد تخفیف <b>{$pctWin2}٪</b> مخصوص بازگشت برات فعال کردیم که هم روی تمدید سرویس قبلی و هم روی خرید سرویس جدید کار می‌کنه!{$codeLine}\n\nبعد از خرید هم جعبه پاداش هدیه برات باز میشه 🎁👇";
             $kb = json_encode(['inline_keyboard' => [
                 [['text' => "🔄 تمدید با {$pctWin2}٪ تخفیف", 'callback_data' => 'extendbtn', 'style' => 'success']],
                 [['text' => '🛒 مشاهده پلن‌ها', 'callback_data' => 'buy', 'style' => 'primary']],
@@ -545,10 +571,14 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
                 continue;
             }
             $balFmt = number_format((int) $row['Balance']);
-            $msg = "سلام 👋\n\nخواستم یادآوری کنم <b>{$balFmt} تومان</b> اعتبار هدیه توی کیف‌پولت مونده و هنوز ازش استفاده نکردی!\n\nاول می‌تونی رایگان تست بگیری سرعتش رو روی نتت ببینی، اگر خوشت اومد با همین اعتبار کیف‌پولت سرویس اقتصادی برات خیلی ارزون درمیاد 👇";
+            $minPlan = conversion_min_plan_price($pdo);
+            $plansBtn = $minPlan > 0
+                ? '🛒 مشاهده پلن‌ها (از ' . number_format($minPlan) . ' ت)'
+                : '🛒 مشاهده پلن‌ها و خرید';
+            $msg = "سلام 👋\n\nخواستم یادآوری کنم <b>{$balFmt} تومان</b> اعتبار هدیه توی کیف‌پولت مونده و هنوز ازش استفاده نکردی!\n\nاول می‌تونی رایگان تست بگیری سرعتش رو روی نتت ببینی، اگر خوشت اومد با همین اعتبار کیف‌پولت سرویس برات خیلی ارزون‌تر درمیاد 👇";
             $kb = json_encode(['inline_keyboard' => [
                 [['text' => '🎁 دریافت تست رایگان', 'callback_data' => 'usertestbtn', 'style' => 'success']],
-                [['text' => '🛒 مشاهده پلن‌ها (از ۳۱,۹۰۰ تومن)', 'callback_data' => 'buy', 'style' => 'primary']],
+                [['text' => $plansBtn, 'callback_data' => 'buy', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE);
             if ($dispatch($uid, 'wallet_remind', $msg, $kb)) {
                 $stageSent++;
@@ -586,10 +616,12 @@ function conversion_run_batch(PDO $pdo, callable $sendFn, int $batchLimit = 30, 
             }
             $code = conversion_create_personal_code($pdo, 'CV1', $pctFirst, 24);
             $bal = (int) ($row['Balance'] ?? 0);
-            $eff10 = max(0, (int) round(31900 * (100 - $pctFirst) / 100) - $bal);
-            $priceHint = $bal >= 5000
-                ? "\nبا موجودی کیف‌پولت + این تخفیف، سرویس ۱۰ گیگ اقتصادی برات حدود <b>" . number_format($eff10) . " تومان</b> درمیاد!"
-                : '';
+            $minPlan = conversion_min_plan_price($pdo);
+            $priceHint = '';
+            if ($minPlan > 0 && $bal >= 5000) {
+                $eff = max(0, (int) round($minPlan * (100 - $pctFirst) / 100) - $bal);
+                $priceHint = "\nبا موجودی کیف‌پولت + این تخفیف، ارزان‌ترین سرویس برات حدود <b>" . number_format($eff) . " تومان</b> درمیاد!";
+            }
             $codeLine = $code !== '' ? "\n\n🎁 کد تخفیف <b>{$pctFirst}٪</b> خرید اول (اعتبار ۲۴ ساعته):\n<code>{$code}</code>" : '';
             $msg = "یه هدیه کوچیک برای اولین خریدت گذاشتم 👇{$codeLine}{$priceHint}\n\nبعد از خرید هم یه جعبه پاداش بدون باخت برات باز میشه 🎁";
             $kb = json_encode(['inline_keyboard' => [

@@ -37,7 +37,7 @@ if (!empty($chRow['linkjoin']) && preg_match('#t\.me/([A-Za-z0-9_]+)#', (string)
 $botUsername = trim((string) ($usernamebot ?? ''));
 if ($botUsername === '') {
     $me = telegram('getMe', []);
-    $botUsername = (string) ($me['result']['username'] ?? 'Mastvpnbot');
+    $botUsername = trim((string) ($me['result']['username'] ?? ''));
 }
 
 $setting = config_all('setting');
@@ -53,7 +53,7 @@ $lastDropDay = (string) config_get('setting', 'nightly_drop_last_date', '');
 
 if ($dropEnabled && $irstHour >= $dropHour && $lastDropDay !== $irstDate) {
     try {
-        $giftCode = 'MAST' . strtoupper(bin2hex(random_bytes(2)));
+        $giftCode = 'GIFT' . strtoupper(bin2hex(random_bytes(2)));
         $ins = $pdo->prepare("INSERT INTO discount (code, price, limituse, limitused) VALUES (?, ?, ?, '0')");
         $ins->execute([$giftCode, (string) $dropAmount, (string) $dropLimit]);
 
@@ -61,12 +61,12 @@ if ($dropEnabled && $irstHour >= $dropHour && $lastDropDay !== $irstDate) {
         $msg = "🎁 <b>کد هدیه شبانه کانال! ({$amtFmt} تومان رایگان)</b>\n\n"
             . "برای <b>{$dropLimit} نفر اولی</b> که همین الان توی ربات بزننش 👇\n\n"
             . "🔑 کد هدیه:\n<code>{$giftCode}</code>\n\n"
-            . "با همین مبلغ می‌تونی مستقیم یه سرویس ۱۰ گیگ اقتصادی رایگان بگیری (یا نصف هزینه VIP رو بدی)!\n"
+            . "می‌تونی مستقیم روی خرید یا تمدید سرویس‌های ربات ازش استفاده کنی!\n"
             . "مسیر زدن کد توی ربات: حساب کاربری ⬅️ کد هدیه\n\n"
-            . "هر شب ساعت ۲۲ همینجا کد هدیه داریم، نوتیف کانال رو نبند 😉\n"
+            . "هر شب ساعت {$dropHour} همینجا کد هدیه داریم، نوتیف کانال رو نبند 😉\n"
             . ($channelHandle !== '' ? $channelHandle : '');
 
-        $kb = json_encode([
+        $kb = $botUsername !== '' ? json_encode([
             'inline_keyboard' => [
                 [[
                     'text' => "🎁 زدن کد {$amtFmt} تومنی در ربات",
@@ -74,7 +74,7 @@ if ($dropEnabled && $irstHour >= $dropHour && $lastDropDay !== $irstDate) {
                     'style' => 'success',
                 ]],
             ],
-        ], JSON_UNESCAPED_UNICODE);
+        ], JSON_UNESCAPED_UNICODE) : null;
 
         $sent = telegram('sendMessage', [
             'chat_id' => $channelId,
@@ -106,7 +106,7 @@ if ($dropEnabled && $irstHour >= $dropHour && $lastDropDay !== $irstDate) {
 $wkEnabled  = config_get('setting', 'weekly_giveaway_enabled', '1') !== '0';
 $wkHour     = max(0, min(23, (int) config_get('setting', 'weekly_giveaway_hour', '21')));
 $wkCount    = max(1, min(10, (int) config_get('setting', 'weekly_giveaway_winners', '3')));
-$wkFallback = max(10000, (int) config_get('setting', 'weekly_giveaway_fallback_toman', '31000'));
+$wkFallback = max(10000, (int) config_get('setting', 'weekly_giveaway_fallback_toman', '30000'));
 $lastWk     = (string) config_get('setting', 'weekly_giveaway_last_week', '');
 
 if ($wkEnabled && $irstDow === 5 && $irstHour >= $wkHour && $lastWk !== $irstWeek) {
@@ -128,12 +128,20 @@ if ($wkEnabled && $irstDow === 5 && $irstHour >= $wkHour && $lastWk !== $irstWee
 
         if (!empty($winners)) {
             $ManagePanel = new ManagePanel();
-            $econPanel = select('marzban_panel', '*', 'name_panel', 'Economy', 'select');
+            $cfgPanelName = trim((string) config_get('setting', 'weekly_giveaway_panel', ''));
+            $econPanel = $cfgPanelName !== '' ? select('marzban_panel', '*', 'name_panel', $cfgPanelName, 'select') : false;
             if (!$econPanel || ($econPanel['status'] ?? '') !== 'active') {
-                $econPanel = $pdo->query("SELECT * FROM marzban_panel WHERE status = 'active' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+                $econPanel = $pdo->query("SELECT * FROM marzban_panel WHERE status = 'active' ORDER BY display_order ASC, id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
             }
-            $sampleProd = $pdo->query("SELECT code_product, name_product FROM product WHERE Location = 'Economy' AND Volume_constraint = 10 AND Service_time = 30 ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-            $prodCode = (string) ($sampleProd['code_product'] ?? 'usertest');
+            $prodCode = 'usertest';
+            if (is_array($econPanel) && !empty($econPanel['name_panel'])) {
+                $spStmt = $pdo->prepare("SELECT code_product FROM product WHERE (Location = ? OR Location = '/all') AND status_product != 'disable' ORDER BY (Volume_constraint = 10 AND Service_time = 30) DESC, id ASC LIMIT 1");
+                $spStmt->execute([(string) $econPanel['name_panel']]);
+                $spCode = (string) ($spStmt->fetchColumn() ?: '');
+                if ($spCode !== '') {
+                    $prodCode = $spCode;
+                }
+            }
 
             $winnerLines = [];
             $adminLines = [];
