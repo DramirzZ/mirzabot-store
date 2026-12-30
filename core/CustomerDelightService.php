@@ -225,8 +225,8 @@ function delight_open_reward_box(PDO $pdo, string $invoiceId, string $userId, ?c
             $voucherCode = 'WIN' . strtoupper(bin2hex(random_bytes(3)));
             try {
                 $pdo->prepare("
-                    INSERT INTO DiscountSell (codeDiscount, price, limitDiscount, usedDiscount, usefirst)
-                    VALUES (?, ?, 1, 0, '0')
+                    INSERT INTO discountsell (codeDiscount, price, limitDiscount, usedDiscount, usefirst, time, useuser, code_product, code_panel, agent, type)
+                    VALUES (?, ?, '1', '0', '0', '0', '1', 'all', '/all', 'allusers', 'all')
                 ")->execute([$voucherCode, (string) $pct]);
                 $rewardType = 'discount';
                 $rewardValue = (string) $pct;

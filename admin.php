@@ -293,7 +293,7 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
     $limitedRoleCallbackPrefixes = [
         "Confirm_pay_", "Response_", "acceptblock_", "affiliates-", "agenttypshowlist_",
         "carduserhide-", "changeloclimitbyuser_", "changestatusadmin_", "confirmaccountdisableadmin_",
-        "confirmchannel-", "confirmnumber_", "confirmserivceadmin-", "disableconfig-", "extendadmin_", "hidepanel_",
+        "confirmchannel-", "confirmnumber_", "confirmserivceadmin-", "disableconfig-", "extendadmin_", "admextcat_", "admextprod_", "admextcustom_", "hidepanel_",
         "limitusertest_", "lowbalanceuser_", "manageinvoice_", "manageuser_", "next_pageinvoice_", "next_pageuseragent_",
         "previous_pageinvoice_", "previous_pageuseragent_", "reject_pay_", "removeaffiliate-", "removeaffiliateuser-", "removebotsell_",
         "removehide_", "sendmessageuser_", "settimepricesrc_", "setvolumesrc_",
@@ -7696,6 +7696,7 @@ elseif ($text == $textbotlang['keyboard']['hidePanelForUser'] && $adminrulecheck
     $stmt->bindParam(':output', $output_json, PDO::PARAM_STR);
     $stmt->execute();
     savedata("clear", "id_invoice", null);
+    update("invoice", "name_product", $prodcut['name_product'], "id_invoice", $id_invoice);
     if (!$isMigrated) {
         update("invoice", "price_product", $prodcut['price_product'], "id_invoice", $id_invoice);
         update("invoice", "name_product", $prodcut['name_product'], "id_invoice", $id_invoice);

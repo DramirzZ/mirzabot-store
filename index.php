@@ -163,9 +163,12 @@ if ($from_id != 0) {
         $valueverify = 0;
     }
     $randomString = bin2hex(random_bytes(6));
-    $stmt = $pdo->prepare("INSERT IGNORE INTO user (id , step,limit_usertest,User_Status,number,Balance,pagenumber,username,agent,message_count,last_message_time,affiliates,affiliatescount,cardpayment,number_username,namecustom,register,verify,codeInvitation,pricediscount,maxbuyagent,joinchannel,score,status_cron) VALUES (:from_id, 'none',:limit_usertest_all,'Active','none','0','1',:username,'f','0','0','0','0',:showcard,'100','none',:date,:verifycode,:codeInvitation,'0','0','0','0','1')");
+    $welcomeGift = max(0, (int) ($setting['initial_join_gift'] ?? 0));
+    $initBalance = (string) $welcomeGift;
+    $stmt = $pdo->prepare("INSERT IGNORE INTO user (id , step,limit_usertest,User_Status,number,Balance,pagenumber,username,agent,message_count,last_message_time,affiliates,affiliatescount,cardpayment,number_username,namecustom,register,verify,codeInvitation,pricediscount,maxbuyagent,joinchannel,score,status_cron) VALUES (:from_id, 'none',:limit_usertest_all,'Active','none',:init_balance,'1',:username,'f','0','0','0','0',:showcard,'100','none',:date,:verifycode,:codeInvitation,'0','0','0','0','1')");
     $stmt->bindParam(':from_id', $from_id);
     $stmt->bindParam(':limit_usertest_all', $setting['limit_usertest_all']);
+    $stmt->bindParam(':init_balance', $initBalance);
     $stmt->bindParam(':username', $username);
     $stmt->bindParam(':showcard', $setting['showcard']);
     $stmt->bindParam(':date', $date);
@@ -174,6 +177,10 @@ if ($from_id != 0) {
     $stmt->execute();
     if ($stmt->rowCount() > 0) {
         clearSelectCache('user');
+        if ($welcomeGift > 0) {
+            $giftFmt = number_format($welcomeGift);
+            sendmessage($from_id, "🎁 <b>هدیه عضویت!</b>\n\nبه ربات خوش آمدید 🎉\nمبلغ <b>{$giftFmt} تومان</b> هدیه عضویت به کیف پول شما واریز شد.", null, 'HTML');
+        }
     }
 }
 $user = select("user", "*", "id", $from_id, "select");
@@ -860,8 +867,8 @@ if ($datain == "start" || $text == "start") {
                 return ['ok' => false];
             }
             $newLim = $curLim + (int) round($gb * 1073741824);
-            $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], ['data_limit' => $newLim]);
-            return (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
+            $out = $ManagePanel->Modifyuser((string) $inv['username'], (string) $inv['Service_location'], ['data_limit' => $newLim]);
+            return (is_array($out) && !empty($out['status']) && $out['status'] !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
         },
         static function (array $inv, int $days) use ($ManagePanel): array {
             $d = $ManagePanel->DataUser((string) $inv['Service_location'], (string) $inv['username']);
@@ -873,8 +880,8 @@ if ($datain == "start" || $text == "start") {
                 return ['ok' => false];
             }
             $newExp = max(time(), $curExp) + ($days * 86400);
-            $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], ['expire' => $newExp]);
-            return (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
+            $out = $ManagePanel->Modifyuser((string) $inv['username'], (string) $inv['Service_location'], ['expire' => $newExp]);
+            return (is_array($out) && !empty($out['status']) && $out['status'] !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
         },
         $uLangRb
     );
@@ -1065,8 +1072,8 @@ if ($datain == "start" || $text == "start") {
         }
         $exp = (int) ($d['expire'] ?? 0);
         $remSec = $exp > time() ? ($exp - time()) : 0;
-        $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], ['status' => 'disabled']);
-        if (!is_array($out) || ($out['status'] ?? '') === 'Unsuccessful') {
+        $out = $ManagePanel->Modifyuser((string) $inv['username'], (string) $inv['Service_location'], ['status' => 'disabled']);
+        if (!is_array($out) || empty($out['status']) || $out['status'] === 'Unsuccessful') {
             return ['ok' => false, 'error' => 'panel_disable_failed'];
         }
         return ['ok' => true, 'remaining_sec' => $remSec];
@@ -1093,8 +1100,8 @@ if ($datain == "start" || $text == "start") {
         if ($newExp > 0) {
             $payload['expire'] = $newExp;
         }
-        $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], $payload);
-        return (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
+        $out = $ManagePanel->Modifyuser((string) $inv['username'], (string) $inv['Service_location'], $payload);
+        return (is_array($out) && !empty($out['status']) && $out['status'] !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
     });
     if (!empty($resUf['ok'])) {
         Editmessagetext($from_id, $message_id, delight_t('unfreeze_done', $uLangUf), json_encode(['inline_keyboard' => [[['text' => delight_t('btn_view_service', $uLangUf), 'callback_data' => 'product_' . $ufz[1], 'style' => 'success']]]], JSON_UNESCAPED_UNICODE));
@@ -1167,8 +1174,8 @@ if ($datain == "start" || $text == "start") {
                     return ['ok' => false];
                 }
                 $newLim = max(1073741824, (int) ($rd['data_limit'] ?? 0) + (int) round($deltaGb * 1073741824));
-                $out = $ManagePanel->Modifyuser($loc, $rootUser, ['data_limit' => $newLim]);
-                return (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
+                $out = $ManagePanel->Modifyuser($rootUser, $loc, ['data_limit' => $newLim]);
+                return (is_array($out) && !empty($out['status']) && $out['status'] !== 'Unsuccessful') ? ['ok' => true] : ['ok' => false];
             }
         );
         if (!empty($addRes['ok'])) {
@@ -4136,11 +4143,23 @@ if ($datain == "start" || $text == "start") {
     $type = "transfertouser";
     $price = "0";
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $price]);
-} elseif ($datain === 'usertest_singleloc') {
+} elseif (preg_match('/^usertest_singleloc(?:_(.+))?$/', (string) $datain, $slPanelM)) {
     require_once __DIR__ . '/core/TestQuotaManager.php';
     $countries = test_quota_singleloc_countries($pdo);
     $tqCfg = test_quota_get_config();
     $uLangT = (string) ($user['lang'] ?? 'fa');
+    $slPanelCode = trim((string) ($slPanelM[1] ?? ''));
+    if ($slPanelCode !== '') {
+        $slPanelRow = select('marzban_panel', '*', 'code_panel', $slPanelCode, 'select');
+        if (is_array($slPanelRow) && !empty($slPanelRow['name_panel'])) {
+            $countries = array_values(array_filter($countries, fn($c) => (string) ($c['panel_name'] ?? '') === (string) $slPanelRow['name_panel']));
+        }
+    } elseif (!empty($countries[0]['panel_name'])) {
+        $slPanelRow = select('marzban_panel', '*', 'name_panel', (string) $countries[0]['panel_name'], 'select');
+        if (is_array($slPanelRow) && !empty($slPanelRow['code_panel'])) {
+            $slPanelCode = (string) $slPanelRow['code_panel'];
+        }
+    }
     if (empty($countries)) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
@@ -4157,13 +4176,16 @@ if ($datain == "start" || $text == "start") {
     if (!empty($cur)) {
         $rows[] = $cur;
     }
-    $rows[] = [['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'usertestbtn', 'style' => 'danger']];
+    $slBackCb = $slPanelCode !== '' ? ('locationtest_' . $slPanelCode) : 'usertestback';
+    $rows[] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'] ?? $textbotlang['users']['backbtn'], 'callback_data' => $slBackCb, 'style' => 'danger']];
+    $slHrs = (int) $tqCfg['singleloc_hours'];
+    $slDurFa = ($slHrs % 24 === 0) ? ((int) ($slHrs / 24) . ' روزه') : ($slHrs . ' ساعته');
     $title = match ($uLangT) {
-        'en' => "📍 <b>Select a country for your free test ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h):</b>",
-        'ar' => "📍 <b>اختر الدولة لحساب التجربة ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h):</b>",
-        'ru' => "📍 <b>Выберите страну для теста ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}ч):</b>",
-        'zh' => "📍 <b>选择单地区测试节点（{$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h）：</b>",
-        default => "📍 <b>کشور مورد نظر برای دریافت اکانت تست تک‌لوکیشن ({$tqCfg['singleloc_mb']} مگابایت • 1 روزه) را انتخاب کنید:</b>",
+        'en' => "📍 <b>Select a country for your free test ({$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
+        'ar' => "📍 <b>اختر الدولة لحساب التجربة ({$tqCfg['singleloc_mb']}MB • {$slHrs}h):</b>",
+        'ru' => "📍 <b>Выберите страну для теста ({$tqCfg['singleloc_mb']}MB • {$slHrs}ч):</b>",
+        'zh' => "📍 <b>选择单地区测试节点（{$tqCfg['singleloc_mb']}MB • {$slHrs}h）：</b>",
+        default => "📍 <b>کشور مورد نظر برای دریافت اکانت تست تک‌لوکیشن ({$tqCfg['singleloc_mb']} مگابایت • {$slDurFa}) را انتخاب کنید:</b>",
     };
     Editmessagetext($from_id, $message_id, $title, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE));
     return;
@@ -4263,7 +4285,7 @@ if ($datain == "start" || $text == "start") {
         ]);
     }
     return;
-} elseif ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $datain, $dataget) || $text == $textbotlang['textbot']['userTest'] || $datain == "usertestbtn" || $text == "usertest" || $text == "/free") {
+} elseif ($user['step'] == "createusertest" || preg_match('/^locationtest_(.*)$/', (string) $datain, $dataget) || $text == $textbotlang['textbot']['userTest'] || $datain == "usertestbtn" || $datain == "usertestback" || $text == "usertest" || $text == "/free") {
     require_once __DIR__ . '/core/TestQuotaManager.php';
     if (!check_active_btn($setting['keyboardmain'], "text_usertest")) {
         sendmessage($from_id, $textbotlang['users']['usertest']['unavailable'], null, 'HTML');
@@ -4295,15 +4317,30 @@ if ($datain == "start" || $text == "start") {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
     }
+    $isDirectTest = false;
     if ($locationproduct == 1) {
         $location = $activeTestPanels[0]['code_panel'];
+        if (isset($dataget[1]) && str_starts_with((string) $dataget[1], 'direct_')) {
+            $isDirectTest = true;
+            $location = substr((string) $dataget[1], 7);
+        }
     } else {
         if (isset($dataget[1])) {
-            $location = $dataget[1];
+            if (str_starts_with((string) $dataget[1], 'direct_')) {
+                $isDirectTest = true;
+                $location = substr((string) $dataget[1], 7);
+            } else {
+                $location = $dataget[1];
+            }
         } elseif ($user['step'] == "createusertest") {
             $location = $user['Processing_value_one'];
+            $isDirectTest = true;
         } else {
-            sendmessage($from_id, $textbotlang['textbot']['selectLocation'], $list_marzban_usertest, 'html');
+            if ($datain === 'usertestback') {
+                Editmessagetext($from_id, $message_id, $textbotlang['textbot']['selectLocation'], $list_marzban_usertest);
+            } else {
+                sendmessage($from_id, $textbotlang['textbot']['selectLocation'], $list_marzban_usertest, 'html');
+            }
             return;
         }
     }
@@ -4311,6 +4348,55 @@ if ($datain == "start" || $text == "start") {
     if ($marzban_list_get == false || ($marzban_list_get['status'] ?? '') !== 'active' || $marzban_list_get['TestAccount'] != "ONTestAccount" || in_array($from_id, json_decode($marzban_list_get['hide_user'] ?? '[]', true) ?: [])) {
         sendmessage($from_id, $textbotlang['users']['sell']['nullPanel'], null, 'HTML');
         return;
+    }
+    if (!$isDirectTest && $user['step'] != "createusertest") {
+        $panelSlCountries = array_values(array_filter(
+            test_quota_singleloc_countries($pdo),
+            fn($c) => (string) ($c['panel_name'] ?? '') === (string) $marzban_list_get['name_panel']
+        ));
+        if (!empty($panelSlCountries)) {
+            $uLangT = (string) ($user['lang'] ?? 'fa');
+            $pTestHours = max(1, (int) ($marzban_list_get['time_usertest'] ?: ($setting['time_usertest'] ?? 24)));
+            $pTestMb = max(50, (int) ($marzban_list_get['val_usertest'] ?: ($setting['val_usertest'] ?? 200)));
+            $pDurFa = ($pTestHours % 24 === 0) ? ((int) ($pTestHours / 24) . ' روزه') : ($pTestHours . ' ساعته');
+            $slHrs = (int) $tqCfgMain['singleloc_hours'];
+            $slDurFa = ($slHrs % 24 === 0) ? ((int) ($slHrs / 24) . ' روزه') : ($slHrs . ' ساعته');
+            $pNameSafe = htmlspecialchars((string) $marzban_list_get['name_panel'], ENT_QUOTES, 'UTF-8');
+            $normalTestLbl = match ($uLangT) {
+                'en' => "⚡ Standard {$marzban_list_get['name_panel']} Test ({$pTestMb}MB • {$pTestHours}h)",
+                'ar' => "⚡ تجربة {$marzban_list_get['name_panel']} العادية ({$pTestMb}MB • {$pTestHours}h)",
+                'ru' => "⚡ Обычный тест {$marzban_list_get['name_panel']} ({$pTestMb}MB • {$pTestHours}ч)",
+                'zh' => "⚡ 标准 {$marzban_list_get['name_panel']} 测试（{$pTestMb}MB • {$pTestHours}h）",
+                default => "⚡ سرویس حجمی / عادی ({$pTestMb} مگابایت • {$pDurFa})",
+            };
+            $slTestLbl = match ($uLangT) {
+                'en' => "📍 Single-Location Service ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}h)",
+                'ar' => "📍 خدمة موقع واحد ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}h)",
+                'ru' => "📍 Одна локация ({$tqCfgMain['singleloc_mb']}MB • {$slHrs}ч)",
+                'zh' => "📍 单地区节点（{$tqCfgMain['singleloc_mb']}MB • {$slHrs}h）",
+                default => "📍 سرویس تک‌لوکیشن ({$tqCfgMain['singleloc_mb']} مگابایت • {$slDurFa})",
+            };
+            $subTitle = match ($uLangT) {
+                'en' => "📌 <b>Select test service type for {$pNameSafe}:</b>",
+                'ar' => "📌 <b>اختر نوع خدمة التجربة لـ {$pNameSafe}:</b>",
+                'ru' => "📌 <b>Выберите тип тестового сервиса {$pNameSafe}:</b>",
+                'zh' => "📌 <b>选择 {$pNameSafe} 测试服务类型：</b>",
+                default => "📌 <b>نوع سرویس تست {$pNameSafe} را انتخاب نمایید:</b>",
+            };
+            $subKb = json_encode([
+                'inline_keyboard' => [
+                    [['text' => $normalTestLbl, 'callback_data' => 'locationtest_direct_' . $marzban_list_get['code_panel'], 'style' => 'success']],
+                    [['text' => $slTestLbl, 'callback_data' => 'usertest_singleloc_' . $marzban_list_get['code_panel'], 'style' => 'primary']],
+                    [['text' => ($locationproduct > 1 ? ($textbotlang['keyboard']['backToPreviousMenu'] ?? $textbotlang['users']['backbtn']) : $textbotlang['users']['backbtn']), 'callback_data' => ($locationproduct > 1 ? 'usertestback' : 'backuser'), 'style' => 'danger']],
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            if (is_string($datain) && (str_starts_with($datain, 'locationtest_') || str_starts_with($datain, 'usertest_'))) {
+                Editmessagetext($from_id, $message_id, $subTitle, $subKb);
+            } else {
+                sendmessage($from_id, $subTitle, $subKb, 'HTML');
+            }
+            return;
+        }
     }
     if (!in_array($from_id, $admin_ids)) {
         $qPanelCheck = test_quota_check_user($pdo, (string) $from_id, (string) $marzban_list_get['name_panel'], (string) $marzban_list_get['code_panel'], null);
@@ -5830,19 +5916,45 @@ if ($datain == "start" || $text == "start") {
     if ($affiliatescommission['status_commission'] == "oncommission" && ($user['affiliates'] != null && intval($user['affiliates']) != 0)) {
         if ($marzbanporsant_one_buy['porsant_one_buy'] == "on_buy_porsant") {
             if ($countinvoice == 1) {
-                $result = ($priceproduct * $setting['affiliatespercentage']) / 100;
+                $result = affiliateCommissionAmount($priceproduct, $setting);
+                if ($result > 0) {
+                    $user_Balance = select("user", "*", "id", $user['affiliates'], "select");
+                    if (intval($setting['scorestatus']) == 1 and !in_array($user['affiliates'], $admin_ids)) {
+                        sendmessage($user['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2Alt'], null, 'html');
+                        $scorenew = $user_Balance['score'] + 2;
+                        update("user", "score", $scorenew, "id", $user['affiliates']);
+                    }
+                    addBalance($user['affiliates'], $result);
+                    $resultFmt = number_format($result);
+                    $dateacc = date('Y/m/d H:i:s');
+                    $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaid'], $resultFmt);
+                    $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaid'], $resultFmt, $user['affiliates'], $from_id, $dateacc);
+                    if (strlen($setting['Channel_Report']) > 0) {
+                        telegram('sendmessage', [
+                            'chat_id' => $setting['Channel_Report'],
+                            'message_thread_id' => $porsantreport,
+                            'text' => $textreportport,
+                            'parse_mode' => "HTML"
+                        ]);
+                    }
+                    sendmessage($user['affiliates'], $textadd, null, 'HTML');
+                }
+            }
+        } else {
+
+            $result = affiliateCommissionAmount($priceproduct, $setting);
+            if ($result > 0) {
                 $user_Balance = select("user", "*", "id", $user['affiliates'], "select");
-                $Balance_prim = $user_Balance['Balance'] + $result;
                 if (intval($setting['scorestatus']) == 1 and !in_array($user['affiliates'], $admin_ids)) {
                     sendmessage($user['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2Alt'], null, 'html');
                     $scorenew = $user_Balance['score'] + 2;
                     update("user", "score", $scorenew, "id", $user['affiliates']);
                 }
                 addBalance($user['affiliates'], $result);
-                $result = number_format($result);
+                $resultFmt = number_format($result);
                 $dateacc = date('Y/m/d H:i:s');
-                $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaid'], $result);
-                $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaid'], $result, $user['affiliates'], $from_id, $dateacc);
+                $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaid2'], $resultFmt);
+                $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaid2'], $resultFmt, $user['affiliates'], $from_id, $dateacc);
                 if (strlen($setting['Channel_Report']) > 0) {
                     telegram('sendmessage', [
                         'chat_id' => $setting['Channel_Report'],
@@ -5853,30 +5965,6 @@ if ($datain == "start" || $text == "start") {
                 }
                 sendmessage($user['affiliates'], $textadd, null, 'HTML');
             }
-        } else {
-
-            $result = ($priceproduct * $setting['affiliatespercentage']) / 100;
-            $user_Balance = select("user", "*", "id", $user['affiliates'], "select");
-            $Balance_prim = $user_Balance['Balance'] + $result;
-            if (intval($setting['scorestatus']) == 1 and !in_array($user['affiliates'], $admin_ids)) {
-                sendmessage($user['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2Alt'], null, 'html');
-                $scorenew = $user_Balance['score'] + 2;
-                update("user", "score", $scorenew, "id", $user['affiliates']);
-            }
-            addBalance($user['affiliates'], $result);
-            $result = number_format($result);
-            $dateacc = date('Y/m/d H:i:s');
-            $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaid2'], $result);
-            $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaid2'], $result, $user['affiliates'], $from_id, $dateacc);
-            if (strlen($setting['Channel_Report']) > 0) {
-                telegram('sendmessage', [
-                    'chat_id' => $setting['Channel_Report'],
-                    'message_thread_id' => $porsantreport,
-                    'text' => $textreportport,
-                    'parse_mode' => "HTML"
-                ]);
-            }
-            sendmessage($user['affiliates'], $textadd, null, 'HTML');
         }
     }
     if (intval($setting['scorestatus']) == 1 and !in_array($from_id, $admin_ids)) {
@@ -6734,10 +6822,10 @@ if ($datain == "start" || $text == "start") {
         $message_id = sendmessage($from_id, $textnowpayments, $paymentkeyboard, 'HTML');
         updatePaymentMessageId($message_id, $randomString);
     } elseif ($datain == "tetrapay") {
-        $mainbalance = (int) (config_get('pay', "minbalancetetrapay") ?: 10000);
-        $maxbalance = (int) (config_get('pay', "maxbalancetetrapay") ?: 100000000);
+        $mainbalance = (int) (config_get('pay', "minbalancetetrapay") ?: 30000);
+        $maxbalance = (int) (config_get('pay', "maxbalancetetrapay") ?: 3000000);
         if ($user['Processing_value'] < $mainbalance || $user['Processing_value'] > $maxbalance) {
-            sendmessage($from_id, strtr($textbotlang['users']['Balance']['depositRange'], ['{mainbalance}' => number_format($mainbalance), '{maxbalance}' => number_format($maxbalance)]), null, 'HTML');
+            sendmessage($from_id, strtr($textbotlang['users']['Balance']['depositRange'], ['{mainbalance}' => number_format($mainbalance), '{maxbalance}' => number_format($maxbalance)]), $step_payment, 'HTML');
             return;
         }
         deletemessage($from_id, $message_id);
@@ -6745,6 +6833,18 @@ if ($datain == "start" || $text == "start") {
         $randomString = 'TP-' . bin2hex(random_bytes(5));
         $pay = createPayTetraPay($user['Processing_value'], $randomString, 'Charge / Order ' . $randomString, $user['number'] ?? null);
         if (!isset($pay['pay_url']) || empty($pay['pay_url'])) {
+            if (($pay['error_code'] ?? '') === 'AMOUNT_OUT_OF_RANGE') {
+                $tpMin = !empty($pay['min_toman']) ? (int) $pay['min_toman'] : $mainbalance;
+                $tpMax = !empty($pay['max_toman']) ? (int) $pay['max_toman'] : $maxbalance;
+                if (!empty($pay['min_toman'])) {
+                    config_set('pay', 'minbalancetetrapay', (string) $tpMin);
+                }
+                if (!empty($pay['max_toman'])) {
+                    config_set('pay', 'maxbalancetetrapay', (string) $tpMax);
+                }
+                sendmessage($from_id, strtr($textbotlang['users']['Balance']['depositRange'], ['{mainbalance}' => number_format($tpMin), '{maxbalance}' => number_format($tpMax)]), $step_payment, 'HTML');
+                return;
+            }
             $text_error = isset($pay['error']) ? $pay['error'] : json_encode($pay);
             sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');
             step('home', $from_id);
@@ -7807,12 +7907,20 @@ if ($datain == "start" || $text == "start") {
     $stmt = $pdo->prepare($sqlPanel);
     $stmt->execute();
     $inforefral = $stmt->fetch(PDO::FETCH_ASSOC);
-    $inforefral['total_price'] = ($inforefral['total_price'] * $setting['affiliatespercentage']) / 100;
+    $fixedComm = max(0, (int) ($setting['affiliate_commission_fixed'] ?? 0));
+    if ($fixedComm > 0) {
+        $inforefral['total_price'] = ((int) ($inforefral['orders'] ?? 0)) * $fixedComm;
+    } else {
+        $inforefral['total_price'] = ($inforefral['total_price'] * $setting['affiliatespercentage']) / 100;
+    }
     $keyboard_share = json_encode([
         'inline_keyboard' => [
             [
                 ['text' => $textbotlang['keyboard']['receiveMembershipGift'], 'callback_data' => "get_gift_start"],
                 ['text' => $textbotlang['keyboard']['shareLink'], 'url' => "https://t.me/share/url?url=https://t.me/$usernamebot?start=$from_id"],
+            ],
+            [
+                ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"],
             ],
         ]
     ]);
@@ -7820,11 +7928,15 @@ if ($datain == "start" || $text == "start") {
     $text_porsant = "";
     $Percent_porsant = $setting['affiliatespercentage'];
     $sum_order = number_format($inforefral['total_price'], 0);
-    if ($affiliatescommission['Discount'] == "onDiscountaffiliates") {
-        $text_start = sprintf($textbotlang['users']['affiliates']['membershipGiftInfo'], $affiliatescommission['price_Discount']);
+    if ($affiliatescommission['Discount'] == "onDiscountaffiliates" && intval($affiliatescommission['price_Discount']) > 0) {
+        $text_start = sprintf($textbotlang['users']['affiliates']['membershipGiftInfo'], number_format(intval($affiliatescommission['price_Discount'])));
     }
     if ($affiliatescommission['status_commission'] == "oncommission") {
-        $text_porsant = sprintf($textbotlang['users']['affiliates']['purchaseCommissionInfo'], $Percent_porsant);
+        if ($fixedComm > 0) {
+            $text_porsant = "<b>💸 پورسانت دعوت:</b>\nبا اولین خرید هر دوستی که با لینک شما عضو شود، مبلغ <b>" . number_format($fixedComm) . " تومان</b> به‌صورت خودکار به کیف پول شما واریز می‌شود.\n";
+        } else {
+            $text_porsant = sprintf($textbotlang['users']['affiliates']['purchaseCommissionInfo'], $Percent_porsant);
+        }
     }
     $textaffiliates = sprintf($textbotlang['users']['affiliates']['welcomeGiftInfo'], $text_start, $text_porsant, $user['affiliatescount'], $inforefral['orders'], $sum_order);
 

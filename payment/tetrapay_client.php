@@ -113,7 +113,13 @@ function createPayTetraPay($priceToman, string $order_id, string $description = 
         }
     }
     if (!empty($res['error'])) {
-        return ['error' => $res['error'], 'error_code' => $res['error_code'] ?? null];
+        $errObj = $res['data']['error'] ?? [];
+        return [
+            'error' => $res['error'],
+            'error_code' => $res['error_code'] ?? null,
+            'min_toman' => isset($errObj['min']) && is_numeric($errObj['min']) ? (int) ceil(((int) $errObj['min']) / 10) : null,
+            'max_toman' => isset($errObj['max']) && is_numeric($errObj['max']) ? (int) floor(((int) $errObj['max']) / 10) : null,
+        ];
     }
 
     $data = $res['data'] ?? [];

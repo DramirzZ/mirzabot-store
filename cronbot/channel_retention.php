@@ -25,7 +25,7 @@ $irstDow  = (int) gmdate('N', $irstTs); // 5 = Friday
 $irstWeek = gmdate('o-\WW', $irstTs);
 
 // Resolve primary public channel
-$chRow = $pdo->query("SELECT link, linkjoin FROM channels ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+$chRow = $pdo->query("SELECT link, linkjoin FROM channels LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $channelId = trim((string) ($chRow['link'] ?? ''));
 if ($channelId === '') {
     return;

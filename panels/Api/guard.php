@@ -214,11 +214,19 @@ function status_guard(array $sub): string
     return 'active';
 }
 
-function adduser_guard(string $location, $data_limit, string $username_ac, $timestamp, string $name_product, string $note = '')
+function adduser_guard(string $location, $data_limit, string $username_ac, $timestamp, string $name_product, string $note = '', string $product_code = '')
 {
-    $stmt = $GLOBALS['pdo']->prepare("SELECT * FROM product WHERE name_product = ? AND (Location = ? OR Location = '/all') ORDER BY Location = '/all' LIMIT 1");
-    $stmt->execute([$name_product, $location]);
-    $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    $product = false;
+    if ($product_code !== '') {
+        $stmtCode = $GLOBALS['pdo']->prepare("SELECT * FROM product WHERE code_product = ? AND (Location = ? OR Location = '/all') ORDER BY Location = '/all' LIMIT 1");
+        $stmtCode->execute([$product_code, $location]);
+        $product = $stmtCode->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!$product) {
+        $stmt = $GLOBALS['pdo']->prepare("SELECT * FROM product WHERE name_product = ? AND (Location = ? OR Location = '/all') ORDER BY Location = '/all' LIMIT 1");
+        $stmt->execute([$name_product, $location]);
+        $product = $stmt->fetch(PDO::FETCH_ASSOC);
+    }
     $panel = select("marzban_panel", "*", "name_panel", $location, "select");
 
     $serviceIds = [];

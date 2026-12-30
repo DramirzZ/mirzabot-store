@@ -55,8 +55,8 @@ try {
                                 if ($newExpireTs > 0) {
                                     $payload['expire'] = $newExpireTs;
                                 }
-                                $out = $ManagePanel->Modifyuser((string) $inv['Service_location'], (string) $inv['username'], $payload);
-                                return !empty($out['status']) || (is_array($out) && ($out['status'] ?? '') !== 'Unsuccessful')
+                                $out = $ManagePanel->Modifyuser((string) $inv['username'], (string) $inv['Service_location'], $payload);
+                                return (is_array($out) && !empty($out['status']) && $out['status'] !== 'Unsuccessful')
                                     ? ['ok' => true]
                                     : ['ok' => false, 'error' => 'panel_resume_error'];
                             },

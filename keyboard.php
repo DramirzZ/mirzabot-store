@@ -1200,24 +1200,6 @@ foreach ($activePanelRows as $result) {
         ['text' => '⚡ ' . $result['name_panel'], 'callback_data' => "locationtest_{$result['code_panel']}", 'style' => 'success']
     ];
 }
-if (isset($pdo) && $pdo instanceof PDO && is_file(__DIR__ . '/core/TestQuotaManager.php')) {
-    require_once __DIR__ . '/core/TestQuotaManager.php';
-    $slTestCountries = test_quota_singleloc_countries($pdo);
-    if (!empty($slTestCountries)) {
-        $tqCfg = test_quota_get_config();
-        $uLangT = (string) ($users['lang'] ?? 'fa');
-        $slTestLbl = match ($uLangT) {
-            'en' => "📍 Single-Location Test ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h)",
-            'ar' => "📍 اختبار موقع واحد ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h)",
-            'ru' => "📍 Тест одной локации ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}ч)",
-            'zh' => "📍 单地区测试 ({$tqCfg['singleloc_mb']}MB • {$tqCfg['singleloc_hours']}h)",
-            default => "📍 تست تک‌لوکیشن ({$tqCfg['singleloc_mb']} مگابایت • 1 روزه)",
-        };
-        $list_marzban_panel_usertest['inline_keyboard'][] = [
-            ['text' => $slTestLbl, 'callback_data' => 'usertest_singleloc', 'style' => 'primary'],
-        ];
-    }
-}
 $list_marzban_panel_usertest['inline_keyboard'][] = [
     ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser", 'style' => 'danger'],
 ];

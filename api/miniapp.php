@@ -1262,16 +1262,40 @@ function mini_purchase(array $data, string $method): void
     if ($affiliatescommission['status_commission'] == "oncommission" && ($user_info['affiliates'] != null && intval($user_info['affiliates']) != 0)) {
         if ($marzbanporsant_one_buy['porsant_one_buy'] == "on_buy_porsant") {
             if ($countinvoice <= 1) {
-                $result = ($product['price_product'] * $setting['affiliatespercentage']) / 100;
+                $result = affiliateCommissionAmount($product['price_product'], $setting);
+                if ($result > 0) {
+                    if (intval($setting['scorestatus']) == 1) {
+                        sendmessage($user_info['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2'], null, 'html');
+                        $pdo->prepare("UPDATE user SET score = score + 2 WHERE id = ?")->execute([$user_info['affiliates']]);
+                    }
+                    addBalance($user_info['affiliates'], $result);
+                    $resultFmt = number_format($result);
+                    $dateacc = date('Y/m/d H:i:s');
+                    $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaidMiniapp'], $resultFmt);
+                    $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaidMiniapp'], $resultFmt, $user_info['affiliates'], $user_info['id'], $dateacc);
+                    if (strlen($setting['Channel_Report']) > 0) {
+                        telegram('sendmessage', [
+                            'chat_id' => $setting['Channel_Report'],
+                            'message_thread_id' => $porsantreport,
+                            'text' => $textreportport,
+                            'parse_mode' => "HTML"
+                        ]);
+                    }
+                    sendmessage($user_info['affiliates'], $textadd, null, 'HTML');
+                }
+            }
+        } else {
+            $result = affiliateCommissionAmount($product['price_product'], $setting);
+            if ($result > 0) {
                 if (intval($setting['scorestatus']) == 1) {
-                    sendmessage($user_info['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2'], null, 'html');
+                    sendmessage($user_info['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2b'], null, 'html');
                     $pdo->prepare("UPDATE user SET score = score + 2 WHERE id = ?")->execute([$user_info['affiliates']]);
                 }
                 addBalance($user_info['affiliates'], $result);
-                $result = number_format($result);
+                $resultFmt = number_format($result);
                 $dateacc = date('Y/m/d H:i:s');
-                $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaidMiniapp'], $result);
-                $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaidMiniapp'], $result, $user_info['affiliates'], $user_info['id'], $dateacc);
+                $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaidMiniapp2'], $resultFmt);
+                $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaidMiniapp2'], $resultFmt, $user_info['affiliates'], $user_info['id'], $dateacc);
                 if (strlen($setting['Channel_Report']) > 0) {
                     telegram('sendmessage', [
                         'chat_id' => $setting['Channel_Report'],
@@ -1282,26 +1306,6 @@ function mini_purchase(array $data, string $method): void
                 }
                 sendmessage($user_info['affiliates'], $textadd, null, 'HTML');
             }
-        } else {
-            $result = ($product['price_product'] * $setting['affiliatespercentage']) / 100;
-            if (intval($setting['scorestatus']) == 1) {
-                sendmessage($user_info['affiliates'], $textbotlang['users']['affiliates']['pointsEarned2b'], null, 'html');
-                $pdo->prepare("UPDATE user SET score = score + 2 WHERE id = ?")->execute([$user_info['affiliates']]);
-            }
-            addBalance($user_info['affiliates'], $result);
-            $result = number_format($result);
-            $dateacc = date('Y/m/d H:i:s');
-            $textadd = sprintf($textbotlang['users']['affiliates']['commissionPaidMiniapp2'], $result);
-            $textreportport = sprintf($textbotlang['Admin']['reportgroup']['commissionPaidMiniapp2'], $result, $user_info['affiliates'], $user_info['id'], $dateacc);
-            if (strlen($setting['Channel_Report']) > 0) {
-                telegram('sendmessage', [
-                    'chat_id' => $setting['Channel_Report'],
-                    'message_thread_id' => $porsantreport,
-                    'text' => $textreportport,
-                    'parse_mode' => "HTML"
-                ]);
-            }
-            sendmessage($user_info['affiliates'], $textadd, null, 'HTML');
         }
     }
     if (intval($setting['scorestatus']) == 1) {

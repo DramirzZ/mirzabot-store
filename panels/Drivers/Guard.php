@@ -20,7 +20,8 @@ class GuardPanelDriver extends BasePanelDriver
             $usernameC,
             $expire,
             $Get_Data_Product['name_product'],
-            $note
+            $note,
+            (string) ($Get_Data_Product['code_product'] ?? '')
         );
 
         if (!empty($ConnectToPanel['error'])) {

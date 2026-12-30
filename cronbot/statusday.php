@@ -25,12 +25,14 @@ function executeQuery($pdo, $sql, $params) {
     return $stmt;
 }
 
-// Fetch count and sum for invoices
-$sqlInvoices = "SELECT COUNT(*) AS count, SUM(price_product) AS total_price, SUM(Volume) AS total_volume 
+// Fetch count and sum for paid invoices (exclude free/test accounts including single-location tests)
+$sqlInvoices = "SELECT COUNT(*) AS count, COALESCE(SUM(price_product), 0) AS total_price, COALESCE(SUM(Volume), 0) AS total_volume 
                 FROM invoice 
                 WHERE (FROM_UNIXTIME(time_sell) BETWEEN :startDate AND :endDate) 
                 AND (status IN ('active', 'end_of_time', 'sendedwarn', 'send_on_hold')) 
-                AND name_product != :testName";
+                AND name_product != :testName
+                AND name_product NOT LIKE 'تست%'
+                AND CAST(price_product AS UNSIGNED) > 0";
 $params = [':startDate' => $datefirst, ':endDate' => $dateend, ':testName' => $textbotlang['common']['labels']['testServiceName']];
 $stmt = executeQuery($pdo, $sqlInvoices, $params);
 $result = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -38,12 +40,12 @@ $dayListSell = $result['count'] ?? 0;
 $suminvoiceday = $result['total_price'] ?? 0;
 $sumvolume = $result['total_volume'] ?? 0;
 
-// Fetch test service count
+// Fetch test service count (includes both standard and single-location free tests)
 $sqlTestService = "SELECT COUNT(*) AS count 
                   FROM invoice 
                   WHERE (FROM_UNIXTIME(time_sell) BETWEEN :startDate AND :endDate) 
-                  AND (status IN ('active', 'end_of_time', 'sendedwarn')) 
-                  AND name_product = :testName";
+                  AND (status IN ('active', 'end_of_time', 'sendedwarn', 'send_on_hold', 'disabled')) 
+                  AND (name_product = :testName OR name_product LIKE 'تست%' OR CAST(price_product AS UNSIGNED) = 0)";
 $stmt = executeQuery($pdo, $sqlTestService, $params);
 $dayListSelltest = $stmt->fetchColumn() ?? 0;
 
@@ -105,12 +107,14 @@ foreach ($listagentuser as $agent) {
 $panels = select("marzban_panel", "*", null, null, "fetchAll");
 $textpanel = $textbotlang['Admin']['report']['dailyPanelsTitle'];
 foreach ($panels as $panel) {
-    $sqlPanel = "SELECT COUNT(*) AS orders, SUM(price_product) AS total_price, SUM(Volume) AS total_volume 
+    $sqlPanel = "SELECT COUNT(*) AS orders, COALESCE(SUM(price_product), 0) AS total_price, COALESCE(SUM(Volume), 0) AS total_volume 
                  FROM invoice 
                  WHERE (FROM_UNIXTIME(time_sell) BETWEEN :startDate AND :endDate) 
                  AND (status IN ('active', 'end_of_time', 'sendedwarn', 'send_on_hold')) 
                  AND Service_location = :location 
-                 AND name_product != :testName";
+                 AND name_product != :testName
+                 AND name_product NOT LIKE 'تست%'
+                 AND CAST(price_product AS UNSIGNED) > 0";
     $params = [':startDate' => $datefirst, ':endDate' => $dateend, ':location' => $panel['name_panel'], ':testName' => $textbotlang['common']['labels']['testServiceName']];
     $stmt = executeQuery($pdo, $sqlPanel, $params);
     $result = $stmt->fetch(PDO::FETCH_ASSOC);
