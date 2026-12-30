@@ -63,11 +63,12 @@ function conversion_min_plan_price(PDO $pdo): int
     }
     try {
         $p = (int) $pdo->query("
-            SELECT MIN(CAST(price_product AS UNSIGNED))
-            FROM product
-            WHERE status_product != 'disable'
-              AND CAST(price_product AS UNSIGNED) > 0
-              AND CAST(Volume_constraint AS UNSIGNED) > 0
+            SELECT MIN(CAST(p.price_product AS UNSIGNED))
+            FROM product p
+            WHERE p.status_product != 'disable'
+              AND CAST(p.price_product AS UNSIGNED) > 0
+              AND CAST(p.Volume_constraint AS UNSIGNED) > 0
+              AND (p.Location = '/all' OR EXISTS (SELECT 1 FROM marzban_panel mp WHERE mp.name_panel = p.Location AND mp.status = 'active'))
         ")->fetchColumn();
         $cached = $p > 0 ? $p : 0;
     } catch (Throwable $e) {
