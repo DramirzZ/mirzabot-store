@@ -300,7 +300,14 @@ function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $
             "data_limit_reset_strategy" => $data_limit_reset
         );
         if (!empty($inbounds)) {
-            $data['group_ids'] = array_values(array_map('intval', (array) $inbounds));
+            if (is_array($inbounds)) {
+                if (isset($inbounds['services']) && is_array($inbounds['services'])) {
+                    $inbounds = $inbounds['services'];
+                } elseif (isset($inbounds['group_ids']) && is_array($inbounds['group_ids'])) {
+                    $inbounds = $inbounds['group_ids'];
+                }
+            }
+            $data['group_ids'] = array_values(array_filter(array_map('intval', (array) $inbounds), static fn($v) => $v > 0));
         }
         $useOnHold = $name_product == "usertest"
             ? (($marzban_list_get['on_hold_test'] ?? '0') === '1')
