@@ -200,19 +200,85 @@ $keyboardPanel = json_encode([
     'inline_keyboard' => $walletRows,
     'resize_keyboard' => true
 ]);
+function admin_submenu_labels(?string $lang = null): array
+{
+    $l = in_array(strtolower(trim((string) $lang)), ['fa', 'en', 'ar', 'ru', 'zh'], true) ? strtolower(trim((string) $lang)) : 'fa';
+    $map = [
+        'fa' => [
+            'panels'    => '🖥 پنل‌ها و سرورها',
+            'marketing' => '📣 بازاریابی و کمپین',
+            'support'   => '🛠 پشتیبانی و آموزش',
+            'tools'     => '⚙️ تنظیمات و ابزارها',
+        ],
+        'en' => [
+            'panels'    => '🖥 Panels & Servers',
+            'marketing' => '📣 Marketing & Campaigns',
+            'support'   => '🛠 Support & Guides',
+            'tools'     => '⚙️ Settings & Tools',
+        ],
+        'ar' => [
+            'panels'    => '🖥 اللوحات والخوادم',
+            'marketing' => '📣 التسويق والحملات',
+            'support'   => '🛠 الدعم والشروحات',
+            'tools'     => '⚙️ الإعدادات والأدوات',
+        ],
+        'ru' => [
+            'panels'    => '🖥 Панели и серверы',
+            'marketing' => '📣 Маркетинг и акции',
+            'support'   => '🛠 Поддержка и гайды',
+            'tools'     => '⚙️ Настройки и инструменты',
+        ],
+        'zh' => [
+            'panels'    => '🖥 面板与服务器',
+            'marketing' => '📣 营销与活动',
+            'support'   => '🛠 客服与教程',
+            'tools'     => '⚙️ 设置与工具',
+        ],
+    ];
+    return $map[$l] ?? $map['fa'];
+}
+
+$admSubLbl = admin_submenu_labels((string) ($users['lang'] ?? 'fa'));
 if ($adminrulecheck['rule'] == "administrator") {
     $keyboardadmin = json_encode([
         'keyboard' => [
             [['text' => $textbotlang['Admin']['Status']['btn']], ['text' => '⚡ ساخت اکانت فوری']],
+            [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
+            [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
+            [['text' => $admSubLbl['panels']], ['text' => $admSubLbl['marketing']]],
+            [['text' => $admSubLbl['support']], ['text' => $admSubLbl['tools']]],
+            [['text' => $textbotlang['users']['backbtn']]]
+        ],
+        'resize_keyboard' => true
+    ]);
+    $adminPanelsMenu = json_encode([
+        'keyboard' => [
             [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
             [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
-            [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']], ['text' => $textbotlang['keyboard']['shopSettings']]],
-            [['text' => function_exists('bot_t') ? bot_t('admin_shop_mgr_btn', (string) ($users['lang'] ?? 'fa')) : '🏪 مدیریت فروشگاه'], ['text' => '📢 پست‌ساز کانال']],
-            [['text' => $textbotlang['keyboard']['financial']], ['text' => $textbotlang['keyboard']['cronStatus']]],
+            [['text' => $textbotlang['keyboard']['cronStatus']]],
+            [['text' => $textbotlang['Admin']['backAdminBtn']]]
+        ],
+        'resize_keyboard' => true
+    ]);
+    $adminMarketingMenu = json_encode([
+        'keyboard' => [
+            [['text' => '📢 پست‌ساز کانال'], ['text' => '🎁 کمپین تخفیف لینکی']],
+            [['text' => '🎛 قابلیت‌های خلاقانه'], ['text' => function_exists('bot_t') ? bot_t('admin_shop_mgr_btn', (string) ($users['lang'] ?? 'fa')) : '🏪 مدیریت فروشگاه']],
+            [['text' => $textbotlang['Admin']['backAdminBtn']]]
+        ],
+        'resize_keyboard' => true
+    ]);
+    $adminSupportMenu = json_encode([
+        'keyboard' => [
             [['text' => $textbotlang['keyboard']['supportSection']], ['text' => $textbotlang['keyboard']['educationSection']]],
-            [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['keyboard']['pendingReceipts']]],
-            [['text' => $textbotlang['bottext']['open_button']], ['text' => '🎁 کمپین تخفیف لینکی'], ['text' => '🎛 قابلیت‌های خلاقانه']],
-            [['text' => $textbotlang['users']['backbtn']]]
+            [['text' => $textbotlang['Admin']['backAdminBtn']]]
+        ],
+        'resize_keyboard' => true
+    ]);
+    $adminToolsMenu = json_encode([
+        'keyboard' => [
+            [['text' => $textbotlang['keyboard']['generalSettings']], ['text' => $textbotlang['bottext']['open_button']]],
+            [['text' => $textbotlang['Admin']['backAdminBtn']]]
         ],
         'resize_keyboard' => true
     ]);
@@ -778,20 +844,36 @@ function cronStatusMenu()
     ]);
     return [$text, $keyboard];
 }
-function giftCodesMenu()
+function giftCodesMenu(int $page = 1)
 {
     global $pdo, $textbotlang;
-    $giftCodes = $pdo->query("SELECT code, price FROM discount")->fetchAll(PDO::FETCH_ASSOC);
-    $rows = [[['text' => $textbotlang['keyboard']['createGiftCode'], 'callback_data' => "giftcode_create"]]];
+    $total = (int) $pdo->query("SELECT COUNT(*) FROM discount")->fetchColumn();
+    $perPage = 10;
+    $totalPages = max(1, (int) ceil($total / $perPage));
+    $page = max(1, min($page, $totalPages));
+    $offset = ($page - 1) * $perPage;
+    $giftCodes = $pdo->query("SELECT code, price FROM discount ORDER BY id DESC LIMIT {$perPage} OFFSET {$offset}")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = [[['text' => $textbotlang['keyboard']['createGiftCode'], 'callback_data' => "giftcode_create", 'style' => 'success']]];
     foreach ($giftCodes as $giftCode) {
         $rows[] = [
-            ['text' => "❌", 'callback_data' => "giftcode_delete_{$giftCode['code']}"],
-            ['text' => "{$giftCode['code']} (" . number_format((int) $giftCode['price']) . ")", 'callback_data' => "giftcode_show_{$giftCode['code']}"],
+            ['text' => "❌", 'callback_data' => "giftcode_delete_{$giftCode['code']}", 'style' => 'danger'],
+            ['text' => "{$giftCode['code']} (" . number_format((int) $giftCode['price']) . ")", 'callback_data' => "giftcode_show_{$giftCode['code']}", 'style' => 'primary'],
         ];
     }
+    if ($totalPages > 1) {
+        $nav = [];
+        if ($page > 1) {
+            $nav[] = ['text' => '◀️', 'callback_data' => 'giftcode_page_' . ($page - 1), 'style' => 'primary'];
+        }
+        $nav[] = ['text' => "📄 {$page}/{$totalPages}", 'callback_data' => 'giftcode_page_' . $page];
+        if ($page < $totalPages) {
+            $nav[] = ['text' => '▶️', 'callback_data' => 'giftcode_page_' . ($page + 1), 'style' => 'primary'];
+        }
+        $rows[] = $nav;
+    }
     $rows[] = [['text' => $textbotlang['keyboard']['backToShopMenu'], 'callback_data' => "shopmenu_open"]];
-    $text = sprintf($textbotlang['Admin']['Discount']['giftManage'], count($giftCodes));
-    return [$text, json_encode(['inline_keyboard' => $rows])];
+    $text = sprintf($textbotlang['Admin']['Discount']['giftManage'], $total) . ($totalPages > 1 ? "\n📄 {$page} / {$totalPages}" : '');
+    return [$text, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
 }
 $wheelFlowKeyboard = json_encode(['inline_keyboard' => [[['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => "wheelsettings"]]]]);
 $lotteryFlowKeyboard = json_encode(['inline_keyboard' => [[['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => "lotterysettings"]]]]);
@@ -829,20 +911,36 @@ function discountProductsKeyboard($location)
     $rows[] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => "discountcode_list"]];
     return json_encode(['inline_keyboard' => $rows]);
 }
-function discountCodesMenu()
+function discountCodesMenu(int $page = 1)
 {
     global $pdo, $textbotlang;
-    $discountCodes = $pdo->query("SELECT codeDiscount, price FROM discountsell")->fetchAll(PDO::FETCH_ASSOC);
-    $rows = [[['text' => $textbotlang['keyboard']['createDiscountCode'], 'callback_data' => "discountcode_create"]]];
+    $total = (int) $pdo->query("SELECT COUNT(DISTINCT codeDiscount) FROM discountsell")->fetchColumn();
+    $perPage = 10;
+    $totalPages = max(1, (int) ceil($total / $perPage));
+    $page = max(1, min($page, $totalPages));
+    $offset = ($page - 1) * $perPage;
+    $discountCodes = $pdo->query("SELECT codeDiscount, MAX(price) AS price, COUNT(*) AS rows_cnt FROM discountsell GROUP BY codeDiscount ORDER BY MAX(id) DESC LIMIT {$perPage} OFFSET {$offset}")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = [[['text' => $textbotlang['keyboard']['createDiscountCode'], 'callback_data' => "discountcode_create", 'style' => 'success']]];
     foreach ($discountCodes as $discountCode) {
         $rows[] = [
-            ['text' => "❌", 'callback_data' => "discountcode_delete_{$discountCode['codeDiscount']}"],
-            ['text' => "{$discountCode['codeDiscount']} ({$discountCode['price']}%)", 'callback_data' => "discountcode_show_{$discountCode['codeDiscount']}"],
+            ['text' => "❌", 'callback_data' => "discountcode_delete_{$discountCode['codeDiscount']}", 'style' => 'danger'],
+            ['text' => "{$discountCode['codeDiscount']} ({$discountCode['price']}%)", 'callback_data' => "discountcode_show_{$discountCode['codeDiscount']}", 'style' => 'primary'],
         ];
     }
+    if ($totalPages > 1) {
+        $nav = [];
+        if ($page > 1) {
+            $nav[] = ['text' => '◀️', 'callback_data' => 'discountcode_page_' . ($page - 1), 'style' => 'primary'];
+        }
+        $nav[] = ['text' => "📄 {$page}/{$totalPages}", 'callback_data' => 'discountcode_page_' . $page];
+        if ($page < $totalPages) {
+            $nav[] = ['text' => '▶️', 'callback_data' => 'discountcode_page_' . ($page + 1), 'style' => 'primary'];
+        }
+        $rows[] = $nav;
+    }
     $rows[] = [['text' => $textbotlang['keyboard']['backToShopMenu'], 'callback_data' => "shopmenu_open"]];
-    $text = sprintf($textbotlang['Admin']['Discount']['discountManage'], count($discountCodes));
-    return [$text, json_encode(['inline_keyboard' => $rows])];
+    $text = sprintf($textbotlang['Admin']['Discount']['discountManage'], $total) . ($totalPages > 1 ? "\n📄 {$page} / {$totalPages}" : '');
+    return [$text, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
 }
 $keyboard_Category_manage = json_encode([
     'keyboard' => [

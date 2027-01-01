@@ -979,17 +979,28 @@ if ($datain == "start" || $text == "start") {
     $pId = (int) ($svm[1] !== '' ? $svm[1] : 0);
     $cId = (int) ($svm[2] !== '' ? $svm[2] : 0);
     $ispKey = $svm[3];
-    $ispNames = delight_isp_list('fa');
+    $uLangSv = (string) ($user['lang'] ?? 'fa');
+    $ispNames = delight_isp_list($uLangSv);
     $ispLbl = $ispNames[$ispKey] ?? $ispKey;
     $rPfx = "svcsurv_rate_{$pId}_{$cId}_{$ispKey}_";
+    $lblGood = match ($uLangSv) { 'en' => '🚀 Fast & Smooth', 'ar' => '🚀 سريع وممتاز', 'ru' => '🚀 Быстро и стабильно', 'zh' => '🚀 高速流畅', default => '🚀 عالی و پرسرعت' };
+    $lblSlow = match ($uLangSv) { 'en' => '🟡 Medium / Slightly Slow', 'ar' => '🟡 متوسط / بطيء قليلاً', 'ru' => '🟡 Средне / медленно', 'zh' => '🟡 一般 / 偏慢', default => '🟡 متوسط / کمی کند' };
+    $lblDown = match ($uLangSv) { 'en' => '🔴 Slow / Connection Issue', 'ar' => '🔴 بطيء / مشكلة اتصال', 'ru' => '🔴 Плохо / сбои', 'zh' => '🔴 卡顿 / 连接问题', default => '🔴 کند / مشکل اتصال' };
+    $askSpeedTxt = match ($uLangSv) {
+        'en' => "Selected ISP: <b>{$ispLbl}</b>\n\nHow is your connection speed right now? 👇",
+        'ar' => "مزوّد الإنترنت: <b>{$ispLbl}</b>\n\nكيف هي سرعة وجودة الاتصال الآن؟ 👇",
+        'ru' => "Оператор: <b>{$ispLbl}</b>\n\nКак сейчас работает скорость соединения? 👇",
+        'zh' => "已选运营商：<b>{$ispLbl}</b>\n\n当前连接速度和稳定性如何？👇",
+        default => "اپراتور انتخاب‌شده: <b>{$ispLbl}</b>\n\nسرعت و کیفیت اتصال الان چطوره؟ 👇",
+    };
     $rateKb = json_encode([
         'inline_keyboard' => [
-            [['text' => '🚀 عالی و پرسرعت', 'callback_data' => $rPfx . 'good', 'style' => 'success']],
-            [['text' => '🟡 متوسط / کمی کند', 'callback_data' => $rPfx . 'slow', 'style' => 'primary']],
-            [['text' => '🔴 کند / مشکل اتصال', 'callback_data' => $rPfx . 'down', 'style' => 'danger']],
+            [['text' => $lblGood, 'callback_data' => $rPfx . 'good', 'style' => 'success']],
+            [['text' => $lblSlow, 'callback_data' => $rPfx . 'slow', 'style' => 'primary']],
+            [['text' => $lblDown, 'callback_data' => $rPfx . 'down', 'style' => 'danger']],
         ],
     ], JSON_UNESCAPED_UNICODE);
-    Editmessagetext($from_id, $message_id, "اپراتور انتخاب‌شده: <b>{$ispLbl}</b>\n\nسرعت و کیفیت اتصال الان چطوره؟ 👇", $rateKb);
+    Editmessagetext($from_id, $message_id, $askSpeedTxt, $rateKb);
     return;
 } elseif (preg_match('/^svcsurv_rate_(?:(\d+)_(\d+)_)?(irancell|mci|rightel|shatel|tci|other)_(good|slow|down)$/', (string) $datain, $srm) && is_file(__DIR__ . '/core/CustomerDelightService.php')) {
     require_once __DIR__ . '/core/CustomerDelightService.php';

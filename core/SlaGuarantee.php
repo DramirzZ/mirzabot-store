@@ -390,9 +390,13 @@ function sla_panels_menu_payload(PDO $pdo, string $lang = 'fa'): array
         'style'         => 'danger',
     ]];
 
-    $text = $l === 'fa'
-        ? "🛡 <b>گواهی شفافیت و کیفیت سرویس‌ها (SLA)</b>\n━━━━━━━━━━━━━━━━━━\n\nبرای مشاهده گواهی اختصاصی و سرعت واقعی کاربران روی هر سرویس، ابتدا <b>پنل مورد نظر</b> را انتخاب کنید 👇"
-        : "🛡 <b>Live Service SLA Certificates</b>\n━━━━━━━━━━━━━━━━━━\n\nSelect a <b>panel</b> to inspect per-service stability and real user ISP speed ratings 👇";
+    $text = match ($l) {
+        'fa' => "🛡 <b>گواهی شفافیت و کیفیت سرویس‌ها (SLA)</b>\n━━━━━━━━━━━━━━━━━━\n\nبرای مشاهده گواهی اختصاصی و سرعت واقعی کاربران روی هر سرویس، ابتدا <b>پنل مورد نظر</b> را انتخاب کنید 👇",
+        'ar' => "🛡 <b>شهادات جودة واستقرار الخدمات (SLA)</b>\n━━━━━━━━━━━━━━━━━━\n\nاختر <b>اللوحة</b> أولاً لعرض شهادة SLA وسرعة المستخدمين الحقيقية لكل خدمة 👇",
+        'ru' => "🛡 <b>Сертификаты стабильности сервисов (SLA)</b>\n━━━━━━━━━━━━━━━━━━\n\nВыберите <b>панель</b>, чтобы посмотреть сертификат SLA и реальные оценки скорости 👇",
+        'zh' => "🛡 <b>服务稳定性与 SLA 认证</b>\n━━━━━━━━━━━━━━━━━━\n\n请先选择<b>面板</b>，查看各套餐的专属 SLA 认证与真实测速评分 👇",
+        default => "🛡 <b>Live Service SLA Certificates</b>\n━━━━━━━━━━━━━━━━━━\n\nSelect a <b>panel</b> to inspect per-service stability and real user ISP speed ratings 👇",
+    };
 
     return [
         'text'     => $text,

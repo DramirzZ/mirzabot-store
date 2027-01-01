@@ -1360,6 +1360,14 @@ elseif ($datain == "systemsms") {
         . "برای دسترسی سریع‌تر، دکمه‌های <b>ویرایش محصول</b> و <b>افزودن محصول</b> مستقیماً در ردیف اول قرار گرفته‌اند.\n"
         . "گزینه مورد نظر را انتخاب کنید 👇";
     sendmessage($from_id, $shopIntro, $shopkeyboard, 'HTML');
+} elseif (isset($admSubLbl) && $text === ($admSubLbl['panels'] ?? '') && $adminrulecheck['rule'] == "administrator") {
+    sendmessage($from_id, $textbotlang['users']['selectoption'], $adminPanelsMenu, 'HTML');
+} elseif (isset($admSubLbl) && $text === ($admSubLbl['marketing'] ?? '') && $adminrulecheck['rule'] == "administrator") {
+    sendmessage($from_id, $textbotlang['users']['selectoption'], $adminMarketingMenu, 'HTML');
+} elseif (isset($admSubLbl) && $text === ($admSubLbl['support'] ?? '') && $adminrulecheck['rule'] == "administrator") {
+    sendmessage($from_id, $textbotlang['users']['selectoption'], $adminSupportMenu, 'HTML');
+} elseif (isset($admSubLbl) && $text === ($admSubLbl['tools'] ?? '') && $adminrulecheck['rule'] == "administrator") {
+    sendmessage($from_id, $textbotlang['users']['selectoption'], $adminToolsMenu, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['addProduct'] && $adminrulecheck['rule'] == "administrator") {
     $locationproduct = select("marzban_panel", "*", null, null, "count");
     if ($locationproduct == 0) {
@@ -2337,13 +2345,14 @@ elseif ($datain == "systemsms") {
 } elseif ($text == $textbotlang['keyboard']['manageGiftCode'] && $adminrulecheck['rule'] == "administrator") {
     [$giftText, $giftKeyboard] = giftCodesMenu();
     sendmessage($from_id, $giftText, $giftKeyboard, 'HTML');
-} elseif (($datain == "giftcode_list" || preg_match('/^giftcode_delete_(\w+)$/', $datain, $dataget)) && $adminrulecheck['rule'] == "administrator") {
+} elseif (($datain == "giftcode_list" || preg_match('/^giftcode_page_(\d+)$/', $datain, $gpm) || preg_match('/^giftcode_delete_(\w+)$/', $datain, $dataget)) && $adminrulecheck['rule'] == "administrator") {
     step('home', $from_id);
-    if ($datain != "giftcode_list") {
+    $gPage = !empty($gpm[1]) ? (int) $gpm[1] : 1;
+    if (!empty($dataget[1])) {
         $stmt = $pdo->prepare("DELETE FROM discount WHERE code = :code");
         $stmt->execute([':code' => $dataget[1]]);
     }
-    [$giftText, $giftKeyboard] = giftCodesMenu();
+    [$giftText, $giftKeyboard] = giftCodesMenu($gPage);
     Editmessagetext($from_id, $message_id, $giftText, $giftKeyboard);
 } elseif (preg_match('/^giftcode_show_(\w+)$/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $giftCode = select("discount", "*", "code", $dataget[1], "select");
@@ -3988,15 +3997,16 @@ elseif ($datain == "systemsms") {
 } elseif ($text == $textbotlang['keyboard']['manageDiscountCode'] && $adminrulecheck['rule'] == "administrator") {
     [$discountText, $discountKeyboard] = discountCodesMenu();
     sendmessage($from_id, $discountText, $discountKeyboard, 'HTML');
-} elseif (($datain == "discountcode_list" || preg_match('/^discountcode_delete_(\w+)$/', $datain, $dataget)) && $adminrulecheck['rule'] == "administrator") {
+} elseif (($datain == "discountcode_list" || preg_match('/^discountcode_page_(\d+)$/', $datain, $dpm) || preg_match('/^discountcode_delete_(\w+)$/', $datain, $dataget)) && $adminrulecheck['rule'] == "administrator") {
     step('home', $from_id);
-    if ($datain != "discountcode_list") {
+    $dPage = !empty($dpm[1]) ? (int) $dpm[1] : 1;
+    if (!empty($dataget[1])) {
         $stmt = $pdo->prepare("DELETE FROM giftcodeconsumed WHERE code = :code");
         $stmt->execute([':code' => $dataget[1]]);
         $stmt = $pdo->prepare("DELETE FROM discountsell WHERE codeDiscount = :code");
         $stmt->execute([':code' => $dataget[1]]);
     }
-    [$discountText, $discountKeyboard] = discountCodesMenu();
+    [$discountText, $discountKeyboard] = discountCodesMenu($dPage);
     Editmessagetext($from_id, $message_id, $discountText, $discountKeyboard);
 } elseif (preg_match('/^discountcode_show_(\w+)$/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $discountCode = select("discountsell", "*", "codeDiscount", $dataget[1], "select");
