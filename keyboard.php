@@ -512,10 +512,11 @@ $keyboardhelpadmin = json_encode([
 ]);
 $shopkeyboard = json_encode([
     'keyboard' => [
-        [['text' => $textbotlang['keyboard']['shopFeatureStatus']]],
-        [['text' => $textbotlang['keyboard']['manageCategory']], ['text' => $textbotlang['keyboard']['manageProducts']]],
-        [['text' => $textbotlang['keyboard']['manageGiftCode']], ['text' => $textbotlang['keyboard']['manageDiscountCode']]],
-        [['text' => $textbotlang['keyboard']['minBulkBalance']], ['text' => $textbotlang['keyboard']['renewalCashback']]],
+        [['text' => $textbotlang['keyboard']['editProduct']], ['text' => $textbotlang['keyboard']['addProduct']]],
+        [['text' => $textbotlang['keyboard']['manageProducts']], ['text' => $textbotlang['keyboard']['manageCategory']]],
+        [['text' => $textbotlang['keyboard']['manageDiscountCode']], ['text' => $textbotlang['keyboard']['manageGiftCode']]],
+        [['text' => $textbotlang['keyboard']['shopFeatureStatus']], ['text' => $textbotlang['keyboard']['renewalCashback']]],
+        [['text' => $textbotlang['keyboard']['minBulkBalance']]],
         [['text' => $textbotlang['Admin']['backAdminBtn']], ['text' => $textbotlang['Admin']['backMenuBtn']]]
     ],
     'resize_keyboard' => true

@@ -1356,7 +1356,10 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['Admin']['Channel']['setChannelReport'], $setting_panel, 'HTML');
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['shopSettings'] && $adminrulecheck['rule'] == "administrator") {
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $shopkeyboard, 'HTML');
+    $shopIntro = "🛍 <b>مدیریت فروشگاه VPN</b>\n\n"
+        . "برای دسترسی سریع‌تر، دکمه‌های <b>ویرایش محصول</b> و <b>افزودن محصول</b> مستقیماً در ردیف اول قرار گرفته‌اند.\n"
+        . "گزینه مورد نظر را انتخاب کنید 👇";
+    sendmessage($from_id, $shopIntro, $shopkeyboard, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['addProduct'] && $adminrulecheck['rule'] == "administrator") {
     $locationproduct = select("marzban_panel", "*", null, null, "count");
     if ($locationproduct == 0) {
@@ -1786,31 +1789,120 @@ elseif ($datain == "systemsms") {
         ]
     ]);
     Editmessagetext($from_id, $message_id, $textbotlang['Admin']['agent']['selectUserType'], $Response);
-} elseif (preg_match('/^typeagenteditproduct_(\w+)/', $datain, $dataget)) {
-    $typeagent = $dataget[1];
-    update("user", "Processing_value_tow", $typeagent, "id", $from_id);
-    $product = [];
-    $panel = select("marzban_panel", "*", "code_panel", $user['Processing_value_one'], "select");
-    $getdataproduct = $pdo->prepare("SELECT * FROM product WHERE (Location = ? or Location = '/all') AND agent = ? ORDER BY display_order, id");
-    $getdataproduct->bindValue(1, $panel['name_panel'], PDO::PARAM_STR);
-    $getdataproduct->bindValue(2, $typeagent, PDO::PARAM_STR);
-    $getdataproduct->execute();
-    $list_product = [
-        'inline_keyboard' => [],
-    ];
-    if (isset($getdataproduct)) {
-        while ($row = ($getdataproduct)->fetch(PDO::FETCH_ASSOC)) {
-            $list_product['inline_keyboard'][] = [
-                ['text' => $row['name_product'], 'callback_data' => "productedit_" . $row['id']]
-            ];
+} elseif (
+    preg_match('/^typeagenteditproduct_(\w+)$/', $datain, $dataget)
+    || preg_match('/^prodeditpage_(\d+)_(\d+)$/', $datain, $pageMatch)
+    || preg_match('/^prodeditcat_(\d+)$/', $datain, $catPickMatch)
+    || $datain === 'prodeditcats'
+) {
+    if (!empty($dataget[1])) {
+        $typeagent = $dataget[1];
+        update("user", "Processing_value_tow", $typeagent, "id", $from_id);
+        $page = 1;
+        $catFilterId = 0;
+    } else {
+        $typeagent = (string) ($user['Processing_value_tow'] ?? 'f');
+        if (!empty($pageMatch)) {
+            $page = max(1, (int) $pageMatch[1]);
+            $catFilterId = max(0, (int) $pageMatch[2]);
+        } elseif (!empty($catPickMatch)) {
+            $page = 1;
+            $catFilterId = max(0, (int) $catPickMatch[1]);
+        } else {
+            $page = 1;
+            $catFilterId = 0;
         }
-        $list_product['inline_keyboard'][] = [
-            ['text' => $textbotlang['keyboard']['backToPrevMenu2'], 'callback_data' => "locationedit_" . $user['Processing_value_one']],
-        ];
-
-        $json_list_product_list_admin = json_encode($list_product);
     }
-    Editmessagetext($from_id, $message_id, $textbotlang['Admin']['Product']['selectEditProduct'], $json_list_product_list_admin);
+    $panelCode = (string) ($user['Processing_value_one'] ?? '');
+    $panel = select("marzban_panel", "*", "code_panel", $panelCode, "select");
+    $panelName = is_array($panel) ? (string) ($panel['name_panel'] ?? '') : '';
+
+    if ($datain === 'prodeditcats') {
+        $cStmt = $pdo->prepare("
+            SELECT DISTINCT c.id, c.remark, COUNT(p.id) AS cnt
+            FROM product p
+            INNER JOIN category c ON LOWER(TRIM(c.remark)) = LOWER(TRIM(p.category))
+            WHERE (p.Location = ? OR p.Location = '/all') AND p.agent = ?
+            GROUP BY c.id, c.remark
+            ORDER BY c.id ASC
+        ");
+        $cStmt->execute([$panelName, $typeagent]);
+        $catKb = ['inline_keyboard' => []];
+        $catKb['inline_keyboard'][] = [['text' => '📋 همه محصولات (بدون فیلتر)', 'callback_data' => 'prodeditpage_1_0', 'style' => 'success']];
+        $pair = [];
+        foreach ($cStmt->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+            $pair[] = ['text' => $cr['remark'] . ' (' . (int) $cr['cnt'] . ')', 'callback_data' => 'prodeditcat_' . (int) $cr['id'], 'style' => 'primary'];
+            if (count($pair) === 2) {
+                $catKb['inline_keyboard'][] = $pair;
+                $pair = [];
+            }
+        }
+        if (!empty($pair)) {
+            $catKb['inline_keyboard'][] = $pair;
+        }
+        $catKb['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['backToPrevMenu2'], 'callback_data' => 'prodeditpage_1_0']];
+        Editmessagetext($from_id, $message_id, "🔍 <b>فیلتر محصولات پنل " . htmlspecialchars($panelName, ENT_QUOTES, 'UTF-8') . " بر اساس دسته‌بندی:</b>", json_encode($catKb, JSON_UNESCAPED_UNICODE));
+        return;
+    }
+
+    $catRemark = '';
+    if ($catFilterId > 0) {
+        $cRow = select("category", "remark", "id", $catFilterId, "select");
+        $catRemark = is_array($cRow) ? (string) ($cRow['remark'] ?? '') : '';
+    }
+
+    $whereSql = "(Location = ? OR Location = '/all') AND agent = ?";
+    $params = [$panelName, $typeagent];
+    if ($catRemark !== '') {
+        $whereSql .= " AND LOWER(TRIM(category)) = LOWER(TRIM(?))";
+        $params[] = $catRemark;
+    }
+
+    $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM product WHERE {$whereSql}");
+    $cntStmt->execute($params);
+    $totalProds = (int) $cntStmt->fetchColumn();
+    $perPage = 10;
+    $totalPages = max(1, (int) ceil($totalProds / $perPage));
+    $page = min($page, $totalPages);
+    $offset = ($page - 1) * $perPage;
+
+    $getdataproduct = $pdo->prepare("SELECT id, name_product, price_product, Volume_constraint, Service_time, status_product FROM product WHERE {$whereSql} ORDER BY display_order, id LIMIT {$perPage} OFFSET {$offset}");
+    $getdataproduct->execute($params);
+
+    $list_product = ['inline_keyboard' => []];
+    $list_product['inline_keyboard'][] = [
+        ['text' => ($catRemark !== '' ? "🔍 دسته: {$catRemark} (تغییر)" : '🔍 فیلتر بر اساس دسته‌بندی'), 'callback_data' => 'prodeditcats', 'style' => 'primary'],
+    ];
+    while ($row = $getdataproduct->fetch(PDO::FETCH_ASSOC)) {
+        $stDot = (($row['status_product'] ?? '') === 'inactive' || ($row['status_product'] ?? '') === 'disable') ? '🔴 ' : '🟢 ';
+        $pFmt = number_format((int) ($row['price_product'] ?? 0));
+        $btnLbl = $stDot . mb_substr((string) $row['name_product'], 0, 26) . " · {$pFmt} ت";
+        $list_product['inline_keyboard'][] = [
+            ['text' => $btnLbl, 'callback_data' => "productedit_" . $row['id']]
+        ];
+    }
+
+    if ($totalPages > 1) {
+        $navRow = [];
+        if ($page > 1) {
+            $navRow[] = ['text' => '◀️ قبلی', 'callback_data' => "prodeditpage_" . ($page - 1) . "_{$catFilterId}", 'style' => 'primary'];
+        }
+        $navRow[] = ['text' => "📄 {$page} / {$totalPages}", 'callback_data' => "prodeditpage_{$page}_{$catFilterId}"];
+        if ($page < $totalPages) {
+            $navRow[] = ['text' => 'بعدی ▶️', 'callback_data' => "prodeditpage_" . ($page + 1) . "_{$catFilterId}", 'style' => 'primary'];
+        }
+        $list_product['inline_keyboard'][] = $navRow;
+    }
+
+    $list_product['inline_keyboard'][] = [
+        ['text' => $textbotlang['keyboard']['backToPrevMenu2'], 'callback_data' => "locationedit_" . $panelCode],
+    ];
+
+    $hdr = "✏️ <b>ویرایش محصولات — پنل " . htmlspecialchars($panelName, ENT_QUOTES, 'UTF-8') . "</b>\n"
+        . ($catRemark !== '' ? "🏷 دسته: <b>" . htmlspecialchars($catRemark, ENT_QUOTES, 'UTF-8') . "</b>\n" : '')
+        . "📦 تعداد: <b>{$totalProds}</b> محصول | صفحه <b>{$page}</b> از <b>{$totalPages}</b>\n\n"
+        . "محصول مورد نظر را انتخاب کنید 👇";
+    Editmessagetext($from_id, $message_id, $hdr, json_encode($list_product, JSON_UNESCAPED_UNICODE));
 } elseif (preg_match('/^productedit_(\w+)/', $datain, $dataget)) {
     $id_product = $dataget[1];
     deletemessage($from_id, $message_id);
