@@ -55,10 +55,12 @@ function service_converter_estimate_credit(PDO $pdo, array $invoice, array $pane
 {
     $cfg = service_converter_settings();
     $paidPrice = (int) ($invoice['price_product'] ?? 0);
-    if ($paidPrice <= 0 || strtolower((string) ($invoice['Status'] ?? '')) !== 'active') {
+    $invStatus = strtolower((string) ($invoice['Status'] ?? ''));
+    if ($paidPrice <= 0 || !in_array($invStatus, ['active', 'send_on_hold'], true)) {
         return ['ok' => false, 'reason' => 'not_convertible'];
     }
-    if (($panelUserOut['status'] ?? '') !== 'active') {
+    $panelStatus = strtolower((string) ($panelUserOut['status'] ?? ''));
+    if (!in_array($panelStatus, ['active', 'on_hold'], true)) {
         return ['ok' => false, 'reason' => 'panel_not_active'];
     }
 
@@ -76,20 +78,26 @@ function service_converter_estimate_credit(PDO $pdo, array $invoice, array $pane
 
     $timeRatio = 1.0;
     $hasTimeLimit = ($expireTs > 0 && $totalDays > 0);
-    if ($hasTimeLimit) {
-        $remSec = max(0, $expireTs - time());
-        $totalSec = max(86400, $totalDays * 86400);
-        $timeRatio = min(1.0, $remSec / $totalSec);
-    }
-
-    if ($hasVolLimit && $hasTimeLimit) {
-        $effectiveRatio = min($volRatio, $timeRatio);
-    } elseif ($hasVolLimit) {
-        $effectiveRatio = $volRatio;
-    } elseif ($hasTimeLimit) {
-        $effectiveRatio = $timeRatio;
+    if ($panelStatus === 'on_hold') {
+        // Service not activated yet: full unused time & volume credit
+        $timeRatio = 1.0;
+        $effectiveRatio = $hasVolLimit ? $volRatio : 1.0;
     } else {
-        $effectiveRatio = 0.0;
+        if ($hasTimeLimit) {
+            $remSec = max(0, $expireTs - time());
+            $totalSec = max(86400, $totalDays * 86400);
+            $timeRatio = min(1.0, $remSec / $totalSec);
+        }
+
+        if ($hasVolLimit && $hasTimeLimit) {
+            $effectiveRatio = min($volRatio, $timeRatio);
+        } elseif ($hasVolLimit) {
+            $effectiveRatio = $volRatio;
+        } elseif ($hasTimeLimit) {
+            $effectiveRatio = $timeRatio;
+        } else {
+            $effectiveRatio = 0.0;
+        }
     }
 
     $grossToman = (int) floor($paidPrice * $effectiveRatio);
@@ -277,49 +285,58 @@ function service_converter_handle(
     string $datain,
     int $message_id
 ): bool {
+    global $admin_ids;
+    $isAdminActor = isset($admin_ids) && is_array($admin_ids) && in_array($from_id, $admin_ids);
     $cfg = service_converter_settings();
     $step = (string) ($user['step'] ?? '');
 
     // Cancel
     if (preg_match('/^conv_cancel_([A-Za-z0-9_\-]+)$/', $datain, $m)) {
+        $prevSt = service_converter_load_state($from_id);
+        $isAdmFlow = !empty($prevSt['is_admin_flow']);
         service_converter_clear_state($from_id);
         step('home', $from_id);
-        $kb = json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت به سرویس', 'callback_data' => 'product_' . $m[1], 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
+        $backCb = $isAdmFlow ? ('manageinvoice_' . $m[1]) : ('product_' . $m[1]);
+        $kb = json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت به سرویس', 'callback_data' => $backCb, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE);
         Editmessagetext($from_id, $message_id, "❌ تبدیل سرویس لغو شد.", $kb);
         return true;
     }
 
-    // Step 1: Start conversion -> calculate live value & pick target
+    // Step 1: Start conversion -> calculate live value & pick target (User OR Admin, Active OR on_hold)
     if (preg_match('/^conv_start_([A-Za-z0-9_\-]+)$/', $datain, $m)) {
-        if (!$cfg['enabled']) {
+        if (!$cfg['enabled'] && !$isAdminActor) {
             sendmessage($from_id, "⛔ قابلیت تبدیل سرویس در حال حاضر غیرفعال است.", null, 'HTML');
             return true;
         }
         $invId = $m[1];
         $inv = select('invoice', '*', 'id_invoice', $invId, 'select');
-        if (!is_array($inv) || (string) ($inv['id_user'] ?? '') !== $from_id) {
+        if (!is_array($inv) || ((string) ($inv['id_user'] ?? '') !== $from_id && !$isAdminActor)) {
             return true;
         }
+        $isAdmFlow = ($isAdminActor && (string) ($inv['id_user'] ?? '') !== $from_id);
         $pOut = $ManagePanel->DataUser($inv['Service_location'], $inv['username']);
         $est = service_converter_estimate_credit($pdo, $inv, is_array($pOut) ? $pOut : []);
         if (!$est['ok']) {
             $msg = ($est['reason'] === 'too_low')
                 ? "⚠️ ارزش باقی‌مانده این سرویس کمتر از حداقل مجاز (۲,۰۰۰ تومان) است و امکان تبدیل ندارد."
-                : "⚠️ فقط سرویس‌های خریداری‌شده و فعال قابل تبدیل هستند.";
-            $kb = json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت', 'callback_data' => 'product_' . $invId, 'style' => 'danger']]]], JSON_UNESCAPED_UNICODE);
+                : "⚠️ فقط سرویس‌های خریداری‌شده و فعال (یا در انتظار اولین اتصال) قابل تبدیل هستند.";
+            $backCb = $isAdmFlow ? ('manageinvoice_' . $invId) : ('product_' . $invId);
+            $kb = json_encode(['inline_keyboard' => [[['text' => '🔙 بازگشت', 'callback_data' => $backCb, 'style' => 'danger']]]], JSON_UNESCAPED_UNICODE);
             Editmessagetext($from_id, $message_id, $msg, $kb);
             return true;
         }
 
         $st = [
-            'id_invoice'   => $invId,
-            'old_username' => (string) $inv['username'],
-            'old_panel'    => (string) $inv['Service_location'],
-            'old_product'  => (string) $inv['name_product'],
-            'gross_toman'  => $est['gross_toman'],
-            'fee_pct'      => $est['fee_pct'],
-            'fee_toman'    => $est['fee_toman'],
-            'net_toman'    => $est['net_toman'],
+            'id_invoice'    => $invId,
+            'owner_user_id' => (string) $inv['id_user'],
+            'is_admin_flow' => $isAdmFlow,
+            'old_username'  => (string) $inv['username'],
+            'old_panel'     => (string) $inv['Service_location'],
+            'old_product'   => (string) $inv['name_product'],
+            'gross_toman'   => $est['gross_toman'],
+            'fee_pct'       => $est['fee_pct'],
+            'fee_toman'     => $est['fee_toman'],
+            'net_toman'     => $est['net_toman'],
         ];
         service_converter_save_state($from_id, $st);
         step('home', $from_id);
@@ -465,11 +482,15 @@ function service_converter_handle(
             return true;
         }
         $inv = select('invoice', '*', 'id_invoice', $invId, 'select');
-        if (!is_array($inv) || (string) ($inv['id_user'] ?? '') !== $from_id || strtolower((string) ($inv['Status'] ?? '')) !== 'active') {
+        $ownerId = is_array($inv) ? (string) ($inv['id_user'] ?? '') : '';
+        $invStLow = is_array($inv) ? strtolower((string) ($inv['Status'] ?? '')) : '';
+        if (!is_array($inv) || ($ownerId !== $from_id && !$isAdminActor) || !in_array($invStLow, ['active', 'send_on_hold'], true)) {
             service_converter_clear_state($from_id);
             sendmessage($from_id, "⚠️ این سرویس دیگر فعال نیست یا قبلاً تبدیل شده است.", null, 'HTML');
             return true;
         }
+        $ownerRow = ($ownerId === $from_id) ? $user : (select('user', '*', 'id', $ownerId, 'select') ?: ['username' => '', 'namecustom' => '']);
+        $isAdmFlow = ($isAdminActor && $ownerId !== $from_id);
         $target = $targets[$tid];
         $days = (int) ($st['days'] ?? 0);
         $targetGb = (float) ($st['target_gb'] ?? 0);
@@ -485,7 +506,7 @@ function service_converter_handle(
         }
 
         $newInvId = bin2hex(random_bytes(4));
-        $newUsername = strtolower(generateUsername($from_id, $targetPanel['MethodUsername'], $user['username'] ?? '', $newInvId, 'conv', $targetPanel['namecustom'] ?? '', $user['namecustom'] ?? ''));
+        $newUsername = strtolower(generateUsername($ownerId, $targetPanel['MethodUsername'], $ownerRow['username'] ?? '', $newInvId, 'conv', $targetPanel['namecustom'] ?? '', $ownerRow['namecustom'] ?? ''));
         $chkExist = $ManagePanel->DataUser($target['panel_name'], $newUsername);
         if (isset($chkExist['username']) || rowExists('invoice', 'username', $newUsername)) {
             $newUsername = random_int(1000000, 9999999) . '_' . $newUsername;
@@ -494,17 +515,18 @@ function service_converter_handle(
         $datac = [
             'expire'     => $days > 0 ? (time() + ($days * 86400)) : 0,
             'data_limit' => (int) round($targetGb * 1073741824),
-            'from_id'    => $from_id,
-            'username'   => (string) ($user['username'] ?? ''),
+            'from_id'    => $ownerId,
+            'username'   => (string) ($ownerRow['username'] ?? ''),
             'type'       => 'convert',
         ];
 
         // 1) Create new service FIRST (never delete old if creation fails)
         $created = $ManagePanel->createUser($target['panel_name'], $target['code_prod'], $newUsername, $datac);
         if (!is_array($created) || empty($created['username'])) {
-            sendmessage($from_id, "❌ خطا در ساخت سرویس جدید روی پنل مقصد. سرویس قبلی شما دست‌نخورده باقی ماند.", null, 'HTML');
+            sendmessage($from_id, "❌ خطا در ساخت سرویس جدید روی پنل مقصد. سرویس قبلی دست‌نخورده باقی ماند.", null, 'HTML');
             return true;
         }
+        $newUsername = (string) $created['username'];
 
         // 2) Remove old service from old panel & mark old invoice converted
         try {
@@ -514,11 +536,11 @@ function service_converter_handle(
         }
         update('invoice', 'Status', 'converted', 'id_invoice', $invId);
 
-        // 3) Record new active invoice
+        // 3) Record new active invoice under the actual service owner
         $newProdLabel = 'تبدیل به ' . $target['label'] . " ({$targetGb} گیگ)";
         $notif = json_encode(['volume' => false, 'time' => false]);
         $ins = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)");
-        $ins->execute([$from_id, $newInvId, $newUsername, time(), $target['panel_name'], $newProdLabel, (string) $st['net_toman'], (string) $targetGb, (string) $days, $notif]);
+        $ins->execute([$ownerId, $newInvId, $newUsername, time(), $target['panel_name'], $newProdLabel, (string) $st['net_toman'], (string) $targetGb, (string) $days, $notif]);
 
         service_converter_clear_state($from_id);
         deletemessage($from_id, $message_id);
@@ -540,11 +562,12 @@ function service_converter_handle(
             ],
         ], JSON_UNESCAPED_UNICODE);
 
+        // Deliver new service + QR to the customer ($ownerId)
         if ($subUrl !== '' && function_exists('generateQRCode')) {
             $qr = generateQRCode($subUrl, dirname(__DIR__) . '/images.jpg');
             if ($qr && is_file($qr)) {
                 telegram('sendPhoto', [
-                    'chat_id' => $from_id,
+                    'chat_id' => $ownerId,
                     'photo' => new CURLFile($qr),
                     'caption' => $doneText,
                     'parse_mode' => 'HTML',
@@ -552,10 +575,19 @@ function service_converter_handle(
                 ]);
                 @unlink($qr);
             } else {
-                sendmessage($from_id, $doneText, $doneKb, 'HTML');
+                sendmessage($ownerId, $doneText, $doneKb, 'HTML');
             }
         } else {
-            sendmessage($from_id, $doneText, $doneKb, 'HTML');
+            sendmessage($ownerId, $doneText, $doneKb, 'HTML');
+        }
+
+        // If admin initiated conversion for a customer, send admin confirmation card too
+        if ($isAdmFlow) {
+            $admDone = "✅ <b>تبدیل سرویس کاربر <code>{$ownerId}</code> انجام شد و لینک جدید برای کاربر ارسال گردید.</b>\n\n"
+                . "📤 قدیم: <code>" . htmlspecialchars((string) $inv['username'], ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . "📥 جدید: <code>{$newUsername}</code> ({$target['label']} · {$targetGb}GB · {$durStr})\n"
+                . ($subUrl !== '' ? "🔗 <code>" . htmlspecialchars($subUrl, ENT_QUOTES, 'UTF-8') . "</code>" : '');
+            sendmessage($from_id, $admDone, json_encode(['inline_keyboard' => [[['text' => '⚙️ مدیریت سرویس جدید', 'callback_data' => 'manageinvoice_' . $newInvId, 'style' => 'primary']]]], JSON_UNESCAPED_UNICODE), 'HTML');
         }
 
         // Report to admin group
@@ -564,8 +596,8 @@ function service_converter_handle(
             telegram('sendmessage', [
                 'chat_id' => $setting['Channel_Report'],
                 'message_thread_id' => $repTopic ?: null,
-                'text' => "🔄 <b>گزارش تبدیل سرویس</b>\n\n"
-                    . "👤 کاربر: <code>{$from_id}</code>\n"
+                'text' => "🔄 <b>گزارش تبدیل سرویس" . ($isAdmFlow ? " (توسط ادمین {$from_id})" : "") . "</b>\n\n"
+                    . "👤 کاربر: <code>{$ownerId}</code>\n"
                     . "📤 قدیم: <code>{$inv['username']}</code> ({$inv['Service_location']})\n"
                     . "📥 جدید: <code>{$newUsername}</code> ({$target['label']})\n"
                     . "📊 حجم: <b>{$targetGb} گیگ</b> | ⏳ <b>{$durStr}</b>\n"

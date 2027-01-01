@@ -193,7 +193,7 @@ function quick_account_handle(
             return true;
         }
         $vol = max(0, (float) $parts[0]);
-        $days = max(1, (int) $parts[1]);
+        $days = max(0, (int) $parts[1]);
         $price = max(0, (int) $parts[2]);
         $state['plan'] = [
             'code'  => 'quickcustom',
@@ -279,22 +279,27 @@ function quick_account_handle(
             clearSelectCache('user');
         }
 
-        $apiRes = $ManagePanel->createUser($panel['name_panel'], $plan['code'], $svcUsername, [
+        $createCode = ($plan['code'] === 'quickcustom') ? 'usertest' : (string) $plan['code'];
+        $apiRes = $ManagePanel->createUser($panel['name_panel'], $createCode, $svcUsername, [
             'expire'     => $expireTs,
             'data_limit' => $dataLimitBytes,
+            'from_id'    => (string) $targetUser['id'],
+            'username'   => (string) ($targetUser['username'] ?? ''),
+            'type'       => 'buy',
             'note'       => "QuickAccount by {$fromId} ({$billingMode})",
         ]);
 
-        if (!is_array($apiRes) || ($apiRes['status'] ?? '') !== 'successful') {
+        if (!is_array($apiRes) || empty($apiRes['username'])) {
             if ($deducted) {
                 $pdo->prepare("UPDATE user SET Balance = Balance + ? WHERE id = ?")->execute([$price, $targetUser['id']]);
                 clearSelectCache('user');
             }
-            $errMsg = htmlspecialchars((string) ($apiRes['msg'] ?? 'Panel API Error'), ENT_QUOTES, 'UTF-8');
+            $errMsg = htmlspecialchars(is_string($apiRes['msg'] ?? null) ? $apiRes['msg'] : json_encode($apiRes['msg'] ?? 'Panel API Error', JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
             Editmessagetext($fromId, $messageId, "❌ خطا در ساخت سرویس روی پنل (تراکنش برگردانده شد):\n<code>{$errMsg}</code>", null);
             step('home', $fromId);
             return true;
         }
+        $svcUsername = (string) $apiRes['username'];
 
         $notif = json_encode(['volume' => false, 'time' => false]);
         $ins = $pdo->prepare("
@@ -319,25 +324,25 @@ function quick_account_handle(
         ]);
 
         // Deliver link + QR to user in user's own language
+        if (is_file(__DIR__ . '/MaintenanceGuard.php')) {
+            require_once __DIR__ . '/MaintenanceGuard.php';
+        }
         $uLang = (string) ($targetUser['lang'] ?? 'fa');
         $subUrl = (string) ($apiRes['subscription_url'] ?? '');
         $volLabel = $volGb > 0 ? ($plan['vol'] . ' GB') : '∞';
         $uText = quick_account_user_delivery_text($uLang, $svcUsername, $plan['name'], $volLabel, $days, $subUrl);
+        $btnSvcLabel = function_exists('bot_t') ? bot_t('onboard_nudge_btn', $uLang) : '⚡ مدیریت سرویس من';
         $uKb = json_encode([
             'inline_keyboard' => [
-                [['text' => bot_t('onboard_nudge_btn', $uLang), 'callback_data' => 'product_' . $idInvoice, 'style' => 'primary']],
+                [['text' => $btnSvcLabel, 'callback_data' => 'product_' . $idInvoice, 'style' => 'primary']],
             ],
         ], JSON_UNESCAPED_UNICODE);
 
         $sentPhoto = false;
-        if ($subUrl !== '' && function_exists('createqrcode') && function_exists('qrTempPath')) {
-            $qrPath = qrTempPath('qa_' . $idInvoice . '.png');
-            $qrObj = createqrcode($subUrl);
-            if ($qrObj !== null && @file_put_contents($qrPath, $qrObj->getString()) !== false) {
-                if (function_exists('addBackgroundImage') && is_file(__DIR__ . '/../images.jpg')) {
-                    addBackgroundImage($qrPath, $qrObj, __DIR__ . '/../images.jpg');
-                }
-                telegram('sendphoto', [
+        if ($subUrl !== '' && function_exists('generateQRCode')) {
+            $qrPath = generateQRCode($subUrl, dirname(__DIR__) . '/images.jpg');
+            if ($qrPath && is_file($qrPath)) {
+                $pRes = telegram('sendPhoto', [
                     'chat_id'      => $targetUser['id'],
                     'photo'        => new CURLFile($qrPath),
                     'caption'      => $uText,
@@ -345,7 +350,7 @@ function quick_account_handle(
                     'parse_mode'   => 'HTML',
                 ]);
                 @unlink($qrPath);
-                $sentPhoto = true;
+                $sentPhoto = !empty($pRes['ok']);
             }
         }
         if (!$sentPhoto) {

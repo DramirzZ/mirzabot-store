@@ -1963,7 +1963,7 @@ if ($datain == "start" || $text == "start") {
                 ];
             }
         }
-        if (!empty($nameloc['id_invoice']) && (string) ($nameloc['Status'] ?? '') === 'active') {
+        if (!empty($nameloc['id_invoice']) && in_array((string) ($nameloc['Status'] ?? ''), ['active', 'send_on_hold'], true)) {
             require_once __DIR__ . '/core/DelightI18n.php';
             $uLangSvc = (string) ($user['lang'] ?? 'fa');
             $delightRow = [];

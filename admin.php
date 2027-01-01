@@ -299,7 +299,7 @@ if ($adminrulecheck['rule'] == "receipt_approver") {
         "removehide_", "sendmessageuser_", "settimepricesrc_", "setvolumesrc_",
         "showcarduser-", "statuscronuser-", "unbanuserr_", "unverify-", "updateinfouser_", "verify_", "vieworderuser_", "viewpaymentuser_",
         "adm_svc_sub_", "adm_svc_toggle_", "adm_svc_revoke_",
-        "umcat_", "admextpanel_", "admextcat_", "admextprod_", "admextcustom_",
+        "umcat_", "admextpanel_", "admextcat_", "admextprod_", "admextcustom_", "conv_",
     ];
     $limitedRoleSteps = [
         "GetusernameconfigAndOrdedrs", "adddecriptionblock", "get_number_limit",
@@ -4244,10 +4244,13 @@ elseif ($datain == "systemsms") {
     ];
     $keyboardlists['inline_keyboard'][] = [
         ['text' => '🔄 تمدید / افزودن حجم', 'callback_data' => "extendadmin_" . $invId, 'style' => 'success'],
-        ['text' => '⏸ فعال/غیرفعال‌سازی', 'callback_data' => "adm_svc_toggle_" . $invId, 'style' => 'success'],
+        ['text' => '🔁 تبدیل سرویس', 'callback_data' => "conv_start_" . $invId, 'style' => 'primary'],
     ];
     $keyboardlists['inline_keyboard'][] = [
+        ['text' => '⏸ فعال/غیرفعال‌سازی', 'callback_data' => "adm_svc_toggle_" . $invId, 'style' => 'success'],
         ['text' => '♻️ ریست لینک اشتراک', 'callback_data' => "adm_svc_revoke_" . $invId, 'style' => 'primary'],
+    ];
+    $keyboardlists['inline_keyboard'][] = [
         ['text' => '👤 اطلاعات کاربر', 'callback_data' => "manageuser_" . $OrderUser['id_user'], 'style' => 'primary'],
     ];
     if ($adminrulecheck['rule'] == "administrator") {
