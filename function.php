@@ -410,6 +410,7 @@ function syncReportTopics($chatId, $textbotlang)
         'newuserreport' => '👤 کاربران جدید',
         'rewardreport' => '🎁 پاداش‌ها و جوایز',
         'campaignreport' => '📈 گزارش کمپین‌ها و تبدیل',
+        'unpaidreport' => '⏳ سفارش‌های پرداخت‌نشده',
     ];
     foreach ($topicNames as $report => $name) {
         $topicId = intval(config_get('topic', $report) ?? 0);
@@ -1494,6 +1495,77 @@ function linkPaymentToOrder(string $order_id, $user): void
     } elseif ($user['step'] == "get_step_payment_service") {
         update("service_other", "id_payment", $order_id, "id", $user['Processing_value_one']);
         step('home', $user['id']);
+    }
+    reportUnpaidOrderToTopic($order_id, is_array($user) ? $user : []);
+}
+
+/**
+ * Post newly created unpaid purchase/renewal/wallet-charge requests into the dedicated unpaidreport forum topic.
+ */
+function reportUnpaidOrderToTopic(string $orderId, array $user = []): void
+{
+    try {
+        $setting = function_exists('config_all') ? config_all('setting') : [];
+        $chatId = (string) ($setting['Channel_Report'] ?? '');
+        $unpaidTopic = function_exists('config_get') ? (string) config_get('topic', 'unpaidreport', '') : '';
+        if ($chatId === '' || $unpaidTopic === '' || $unpaidTopic === '0' || !function_exists('telegram')) {
+            return;
+        }
+        $pr = select('payment_report', '*', 'id_order', $orderId, 'select');
+        if (!is_array($pr)) {
+            return;
+        }
+        $uid = (string) ($pr['id_user'] ?? ($user['id'] ?? ''));
+        $uRow = !empty($user['id']) ? $user : (select('user', '*', 'id', $uid, 'select') ?: []);
+        $uName = trim((string) ($uRow['username'] ?? ''));
+        $uTag = ($uName !== '' && $uName !== 'none') ? '@' . htmlspecialchars($uName, ENT_QUOTES, 'UTF-8') : '—';
+        $balFmt = number_format((int) ($uRow['Balance'] ?? 0));
+        $priceFmt = number_format((int) ($pr['price'] ?? 0));
+        $method = htmlspecialchars((string) ($pr['Payment_Method'] ?? '—'), ENT_QUOTES, 'UTF-8');
+
+        $ord = function_exists('paymentOrder') ? paymentOrder($orderId) : ['invoice' => false, 'service' => false];
+        $typeTitle = '💳 درخواست شارژ کیف‌پول (Unpaid)';
+        $detailLine = '';
+        if (!empty($ord['invoice']) && is_array($ord['invoice'])) {
+            $inv = $ord['invoice'];
+            $typeTitle = '🛒 درخواست خرید سرویس (Unpaid)';
+            $pName = htmlspecialchars((string) ($inv['name_product'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $pLoc  = htmlspecialchars((string) ($inv['Service_location'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $pUsr  = htmlspecialchars((string) ($inv['username'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $detailLine = "\n📦 پلن: <b>{$pName}</b> ({$pLoc})\n🏷 نام سرویس: <code>{$pUsr}</code>";
+        } elseif (!empty($ord['service']) && is_array($ord['service'])) {
+            $so = $ord['service'];
+            $typeTitle = '🔄 درخواست تمدید / خدمات (Unpaid)';
+            $sUsr = htmlspecialchars((string) ($so['username'] ?? '—'), ENT_QUOTES, 'UTF-8');
+            $detailLine = "\n🏷 سرویس: <code>{$sUsr}</code>";
+        }
+
+        $msg = "⏳ <b>{$typeTitle}</b>\n\n"
+            . "🧾 کد سفارش: <code>#{$orderId}</code>\n"
+            . "👤 کاربر: <code>{$uid}</code> ({$uTag})\n"
+            . "💼 موجودی کیف‌پول: <b>{$balFmt} تومان</b>{$detailLine}\n"
+            . "💰 مبلغ قابل پرداخت: <b>{$priceFmt} تومان</b>\n"
+            . "💳 روش پرداخت: <b>{$method}</b>\n"
+            . "📌 وضعیت: <b>در انتظار پرداخت (Unpaid)</b>";
+
+        $kb = json_encode([
+            'inline_keyboard' => [
+                [
+                    ['text' => '👤 اطلاعات کاربر', 'callback_data' => 'manageuser_' . $uid, 'style' => 'primary'],
+                    ['text' => '💬 پیام به کاربر', 'callback_data' => 'sendmessageuser_' . $uid, 'style' => 'success'],
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        telegram('sendMessage', [
+            'chat_id' => $chatId,
+            'message_thread_id' => $unpaidTopic,
+            'text' => $msg,
+            'parse_mode' => 'HTML',
+            'reply_markup' => $kb,
+        ]);
+    } catch (Throwable $e) {
+        error_log('reportUnpaidOrderToTopic error: ' . $e->getMessage());
     }
 }
 function formatUserServiceListButton(array $row, bool $showCustomName = false, string $lang = 'fa'): array
